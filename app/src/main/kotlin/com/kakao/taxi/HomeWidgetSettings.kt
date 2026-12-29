@@ -30,7 +30,8 @@ internal data class HomeChoice(val original: Boolean, val size: String) {
     companion object {
         val sizes = listOf("Auto", "Compact", "Expanded")
         fun fromSaved(layout: String?, previousSize: String?) = HomeChoice(
-            layout == "Original", layout?.takeIf { it in sizes }
+            original = layout !in sizes,
+            size = layout?.takeIf { it in sizes }
                 ?: previousSize?.takeIf { it in sizes } ?: "Auto"
         )
     }

@@ -28,7 +28,8 @@ data class WeatherData(
     val sunset: String = "6:00 PM",
     val airQualityIndex: Int = 0,       // AQI from Open-Meteo European AQI
     val airQualityLabel: String = "",   // "Good" / "Fair" / "Poor" / "Very Poor"
-    val airQualityEmoji: String = "🟢"
+    val airQualityEmoji: String = "🟢",
+    val currentCode: Int? = null
 )
 
 data class NewsArticle(
@@ -54,6 +55,12 @@ data class DailyFocus(
     val completed: Boolean = false
 )
 
+// Only general, non-personal Gemini output is eligible for the brief cache.
+data class GeneratedBrief(
+    val title: String = "", val highlight: String = "", val plan: String = "",
+    val outfit: String = "", val tomorrow: String = "", val edition: String = ""
+)
+
 data class NowBriefSummary(
     val greeting: String = "",
     val weatherSummary: String = "",
@@ -65,7 +72,8 @@ data class NowBriefSummary(
     val quote: String = "",
     val tips: List<String> = emptyList(),
     val music: MusicRecommendation? = null,
-    val focus: DailyFocus? = null      // Daily focus goal
+    val focus: DailyFocus? = null,
+    val generated: GeneratedBrief? = null
 )
 
 data class BriefState(

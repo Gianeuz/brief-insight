@@ -6,9 +6,9 @@
 
 <img src="screenshots/launcher.png" width="300" alt="Original and Landscape widget choices above the Lock screen card">
 
-1. Open **Now Brief → Home widget**. Choose **Original** for a pill or **Landscape** for an illustrated forecast.
+1. Open **Now Brief → Home widget**. The **Original** pill is the default. Choose **Landscape** for an illustrated forecast.
 2. Pick **Auto**, **Compact** or **Expanded** where available. Try **Preview** before placing it.
-3. Long-press an empty part of your home screen, choose **Widgets** and expand **Now Brief**. Add the Home widget with the matching preview. The dedicated weather and daily overview widgets are separate choices.
+3. Long-press an empty part of your home screen, choose **Widgets** and expand **Now Brief**. Add **Home · Original or Landscape**. The dedicated weather and daily overview widgets are separate choices.
 4. Resize the widget on your launcher. Auto adapts to the available space. Weather requires recent forecast data.
 
 ## Lock screen
@@ -27,8 +27,16 @@
 
 Open **Settings → General Settings**. Choose **System**, **Light** or **Dark**. Turn on **OLED Theme** for deeper blacks in dark mode. **Reduce motion** simplifies the animations. Android Battery Saver can also limit motion.
 
+Cards fade and rise into place the first time you view each morning, midday, evening or late-night brief. Refreshing or reopening the same edition skips the entrance. The late-night recap runs from 9 PM until 4 AM and stays the same edition across midnight. **Reduce motion** and Battery Saver skip the entrance.
+
+The forecast card plays a short sunrise or sunset when it comes into view. The sun settles according to the forecast location’s daylight times. Clouds, rain, snow and mist move with the reported weather. Scrolling the sky off screen pauses it. **Reduce motion** keeps the scene still.
+
 ## Routines and language
 
 Use **Settings → Routines & commute** to add a reminder, choose a trigger and set the travel allowance. Start the service to run routines. Android can delay background work. Travel time uses your allowance, without live traffic estimates.
+
+<a href="screenshots/ai-personalization.png"><img src="screenshots/ai-personalization.png" width="300" alt="Preferred name, brief language and optional Gemini controls with Gemini off"></a>
+
+Enter a name, nickname or title in **Settings → AI & personalization → Preferred name**. The greeting preview updates as you type. Clear the field to restore automatic greetings. The brief and read-aloud greeting use this name independently of the lock screen. It works without a Gemini key.
 
 Use **Settings → AI & personalization → Brief language** for English, Filipino or Taglish. Language changes apply on the next summary refresh.

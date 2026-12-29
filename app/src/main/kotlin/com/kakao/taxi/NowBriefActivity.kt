@@ -18,6 +18,8 @@ import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
@@ -62,6 +64,8 @@ import com.kakao.taxi.data.repository.DataStoreRepository
 import com.kakao.taxi.data.repository.dataStore
 import org.koin.android.ext.android.inject
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.ui.semantics.Role
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import com.kakao.taxi.ui.theme.briefBackground
@@ -108,7 +112,7 @@ class NowBriefActivity : ComponentActivity() {
 }
 
 @Composable
-private fun BriefCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+internal fun BriefCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Surface(modifier, shape = RoundedCornerShape(22.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHighest,
         contentColor = MaterialTheme.colorScheme.onSurface, content = content)
@@ -173,6 +177,12 @@ fun NowBriefScreen(repo: NowBriefRepository, preferences: DataStoreRepository, i
         }
     }
     val motion = LocalBriefMotion.current
+    fun navigateTo(index: Int) {
+        scope.launch {
+            if (motion) pager.animateScrollToPage(index, animationSpec = tween(280, easing = FastOutSlowInEasing))
+            else pager.scrollToPage(index)
+        }
+    }
     val saved = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     SharedTransitionLayout {
         AnimatedContent(details, transitionSpec = {
@@ -226,7 +236,7 @@ fun NowBriefScreen(repo: NowBriefRepository, preferences: DataStoreRepository, i
                                 HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth()) { page ->
                                     when (page) {
                                         0 -> SummaryTab(state, onRefresh = { scope.launch { repo.refreshAll() } },
-                                            onDetail = { index -> scope.launch { pager.animateScrollToPage(index) } })
+                                            onDetail = ::navigateTo)
                                         1 -> WeatherTab(state.weather, state.isLoading)
                                         2 -> NewsTab(state.news, state.isLoading,
                                             onRefresh = { scope.launch { repo.refreshAll() } },
@@ -239,9 +249,7 @@ fun NowBriefScreen(repo: NowBriefRepository, preferences: DataStoreRepository, i
                                         3 -> VitalsTab(active = pager.currentPage == 3)
                                     }
                                 }
-                                BriefNavigation(tabs, pager.currentPage) { index ->
-                                    scope.launch { pager.animateScrollToPage(index) }
-                                }
+                                BriefNavigation(tabs, pager, ::navigateTo)
                             }
                         }
                     }
@@ -403,130 +411,66 @@ private fun TopHeader(isLoading: Boolean, cityName: String, isNeo: Boolean, onBa
 }
 
 @Composable
-private fun BriefNavigation(tabs: List<String>, page: Int, select: (Int) -> Unit) {
+private fun BriefNavigation(tabs: List<String>, pager: PagerState, select: (Int) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val icons = listOf(Icons.Default.Home, Icons.Default.WbSunny, Icons.Default.Newspaper, Icons.Default.Favorite)
+    val motion = LocalBriefMotion.current
+    val dragging by pager.interactionSource.collectIsDraggedAsState()
+    var barPosition by remember(pager) { mutableStateOf<Float?>(null) }
+    val onSelect by rememberUpdatedState(select)
+    val direction = androidx.compose.ui.platform.LocalLayoutDirection.current
+    // Follow the finger directly. On a tap or release, glide to the pager's destination.
+    val position by animateFloatAsState(
+        targetValue = when {
+            !motion -> pager.currentPage.toFloat()
+            barPosition != null -> barPosition ?: pager.currentPage.toFloat()
+            dragging -> pager.currentPage + pager.currentPageOffsetFraction
+            else -> pager.targetPage.toFloat()
+        },
+        animationSpec = if (!motion || dragging || barPosition != null) snap() else tween(280, easing = FastOutSlowInEasing),
+        label = "Navigation pill"
+    )
     Surface(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), shape = RoundedCornerShape(32.dp),
         color = colors.surfaceContainerHighest, shadowElevation = 2.dp) {
-        Row(Modifier.fillMaxWidth().padding(5.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(5.dp).selectableGroup().pointerInput(pager, tabs.size, direction) {
+            detectHorizontalDragGestures(
+                onDragCancel = { barPosition = null },
+                onDragEnd = {
+                    barPosition?.let { onSelect(it.roundToInt()) }
+                    barPosition = null
+                }
+            ) { change, _ ->
+                change.consume()
+                val index = change.position.x * tabs.size / size.width - .5f
+                val logical = if (direction == LayoutDirection.Rtl) tabs.lastIndex - index else index
+                barPosition = logical.coerceIn(0f, tabs.lastIndex.toFloat())
+            }
+        }.drawBehind {
+            val width = size.width / tabs.size
+            val left = if (layoutDirection == LayoutDirection.Rtl) tabs.lastIndex - position else position
+            drawRoundRect(colors.secondaryContainer, Offset(left * width, 0f), Size(width, size.height),
+                cornerRadius = CornerRadius(27.dp.toPx()))
+        }, verticalAlignment = Alignment.CenterVertically) {
             tabs.forEachIndexed { index, label ->
-                val selected = page == index
-                val fill by animateColorAsState(if (selected) colors.secondaryContainer else Color.Transparent,
-                    label = "Selected tab")
-                val ink = if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant
-                Column(Modifier.weight(1f).clip(RoundedCornerShape(28.dp)).background(fill)
+                val selected = pager.currentPage == index
+                val amount = (1f - abs(position - index)).coerceIn(0f, 1f)
+                val ink = androidx.compose.ui.graphics.lerp(colors.onSurfaceVariant, colors.onSecondaryContainer, amount)
+                Column(Modifier.weight(1f).clip(RoundedCornerShape(28.dp))
                     .selectable(selected, role = Role.Tab) { select(index) }
                     .padding(vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(icons[index], null, Modifier.size(22.dp), tint = ink)
+                    Icon(icons[index], null, Modifier.size(22.dp).graphicsLayer {
+                        scaleX = 1f + .08f * amount
+                        scaleY = scaleX
+                        translationY = -1.dp.toPx() * amount
+                    }, tint = ink)
                     Text(label, fontSize = 12.sp, lineHeight = 17.sp, letterSpacing = 0.sp,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, color = ink)
                 }
             }
         }
     }
 }
-
-// ─── SLEEP DOUBLE RING ────────────────────────────────────────────────────
-// Outer ring = Night sleep (purple). Inner ring = Nap (amber).
-// No Samsung Health dependency — nap comes from HC SleepDisplayMode.TODAY_NAP
-// or heuristic: estimatedSleepH < 4h AND hour > 9.
-@Composable
-private fun SleepDoubleRing(
-    nightProgress: Float, nightValue: String, nightColor: Color,
-    napProgress: Float, napValue: String, hasNap: Boolean,
-    nightGoalStr: String, isSleepingNow: Boolean,
-    onEditGoal: () -> Unit
-) {
-    val inf = if (LocalBriefMotion.current) rememberInfiniteTransition(label = "sleepRing") else null
-    val pulse by (inf?.animateFloat(0.7f, 1f,
-        infiniteRepeatable(tween(1600, easing = FastOutSlowInEasing), RepeatMode.Reverse), "sleepPulse") ?: remember { mutableFloatStateOf(0.7f) })
-    val animNight by animateFloatAsState(nightProgress.coerceIn(0f, 1f), tween(1400, easing = FastOutSlowInEasing), label = "nightP")
-    val animNap   by animateFloatAsState(napProgress.coerceIn(0f, 1f),   tween(1200, easing = FastOutSlowInEasing), label = "napP")
-    val napColor  = Color(0xFFFFA726)
-
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Box(
-            Modifier.size(96.dp).aspectRatio(1f).clickable(onClick = onEditGoal),
-            contentAlignment = Alignment.Center
-        ) {
-            Canvas(Modifier.fillMaxSize()) {
-                // Use minimum dimension to guarantee perfect circle geometry
-                val dim    = minOf(size.width, size.height)
-                val outerStroke = dim * 0.092f
-                val innerStroke = dim * 0.066f
-                val oGap   = outerStroke / 2f + 4f
-                val iGap   = oGap + outerStroke + 5f
-                val ctr    = Offset(size.width / 2f, size.height / 2f)
-
-                val oTL = Offset(ctr.x - dim/2f + oGap, ctr.y - dim/2f + oGap)
-                val oSz = Size(dim - oGap * 2, dim - oGap * 2)
-                val oR  = dim / 2f - oGap
-
-                val iTL = Offset(ctr.x - dim/2f + iGap, ctr.y - dim/2f + iGap)
-                val iSz = Size(dim - iGap * 2, dim - iGap * 2)
-                val iR  = dim / 2f - iGap
-
-                // ── Outer track (full circle, dimmed) ─────────────────
-                drawArc(nightColor.copy(0.12f), -90f, 360f, false, oTL, oSz,
-                    style = Stroke(outerStroke, cap = StrokeCap.Round))
-                // ── Outer progress arc ─────────────────────────────────
-                if (animNight > 0.01f)
-                    drawArc(nightColor, -90f, animNight * 360f, false, oTL, oSz,
-                        style = Stroke(outerStroke, cap = StrokeCap.Round))
-                // ── Outer tip dot ──────────────────────────────────────
-                if (animNight > 0.01f) {
-                    val a = (-PI / 2.0 + animNight * PI * 2.0)
-                    val tx = (ctr.x + oR * cos(a)).toFloat()
-                    val ty = (ctr.y + oR * sin(a)).toFloat()
-                    drawCircle(nightColor.copy(alpha = 0.35f * pulse), outerStroke * 0.95f, Offset(tx, ty))
-                    drawCircle(Color.White, outerStroke * 0.40f, Offset(tx, ty))
-                    drawCircle(nightColor.copy(0.92f), outerStroke * 0.26f, Offset(tx, ty))
-                }
-
-                // ── Inner track (full circle, dimmed) ─────────────────
-                drawArc(napColor.copy(0.11f), -90f, 360f, false, iTL, iSz,
-                    style = Stroke(innerStroke, cap = StrokeCap.Round))
-                // ── Inner progress arc ─────────────────────────────────
-                if (animNap > 0.01f)
-                    drawArc(napColor, -90f, animNap * 360f, false, iTL, iSz,
-                        style = Stroke(innerStroke, cap = StrokeCap.Round))
-                // ── Inner tip dot ──────────────────────────────────────
-                if (animNap > 0.01f && hasNap) {
-                    val a = (-PI / 2.0 + animNap * PI * 2.0)
-                    val tx = (ctr.x + iR * cos(a)).toFloat()
-                    val ty = (ctr.y + iR * sin(a)).toFloat()
-                    drawCircle(napColor.copy(alpha = 0.28f * pulse), innerStroke * 0.9f, Offset(tx, ty))
-                    drawCircle(Color.White, innerStroke * 0.42f, Offset(tx, ty))
-                    drawCircle(napColor.copy(0.90f), innerStroke * 0.28f, Offset(tx, ty))
-                }
-
-                // ── 12 o'clock tick mark ───────────────────────────────
-                val tickLen = outerStroke * 0.55f
-                val tickOuter = dim / 2f - 1f
-                val tickInner = tickOuter - tickLen
-                drawLine(nightColor.copy(0.5f),
-                    Offset(ctr.x, ctr.y - tickOuter),
-                    Offset(ctr.x, ctr.y - tickInner),
-                    strokeWidth = 1.5f, cap = StrokeCap.Round)
-            }
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                Text(nightValue, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold,
-                    color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center)
-                if (hasNap)
-                    Text("+ $napValue", fontSize = 9.sp, color = Color(0xFFFFA726), textAlign = TextAlign.Center)
-                else
-                    Text(if (isSleepingNow) "sleeping" else "/ $nightGoalStr",
-                        fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-            }
-        }
-        Text(if (isSleepingNow) "Sleeping" else if (hasNap) "Sleep + nap" else "Sleep",
-            style = MaterialTheme.typography.labelMedium)
-        TextButton(onClick = onEditGoal, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) {
-            Text("Edit goal", fontSize = 10.sp, color = MaterialTheme.colorScheme.primary)
-        }
-    }
-}
-
 
 // ─── TAB 1: SUMMARY ───────────────────────────────────────────────────
 @Composable
@@ -535,6 +479,7 @@ private fun SummaryTab(state: BriefState, onRefresh: () -> Unit, onDetail: (Int)
     val colors = MaterialTheme.colorScheme
     val edition = briefEdition()
     val summary = state.summary
+    val welcome = preferredGreeting(edition) ?: summary.greeting.ifBlank { "Hello" }
     LazyColumn(Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 21.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(27.dp)) {
@@ -543,14 +488,16 @@ private fun SummaryTab(state: BriefState, onRefresh: () -> Unit, onDetail: (Int)
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(edition.title, Modifier.weight(1f), fontSize = 33.sp, lineHeight = 38.sp,
                         letterSpacing = (-0.7).sp, fontWeight = FontWeight.Bold, color = colors.onSurface)
-                    AudioBrief(listOf(summary.greeting, summary.daySummary, summary.weatherSummary,
+                    AudioBrief(listOf(welcome.trimEnd('.'), summary.daySummary, summary.weatherSummary,
                         summary.newsSummary, summary.quote).filter { it.isNotBlank() }.joinToString(". "),
                         tint = colors.onSurface)
                 }
-                Text(summary.greeting.ifBlank { "Hello" }, Modifier.padding(top = 3.dp),
+                Text(welcome, Modifier.padding(top = 3.dp),
                     fontSize = 20.sp, lineHeight = 26.sp, color = colors.onSurface)
                 if (summary.daySummary.isNotBlank()) {
                     Spacer(Modifier.height(14.dp))
+                    if (summary.generated != null) Text("Generated by Gemini",
+                        style = MaterialTheme.typography.labelMedium, color = colors.primary)
                     SummaryText(summary.daySummary)
                 }
             }
@@ -1406,6 +1353,7 @@ fun uvLabel(uv: Int) = when {
 // ─── TAB 3: NEWS ──────────────────────────────────────────────────────
 @Composable
 private fun NewsTab(news: List<NewsArticle>, isLoading: Boolean, onRefresh: () -> Unit = {}, onArticleClick: (String) -> Unit) {
+    val ai = rememberAiOptions()
     if (isLoading && news.isEmpty()) { WarmLoadingScreen("Loading latest news..."); return }
     val isError = news.isNotEmpty() && news.all { it.category == "System" }
     if (news.isEmpty() || isError) {
@@ -1525,7 +1473,7 @@ private fun NewsTab(news: List<NewsArticle>, isLoading: Boolean, onRefresh: () -
                                 articles.forEachIndexed { index, article ->
                                     if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 17.dp),
                                         color = colors.onSurface.copy(.1f))
-                                    NewsCard(article) { onArticleClick(article.url) }
+                                    NewsCard(article, ai) { onArticleClick(article.url) }
                                 }
                             }
                         }
@@ -1563,7 +1511,7 @@ private fun NewsTab(news: List<NewsArticle>, isLoading: Boolean, onRefresh: () -
 }
 
 @Composable
-private fun NewsCard(article: NewsArticle, onClick: () -> Unit) {
+private fun NewsCard(article: NewsArticle, ai: AiOptions?, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(17.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1573,6 +1521,7 @@ private fun NewsCard(article: NewsArticle, onClick: () -> Unit) {
             maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 19.sp, color = colors.onSurfaceVariant)
         if (article.publishedAt.isNotBlank())
             Text(article.publishedAt, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+        if (ai != null) ExplainNews(article, ai)
     }
 }
 
@@ -2087,113 +2036,6 @@ private fun getScreenTimeToday(context: Context): Pair<Long, List<AppUsage>> {
     return Pair(totalMin, topApps)
 }
 
-// ── Ring Chart ─────────────────────────────────────────────────────────
-
-@Composable
-fun AnimatedRingChart(
-    progress: Float,
-    label: String,
-    valueText: String,
-    subText: String,
-    ringColor: Color,
-    modifier: Modifier = Modifier
-) {
-    val inf = if (LocalBriefMotion.current) rememberInfiniteTransition(label = "ring") else null
-    // breathing pulse on the tip glow
-    val pulse by (inf?.animateFloat(0.6f, 1f,
-        infiniteRepeatable(tween(1400, easing = FastOutSlowInEasing), RepeatMode.Reverse), "pulse") ?: remember { mutableFloatStateOf(0.6f) })
-    // slow sweep highlight that orbits the ring (offset from progress tip)
-    val sweep by (inf?.animateFloat(0f, 360f,
-        infiniteRepeatable(tween(6000, easing = LinearEasing)), "sweep") ?: remember { mutableFloatStateOf(0f) })
-
-    val animP by animateFloatAsState(
-        targetValue   = progress.coerceIn(0f, 1f),
-        animationSpec = tween(1400, easing = FastOutSlowInEasing),
-        label         = "ringP"
-    )
-
-    Box(modifier.aspectRatio(1f), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.fillMaxSize()) {
-            val dim    = minOf(size.width, size.height)
-            val stroke = dim * 0.095f
-            val pad    = stroke / 2f + 4f
-            val offsetX = (size.width  - dim) / 2f
-            val offsetY = (size.height - dim) / 2f
-            val tl     = Offset(offsetX + pad, offsetY + pad)
-            val sz     = Size(dim - pad * 2, dim - pad * 2)
-            val r      = (dim / 2f) - pad
-            val ctr    = Offset(size.width / 2f, size.height / 2f)
-
-            // ── Outer glow ring (blurred halo) ────────────────────────
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colorStops = arrayOf(
-                        0.60f to Color(0x00000000),
-                        0.78f to ringColor.copy(alpha = 0.18f * pulse),
-                        0.88f to ringColor.copy(alpha = 0.10f * pulse),
-                        1.00f to Color(0x00000000)
-                    ),
-                    center = ctr, radius = dim / 2f
-                ),
-                radius = dim / 2f, center = ctr
-            )
-
-            // ── Track ring (very subtle) ───────────────────────────────
-            drawArc(ringColor.copy(alpha = 0.10f), -90f, 360f, false, tl, sz,
-                style = Stroke(stroke, cap = StrokeCap.Round))
-
-            // ── Filled arc with sweep gradient ────────────────────────
-            if (animP > 0.01f) {
-                // main arc — solid colour
-                drawArc(ringColor.copy(alpha = 0.85f), -90f, animP * 360f, false, tl, sz,
-                    style = Stroke(stroke, cap = StrokeCap.Round))
-                // overlay sweep highlight: bright spot riding the arc
-                val sweepAngleDeg = sweep % 360f
-                // only draw sweep if it falls within the filled arc
-                val arcSpan = animP * 360f
-                val relSweep = ((sweepAngleDeg + 360f) % 360f)
-                if (relSweep < arcSpan) {
-                    val sweepRad = Math.toRadians((sweepAngleDeg - 90f).toDouble())
-                    val sx = (ctr.x + r * cos(sweepRad)).toFloat()
-                    val sy = (ctr.y + r * sin(sweepRad)).toFloat()
-                    drawCircle(
-                        Brush.radialGradient(
-                            colorStops = arrayOf(
-                                0.00f to Color.White.copy(alpha = 0.55f),
-                                0.50f to ringColor.copy(alpha = 0.25f),
-                                1.00f to Color(0x00000000)
-                            ),
-                            center = Offset(sx, sy), radius = stroke * 2.0f
-                        ),
-                        radius = stroke * 2.0f, center = Offset(sx, sy)
-                    )
-                }
-            }
-
-            // ── Tip dot — glowing orb at arc endpoint ─────────────────
-            if (animP > 0.01f) {
-                val tipAngle = (-PI / 2.0 + animP * PI * 2.0)
-                val tx = (ctr.x + r * cos(tipAngle)).toFloat()
-                val ty = (ctr.y + r * sin(tipAngle)).toFloat()
-                // outer glow halo
-                drawCircle(ringColor.copy(alpha = 0.22f * pulse), stroke * 1.4f, Offset(tx, ty))
-                // mid glow
-                drawCircle(ringColor.copy(alpha = 0.55f * pulse), stroke * 0.80f, Offset(tx, ty))
-                // bright core
-                drawCircle(Color.White.copy(alpha = 0.92f), stroke * 0.36f, Offset(tx, ty))
-                // colour inner dot
-                drawCircle(ringColor, stroke * 0.20f, Offset(tx, ty))
-            }
-        }
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Text(valueText, fontSize = if (valueText.length > 4) 15.sp else 18.sp, fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center)
-            Text(subText, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center, lineHeight = 13.sp)
-        }
-    }
-}
-
 // ── Mini bar for app usage ─────────────────────────────────────────────
 
 @Composable
@@ -2270,11 +2112,8 @@ fun rememberStepCount(): Int {
 @Composable
 fun VitalsTab(active: Boolean) {
     val context = LocalContext.current
-    val hasActivity = remember {
-        ContextCompat.checkSelfPermission(context, Manifest.permission.ACTIVITY_RECOGNITION) ==
-            PackageManager.PERMISSION_GRANTED
-    }
-    val hasUsage  = remember { hasUsageAccess(context) }
+    var hasActivity by remember { mutableStateOf(context.allowed(Manifest.permission.ACTIVITY_RECOGNITION)) }
+    var hasUsage by remember { mutableStateOf(hasUsageAccess(context)) }
 
     // ── Health Connect — primary source; sensor is fallback ──────────
     val hcRepo: com.kakao.taxi.data.repository.HealthConnectRepository = remember {
@@ -2316,22 +2155,18 @@ fun VitalsTab(active: Boolean) {
     // Sensor step fallback
     val sensorSteps = if (hasActivity) rememberStepCount() else -1
 
-    // Effective stepCount: HC if available, else sensor (-1 = no data)
-    val stepCount: Int = when {
-        hcSnap != null && (hcSnap!!.steps) >= 0L -> hcSnap!!.steps.toInt()
-        else -> sensorSteps
-    }
+    val dailyActivity = rememberDailyActivity(java.time.LocalDate.now(), sensorSteps)
+    val stepCount = dailyActivity.steps ?: -1
 
-    val (totalScreenMin, topApps) = remember {
-        if (hasUsage) getScreenTimeToday(context) else Pair(0L, emptyList<AppUsage>())
+    val screenUsage by produceState<Pair<Long, List<AppUsage>>?>(null, hasUsage, active) {
+        if (!hasUsage) value = null
+        else if (active) value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            getScreenTimeToday(context)
+        }
     }
+    val (totalScreenMin, topApps) = screenUsage ?: (0L to emptyList())
 
     val hour: Int  = remember { Calendar.getInstance().get(Calendar.HOUR_OF_DAY) }
-    val stepGoal  = 8000f
-    val screenGoal = 120f   // 2h daily goal
-    val stepFrac   = if (stepCount > 0) (stepCount / stepGoal).coerceIn(0f, 1f) else 0f
-    val screenFrac = (totalScreenMin / screenGoal).coerceIn(0f, 1f)
-
     // HC: check on first open + every ON_RESUME (catches permission granted while app was closed)
     val lifecycleOwner = LocalLifecycleOwner.current
     suspend fun checkAndLoadHc() {
@@ -2347,7 +2182,11 @@ fun VitalsTab(active: Boolean) {
     LaunchedEffect(Unit) { checkAndLoadHc() }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) { coroutineScope.launch { checkAndLoadHc() } }
+            if (event == Lifecycle.Event.ON_RESUME) {
+                hasActivity = context.allowed(Manifest.permission.ACTIVITY_RECOGNITION)
+                hasUsage = hasUsageAccess(context)
+                coroutineScope.launch { checkAndLoadHc() }
+            }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
@@ -2410,7 +2249,7 @@ fun VitalsTab(active: Boolean) {
     // THRESHOLD: score ≥ 3 → accepted as sleep.  Behaviors boost score but
     // are NEVER required — a plain 2h+ screen-off gap at 10 PM scores 5 alone.
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(hasUsage) {
         // ── P1: live session already active ──────────────────────────
         val sessionActive = dataStoreRepo.isSleepSessionActive()
         val sessionStart  = dataStoreRepo.getSleepSessionStart()
@@ -2435,12 +2274,7 @@ fun VitalsTab(active: Boolean) {
 
         // ── P3: heuristic scoring from UsageStats ─────────────────────
         if (!hasUsage) {
-            // No usage permission → rough time-of-day estimate only
-            estimatedSleepH = when {
-                hour in 6..9   -> sleepTargetHours
-                hour in 10..13 -> (sleepTargetHours - 0.5f).coerceAtLeast(0f)
-                else           -> 0f
-            }
+            estimatedSleepH = 0f
             return@LaunchedEffect
         }
 
@@ -2804,160 +2638,50 @@ fun VitalsTab(active: Boolean) {
     }
 
     val activityLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()) { }
+        ActivityResultContracts.RequestPermission()) { hasActivity = it }
 
     LazyColumn(Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 21.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        item { DetailTitle("Today’s vitals") }
         item {
-            DetailTitle("Today’s vitals", SimpleDateFormat("EEEE, MMM d", Locale.getDefault()).format(Date()))
+            val sleep = hcSnap?.sleep
+            val napMode = (sleep?.napCount ?: 0) > 0 &&
+                sleep?.mode == com.kakao.taxi.data.repository.HealthConnectRepository.SleepDisplayMode.TODAY_NAP
+            val estimatedNap = sleep == null && !isSleepingNow && estimatedSleepH in 0.25f..3.99f && hour > 9
+            val recordedNight = sleep?.primary?.actualMinutes?.takeIf { it > 0 }?.div(60f)
+            val night = if (napMode || estimatedNap) 0f else recordedNight ?: estimatedSleepH
+            val nap = when {
+                napMode -> sleep.todayNaps.sumOf { it.actualMinutes } / 60f
+                estimatedNap -> estimatedSleepH
+                else -> 0f
+            }
+            VitalsOverview(
+                dailyActivity, screenUsage?.first.takeIf { hasUsage }, night, nap, sleepTargetHours,
+                sleepNapTargetHours, isSleepingNow,
+                editSleep = { showSleepOnboard = true; sleepOnboardStep = 0 },
+                enableSteps = { activityLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION) },
+                enableUsage = { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }.takeUnless { hasUsage }
+            )
         }
-
-        // ── Three rings: Steps · Screen · Sleep ───────────────────────
-        item {
-            BriefCard(modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(horizontal = 10.dp, vertical = 18.dp),
-                    verticalArrangement = Arrangement.spacedBy(18.dp)) {
-
-                    Text("Daily activity", Modifier.padding(start = 8.dp),
-                        fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.Top
-                    ) {
-
-                        // Steps
-                        Box(Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
-                            VitalRingItem(
-                                progress  = stepFrac,
-                                value     = if (stepCount > 0) "$stepCount" else "--",
-                                sub       = "/ 8k steps",
-                                caption   = "Steps",
-                                ringColor = Color(0xFF4CAF50),
-                                enabled   = hasActivity,
-                                onEnable  = { activityLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION) }
-                            )
-                        }
-
-                        // Divider
-                        Box(Modifier.width(1.dp).height(140.dp).padding(top = 8.dp)
-                            .background(MaterialTheme.colorScheme.outline.copy(0.15f)))
-
-                        // Screen time
-                        val scrH = totalScreenMin / 60; val scrM = totalScreenMin % 60
-                        Box(Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
-                            VitalRingItem(
-                                progress  = screenFrac,
-                                value     = if (hasUsage) (if (scrH > 0) "${scrH}h${scrM}m" else "${scrM}m") else "--",
-                                sub       = "/ 2h limit",
-                                caption   = "Screen time",
-                                ringColor = when {
-                                    screenFrac > 0.9f -> Color(0xFFEF5350)
-                                    screenFrac > 0.7f -> Color(0xFFFFA726)
-                                    else              -> Color(0xFF42A5F5)
-                                },
-                                enabled   = hasUsage,
-                                onEnable  = { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
-                            )
-                        }
-
-                        // Divider
-                        Box(Modifier.width(1.dp).height(140.dp).padding(top = 8.dp)
-                            .background(MaterialTheme.colorScheme.outline.copy(0.15f)))
-
-                        // Sleep double ring — same weight(1f) as others
-                        val sleepMode    = hcSnap?.sleep?.mode
-                        val isHcNapMode  = (hcSnap?.sleep?.napCount ?: 0) > 0 &&
-                            sleepMode == com.kakao.taxi.data.repository.HealthConnectRepository.SleepDisplayMode.TODAY_NAP
-                        val isHeurNap    = !isHcNapMode && estimatedSleepH in 0.25f..3.99f && hour > 9
-                        val hcNightH     = hcSnap?.sleep?.primary?.actualMinutes?.let { if (it > 0) it / 60f else 0f } ?: 0f
-                        val nightSleepH  = if (isHcNapMode || isHeurNap) 0f else if (hcNightH > 0f) hcNightH else estimatedSleepH
-                        val nightColor   = when {
-                            isSleepingNow                           -> Color(0xFF5C6BC0)
-                            nightSleepH >= sleepTargetHours         -> Color(0xFF7C4DFF)
-                            nightSleepH >= sleepTargetHours * 0.7f  -> Color(0xFFFFA726)
-                            nightSleepH > 0f                        -> Color(0xFFEF5350)
-                            else                                    -> Color(0xFF7C4DFF)
-                        }
-                        val nightFrac    = (nightSleepH / sleepTargetHours).coerceIn(0f, 1f)
-                        val nightGoalS   = if (sleepTargetHours == sleepTargetHours.toLong().toFloat()) "${sleepTargetHours.toInt()}h" else "${sleepTargetHours}h"
-                        val nightVal     = when {
-                            isSleepingNow   -> { val h=nightSleepH.toInt(); val m=((nightSleepH-h)*60).toInt(); if(m>0)"${h}h${m}m" else "${h}h" }
-                            nightSleepH>0f  -> "${"%.1f".format(nightSleepH)}h"
-                            else            -> "--"
-                        }
-                        val napHours     = when {
-                            isHcNapMode -> hcSnap!!.sleep!!.todayNaps.sumOf { it.actualMinutes } / 60f
-                            isHeurNap   -> estimatedSleepH
-                            else        -> 0f
-                        }
-                        val hasNap       = isHcNapMode || isHeurNap
-                        val napFrac      = (napHours / sleepNapTargetHours).coerceIn(0f, 1f)
-                        val napVal       = if (napHours > 0f) "${"%.1f".format(napHours)}h" else "--"
-
-                        Box(Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
-                            SleepDoubleRing(
-                                nightProgress = nightFrac, nightValue = nightVal, nightColor = nightColor,
-                                napProgress   = napFrac,   napValue   = napVal,   hasNap      = hasNap,
-                                nightGoalStr  = nightGoalS, isSleepingNow = isSleepingNow,
-                                onEditGoal    = { showSleepOnboard = true; sleepOnboardStep = 0 }
-                            )
-                        }
-                    }
-
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(0.15f))
-                    StepProgressBar(stepCount, stepGoal, stepFrac, hasActivity)
-                }
-            }
-        }
-
-        // ── Vitals Insight digest ─────────────────────────────────────
-        item {
-            val stepStatus = when {
-                !hasActivity              -> null
-                stepCount <= 0            -> null
-                stepCount >= 8000         -> "\uD83C\uDFC3 Goal crushed! $stepCount steps today."
-                stepCount >= 5000         -> "\uD83D\uDC5F $stepCount steps — keep going, almost there!"
-                else                      -> "\uD83D\uDC5F $stepCount steps so far. Try a short walk."
-            }
-            val screenStatus = when {
-                !hasUsage                 -> null
-                totalScreenMin == 0L      -> null
-                totalScreenMin > 240      -> "\uD83D\uDCF1 ${totalScreenMin/60}h ${totalScreenMin%60}m screen — take breaks!"
-                totalScreenMin > 120      -> "\uD83D\uDCF1 ${totalScreenMin/60}h ${totalScreenMin%60}m screen time today."
-                else                      -> "\uD83D\uDCF1 ${totalScreenMin}m screen — looking good."
-            }
-            val insights = listOfNotNull(stepStatus, screenStatus)
-            if (insights.isNotEmpty()) BriefCard(modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        item { ActivityDetails(dailyActivity) }
+        if (stepCount > 0 || (hasUsage && totalScreenMin > 0)) item {
+            BriefCard(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Today’s insight", style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.primary)
-                    insights.forEach { SummaryText(it.substringAfter(" ", it)) }
-                }
-            }
-        }
-
-        // ── Quick stat chips: Calories · Distance · Active ─────────────
-        item {
-            val caloriesBurned = if (stepCount > 0) (stepCount * 0.04f).toInt() else 0
-            val distanceKm     = if (stepCount > 0) stepCount * 0.00078f else 0f
-            val activeMins     = if (stepCount > 0) (stepCount / 100).coerceAtMost(90) else 0
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(
-                    Triple("\uD83D\uDD25", if (stepCount > 0) "$caloriesBurned" else "--", "kcal"),
-                    Triple("\uD83D\uDCCD", if (stepCount > 0) "${"%.1f".format(distanceKm)}" else "--", "km walked"),
-                    Triple("\u23F1\uFE0F", if (stepCount > 0) "$activeMins" else "--", "active min")
-                ).forEach { (emoji, value, label) ->
-                    BriefCard(modifier = Modifier.weight(1f)) {
-                        Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(emoji, fontSize = 17.sp)
-                            Text(value, fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center)
-                            Text(label, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center, lineHeight = 11.sp)
-                        }
+                    if (stepCount > 0) SummaryText(when {
+                        stepCount >= 8000 -> "You reached your step goal today."
+                        stepCount >= 5000 -> "You’re getting close to your step goal."
+                        else -> "A short walk could help you get closer to your step goal."
+                    })
+                    if (hasUsage && totalScreenMin > 0) {
+                        val difference = totalScreenMin - 120
+                        SummaryText(when {
+                            difference > 0 -> "Screen time is ${vitalDuration(difference)} over your limit."
+                            difference < 0 -> "You have ${vitalDuration(-difference)} left before your screen time limit."
+                            else -> "You’ve reached your screen time limit."
+                        })
                     }
                 }
             }
@@ -3189,7 +2913,7 @@ fun VitalsTab(active: Boolean) {
                         } else if (hcSnap == null && !hcEverGranted) {
                             var hcBlocked by remember { mutableStateOf(false) }
                             TextButton(onClick = {
-                                try { hcPermLauncher.launch(hcRepo.requiredPermissions) }
+                                try { hcPermLauncher.launch(hcRepo.requestedPermissions) }
                                 catch (_: Exception) { hcBlocked = true }
                             }) { Text("Connect", fontSize = 12.sp) }
                         } else {
@@ -3768,78 +3492,6 @@ fun VitalsTab(active: Boolean) {
         }
 
         item { Spacer(Modifier.height(24.dp)) }
-    }
-}
-
-@Composable
-private fun VitalRingItem(
-    progress: Float, value: String, sub: String,
-    caption: String, ringColor: Color,
-    enabled: Boolean, onEnable: () -> Unit,
-    alwaysClickable: Boolean = false,
-    onRingClick: (() -> Unit)? = null
-) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        val clickMod = if (alwaysClickable && onRingClick != null)
-            Modifier.size(96.dp).aspectRatio(1f).clickable(onClick = onRingClick)
-        else
-            Modifier.size(96.dp).aspectRatio(1f)
-        AnimatedRingChart(
-            progress  = progress,
-            label     = sub,
-            valueText = value,
-            subText   = sub,
-            ringColor = ringColor,
-            modifier  = clickMod
-        )
-        Text(caption, style = MaterialTheme.typography.labelMedium)
-        if (!enabled) {
-            TextButton(onClick = onEnable, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) {
-                Text("Enable", fontSize = 10.sp, color = MaterialTheme.colorScheme.primary)
-            }
-        } else if (alwaysClickable) {
-            TextButton(onClick = onRingClick ?: {}, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) {
-                Text("Edit goal", fontSize = 10.sp, color = MaterialTheme.colorScheme.primary)
-            }
-        }
-    }
-}
-
-@Composable
-private fun StepProgressBar(stepCount: Int, stepGoal: Float, stepFrac: Float, hasActivity: Boolean) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Step Progress", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            val remaining = if (stepCount > 0) (stepGoal.toInt() - stepCount).coerceAtLeast(0) else -1
-            Text(
-                when {
-                    !hasActivity   -> "Enable activity permission"
-                    stepCount <= 0 -> "Waiting for first steps..."
-                    remaining == 0 -> "Goal reached! \uD83C\uDF89"
-                    else           -> "$remaining steps left"
-                },
-                fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-                color = when {
-                    remaining == 0 -> Color(0xFF4CAF50)
-                    else           -> MaterialTheme.colorScheme.onSurface
-                }
-            )
-        }
-        var barVis by remember { mutableStateOf(false) }
-        LaunchedEffect(Unit) { kotlinx.coroutines.delay(400L); barVis = true }
-        val barF by animateFloatAsState(if (barVis) stepFrac else 0f,
-            tween(1000, easing = FastOutSlowInEasing), label = "stepPBar")
-        Box(Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(50))
-            .background(MaterialTheme.colorScheme.outline.copy(0.12f))) {
-            Box(Modifier.fillMaxHeight().fillMaxWidth(barF).clip(RoundedCornerShape(50))
-                .background(Brush.horizontalGradient(listOf(Color(0xFF81C784), Color(0xFF2E7D32)))))
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            listOf("0", "2k", "4k", "6k", "8k").forEach {
-                Text(it, fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(0.45f))
-            }
-        }
     }
 }
 

@@ -24,7 +24,7 @@ private fun Routine.clock() = LocalTime.of(minute / 60, minute % 60)
     .format(DateTimeFormatter.ofPattern("h:mm a"))
 
 @Composable
-private fun choices(items: List<String>, selected: String, choose: (Int) -> Unit) {
+internal fun BriefChoices(items: List<String>, selected: String, choose: (Int) -> Unit) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         items.forEachIndexed { index, value ->
             FilterChip(value == selected, { choose(index) }, { Text(value) })
@@ -80,7 +80,7 @@ internal fun RoutineSettings() {
             style = MaterialTheme.typography.bodyMedium)
         val times = listOf(0, 10, 15, 30, 45, 60, 90, 120)
         val labels = times.map { if (it == 0) "Off" else "$it min" }
-        choices(labels, labels[times.indexOf(travel).coerceAtLeast(0)]) { index ->
+        BriefChoices(labels, labels[times.indexOf(travel).coerceAtLeast(0)]) { index ->
             val minutes = times[index]
             if (minutes == 0 || context.allowed(Manifest.permission.READ_CALENDAR)) setTravel(minutes)
             else {
@@ -103,7 +103,7 @@ internal fun RoutineSettings() {
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("When")
-                    choices(Trigger.entries.map { it.title }, rule.trigger.title) { editing = rule.copy(trigger = Trigger.entries[it]) }
+                    BriefChoices(Trigger.entries.map { it.title }, rule.trigger.title) { editing = rule.copy(trigger = Trigger.entries[it]) }
                     when (rule.trigger) {
                         Trigger.Daily, Trigger.Weekdays -> OutlinedButton({
                             TimePickerDialog(context, { _, h, m -> editing = rule.copy(minute = h * 60 + m) },
@@ -122,7 +122,7 @@ internal fun RoutineSettings() {
                         Trigger.Battery -> Text("At 20% or below while unplugged.")
                     }
                     Text("Send a notification")
-                    choices(RoutineAction.entries.map { it.title }, rule.action.title) {
+                    BriefChoices(RoutineAction.entries.map { it.title }, rule.action.title) {
                         editing = rule.copy(action = RoutineAction.entries[it])
                     }
                     if (rule.action == RoutineAction.Note) OutlinedTextField(rule.note,
@@ -148,11 +148,11 @@ internal fun RoutineSettings() {
 internal fun BriefLanguage() {
     val prefs = LocalContext.current.routinePrefs
     Text("Brief language", style = MaterialTheme.typography.titleMedium)
-    val languages = listOf("English", "Filipino", "Taglish")
     var language by remember { mutableStateOf(prefs.getString("language", "English")!!) }
-    choices(languages, language) {
+    BriefChoices(languages, language) {
         language = languages[it]
         prefs.edit().putString("language", language).apply()
+        Gemini.invalidate()
     }
     Text("Applies on the next summary refresh.", style = MaterialTheme.typography.bodySmall)
 }

@@ -112,7 +112,7 @@ class HealthAggregator(
         // Persist good values for the last-known cache
         val toCache = mutableMapOf<String, String>()
         if (snap.steps >= 0) toCache["steps"] = snap.steps.toString()
-        if (snap.calories >= 0) toCache["calories"] = snap.calories.toString()
+        if (snap.calories >= 0) toCache["activeKcal"] = snap.calories.toString()
         if (snap.distanceKm >= 0) toCache["distanceKm"] = snap.distanceKm.toString()
         snap.heartRate?.latestBpm?.let { toCache["hr"] = it.toString() }
         snap.sleep?.primary?.actualMinutes?.takeIf { it > 0 }?.let { toCache["sleepMin"] = it.toString() }
@@ -127,7 +127,7 @@ class HealthAggregator(
             if (cached.isNotEmpty()) {
                 snap = snap.copy(
                     steps = cached["steps"]?.toLongOrNull() ?: snap.steps,
-                    calories = cached["calories"]?.toDoubleOrNull() ?: snap.calories,
+                    calories = cached["activeKcal"]?.toDoubleOrNull() ?: snap.calories,
                     distanceKm = cached["distanceKm"]?.toDoubleOrNull() ?: snap.distanceKm,
                     source = "${snap.source}_cached"
                 )

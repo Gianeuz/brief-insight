@@ -2,7 +2,6 @@
 package com.kakao.taxi
 
 import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -19,6 +18,8 @@ import androidx.compose.ui.text.input.*
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
+import androidx.core.content.edit
+import androidx.core.net.toUri
 import com.kakao.taxi.ui.theme.BriefSwitch
 import kotlinx.coroutines.*
 
@@ -81,7 +82,7 @@ internal fun GeminiSettings() {
                 }
             })
         }
-        Text("Use your own Google AI Studio key for daily summaries, focus tips and music picks.",
+        Text("Use your Google AI Studio key for highlights, daily plans, recaps and news explanations.",
             style = MaterialTheme.typography.bodySmall)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton({ error = ""; editor = true }, enabled = !busy && mode != null) {
@@ -89,7 +90,7 @@ internal fun GeminiSettings() {
             }
             if (saved) {
                 TextButton({ runAction("Connected to Gemini.") {
-                    Gemini.test(requireNotNull(Gemini.key(c, true)))
+                    Gemini.test(c, requireNotNull(Gemini.key(c, true)))
                 } }, enabled = !busy) { Text("Test connection") }
                 TextButton({ deleting = true }, enabled = !busy) {
                     Text("Remove key", color = MaterialTheme.colorScheme.error)
@@ -102,7 +103,9 @@ internal fun GeminiSettings() {
             if (message.isNotEmpty()) Text(message, color = MaterialTheme.colorScheme.primary)
         }
         HorizontalDivider()
+        PreferredNameField()
         BriefLanguage()
+        GeminiPreferences(mode)
     }
     if (deleting) AlertDialog(onDismissRequest = { deleting = false },
         title = { Text("Remove API key?") },
@@ -132,7 +135,7 @@ internal fun GeminiSettings() {
                                 if (reveal) "Hide key" else "Show key")
                         } })
                     TextButton({
-                        runCatching { c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/apikey"))) }
+                        runCatching { c.startActivity(Intent(Intent.ACTION_VIEW, "https://aistudio.google.com/apikey".toUri())) }
                             .onFailure { error = "Open aistudio.google.com/apikey in a browser." }
                     }, enabled = !busy) { Text("Get a key in Google AI Studio ↗") }
                     Text("When enabled, brief refreshes send your city, weather, time, language and headlines to Google. Background refreshes also use your quota and may incur charges.",
@@ -145,10 +148,63 @@ internal fun GeminiSettings() {
                 val value = draft
                 if (!validGeminiInput(value)) error = "Paste the complete key without spaces."
                 else runAction("Connected. Gemini will run on the next refresh.") {
-                    Gemini.test(value)
+                    Gemini.test(c, value)
                     Gemini.save(c, value, true)
                 }
             }, enabled = !busy && draft.isNotBlank()) { Text(if (busy) "Testing…" else "Test & enable") } },
             dismissButton = { TextButton({ close() }, enabled = !busy) { Text("Cancel") } })
     }
+}
+
+@Composable
+private fun GeminiPreferences(mode: GeminiMode?) {
+    val context = LocalContext.current
+    val prefs = context.routinePrefs
+    var options by remember(mode) { mutableStateOf(context.aiOptions()) }
+    fun update(key: String, value: String) {
+        prefs.edit { putString(key, value) }
+        options = context.aiOptions()
+        Gemini.invalidate()
+    }
+    Text("Personality", style = MaterialTheme.typography.titleMedium)
+    BriefChoices(personalities, options.style.personality) { update("aiTone", personalities[it]) }
+    Text("Response length", style = MaterialTheme.typography.titleMedium)
+    BriefChoices(lengths, options.style.length) { update("aiLength", lengths[it]) }
+    HorizontalDivider()
+    Text("Personal insights", style = MaterialTheme.typography.titleMedium)
+    Text("Choose what to share with Google when the brief is open. Each option is off by default. " +
+        "Personal insights stay out of notifications and background summaries.",
+        style = MaterialTheme.typography.bodySmall)
+    @Composable fun SharingOption(key: String, title: String, detail: String, checked: Boolean) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                Text(title, style = MaterialTheme.typography.titleSmall)
+                Text(detail, style = MaterialTheme.typography.bodySmall)
+            }
+            BriefSwitch(checked, if (!checked && mode != GeminiMode.Enabled) null else { value ->
+                prefs.edit { putBoolean(key, value) }
+                options = context.aiOptions()
+                Gemini.invalidate()
+            })
+        }
+    }
+    SharingOption("aiActivity", "Activity", "Today’s and yesterday’s steps, step goal, exercise minutes and active calories.",
+        options.sharing.activity)
+    SharingOption("aiCalendar", "Calendar", "Event counts and next start times for today and tomorrow. Titles and places stay private.",
+        options.sharing.calendar)
+    SharingOption("aiBattery", "Battery", "Current percentage and charging status.", options.sharing.battery)
+    Text("Requires Gemini and available readings. Manage activity and calendar permissions separately.",
+        style = MaterialTheme.typography.bodySmall)
+    HorizontalDivider()
+    val usage by produceState(context.geminiUsage()) {
+        while (isActive) {
+            value = context.geminiUsage()
+            delay(2000)
+        }
+    }
+    Text("Gemini usage today", style = MaterialTheme.typography.titleMedium)
+    Text("%,d requests · %,d tokens · %,d cached replies".format(usage.requests, usage.tokens, usage.reused))
+    Text("This device only. Includes tests and failed attempts. Tokens are counted when Google reports them. " +
+        "Matching replies can be reused for 30 minutes. Requests may cost money.",
+        style = MaterialTheme.typography.bodySmall)
 }

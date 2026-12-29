@@ -57,7 +57,8 @@ class HealthConnectPermissionActivity : ComponentActivity() {
                             "👟 Steps — to show your daily step count and distance",
                             "😴 Sleep — to show sleep duration and stages (deep/REM/light)",
                             "❤️ Heart Rate — to show resting, current, and max BPM",
-                            "🔥 Calories — to show active and total calories burned",
+                            "⏱ Exercise — to show active time from recorded sessions",
+                            "🔥 Calories — to show active calories burned",
                             "📍 Distance — distance reported by your health apps",
                             "💨 Blood Oxygen (SpO₂) — to show oxygen saturation"
                         ).forEach { item ->
