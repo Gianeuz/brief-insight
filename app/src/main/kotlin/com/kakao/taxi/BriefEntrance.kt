@@ -8,49 +8,35 @@ import androidx.compose.animation.core.tween
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.core.content.edit
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.withResumed
-import java.time.LocalDate
-
-// The 21:00–04:00 recap belongs to the date on which it started.
-internal fun editionDay(date: LocalDate, hour: Int, edition: Edition): Long =
-    date.toEpochDay() - if (edition == Edition.Night && hour < 4) 1 else 0
 
 private const val END = 1400
 
+// One clock per visible opening. A refresh can change readiness without starting another entrance.
 @Composable
-internal fun rememberBriefEntrance(edition: Edition, date: LocalDate, hour: Int, ready: Boolean): BriefEntrance {
-    val prefs = LocalContext.current.getSharedPreferences("brief_entrances", 0)
+internal fun rememberBriefEntrance(edition: Edition, ready: Boolean): BriefEntrance {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val motion = LocalBriefMotion.current
-    val day = editionDay(date, hour, edition)
-    val name = edition.name
-    return key(name, day) {
-        val first = remember { prefs.getLong(name, Long.MIN_VALUE) != day }
-        val clock = remember { Animatable(if (first && motion) 0f else END.toFloat()) }
-        var started by remember { mutableStateOf(false) }
-        var finished by remember { mutableStateOf(!first || !motion) }
-        LaunchedEffect(motion, ready || started, lifecycle) {
-            if (!first || !ready && !started) return@LaunchedEffect
-            if (started) {
-                finished = true
-                return@LaunchedEffect
-            }
-            lifecycle.withResumed {
-                started = true
-                prefs.edit { putLong(name, day) }
-            }
-            if (motion && !finished) clock.animateTo(END.toFloat(), tween(END, easing = LinearEasing))
-            finished = true
-        }
-        if (!motion || finished || (!ready && !started)) BriefEntrance.Still
-        else remember { BriefEntrance(clock.asState()) }
+    var opening by remember { mutableIntStateOf(0) }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { opening++ }
+    if (!LocalBriefMotion.current) return BriefEntrance.Still
+    var started by remember(edition, opening) { mutableStateOf(false) }
+    if (!ready && !started) return BriefEntrance.Still
+    val clock = remember(edition, opening) { Animatable(0f) }
+    var finished by remember(clock) { mutableStateOf(false) }
+    LaunchedEffect(clock) {
+        lifecycle.withResumed { started = true }
+        withFrameNanos { }
+        clock.animateTo(END.toFloat(), tween(END, easing = LinearEasing))
+        finished = true
     }
+    return if (finished) BriefEntrance.Still else remember(clock) { BriefEntrance(clock.asState()) }
 }
+
+internal fun cardOpacity(elapsed: Float, start: Int) = ((elapsed - start) / 280f).coerceIn(0f, 1f)
 
 // A single draw-time clock keeps layout, scrolling and hit targets stable across the stagger.
 internal class BriefEntrance(private val time: State<Float>?) {
@@ -60,11 +46,22 @@ internal class BriefEntrance(private val time: State<Float>?) {
     fun card(start: Int): Modifier = layer(start, true)
     fun detail(start: Int): Modifier = layer(start, false)
 
+    // Generated cards can arrive after the shared stagger has already passed their slot.
+    @Composable
+    fun arrivingCard(start: Int): Modifier {
+        if (!LocalBriefMotion.current) return Modifier
+        val late = remember { time == null || time.value > start + 140 }
+        if (!late) return card(start)
+        val clock = remember { Animatable(0f) }
+        LaunchedEffect(clock) { clock.animateTo(500f, tween(500, easing = LinearEasing)) }
+        return remember(clock) { BriefEntrance(clock.asState()).card(0) }
+    }
+
     private fun layer(start: Int, card: Boolean): Modifier {
         val clock = time ?: return Modifier
         return Modifier.graphicsLayer {
             val t = clock.value - start
-            alpha = (t / 280f).coerceIn(0f, 1f)
+            alpha = cardOpacity(clock.value, start)
             val eased = LinearOutSlowInEasing.transform((t / 500f).coerceIn(0f, 1f))
             translationY = (if (card) 18.dp else 8.dp).toPx() * (1f - eased)
             if (card) {

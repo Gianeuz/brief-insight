@@ -25,8 +25,8 @@ android {
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
         // Keep the version code increasing for Android updates.
-        versionCode = 70
-        versionName = "1.3.3"
+        versionCode = 71
+        versionName = "1.3.4"
     }
     packaging {
         resources {
