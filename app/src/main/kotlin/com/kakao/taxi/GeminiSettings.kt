@@ -7,6 +7,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.*
@@ -137,7 +138,11 @@ internal fun GeminiSettings() {
                     TextButton({
                         runCatching { c.startActivity(Intent(Intent.ACTION_VIEW, "https://aistudio.google.com/apikey".toUri())) }
                             .onFailure { error = "Open aistudio.google.com/apikey in a browser." }
-                    }, enabled = !busy) { Text("Get a key in Google AI Studio ↗") }
+                    }, enabled = !busy) {
+                        Text("Get a key in Google AI Studio")
+                        Spacer(Modifier.width(6.dp))
+                        Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(16.dp))
+                    }
                     Text("When enabled, brief refreshes send your city, weather, time, language and headlines to Google. Background refreshes also use your quota and may incur charges.",
                         style = MaterialTheme.typography.bodySmall)
                     if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())

@@ -36,5 +36,5 @@
 # Offline brief JSON field names and nested generic types
 -keep class com.kakao.taxi.data.model.** { *; }
 
-# JNI resolves this method by its fully qualified name.
--keep class com.kakao.taxi.data.repository.HeartRateStats { native <methods>; }
+# JNI resolves these methods by their fully qualified names.
+-keep class com.kakao.taxi.RustCore { native <methods>; }

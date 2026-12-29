@@ -20,7 +20,6 @@ data class WeatherData(
     val humidity: Int = 0,
     val windSpeed: Double = 0.0,
     val cityName: String = "Unknown",
-    val icon: String = "☀️",
     val uvIndex: Int = 0,
     val visibility: Double = 10.0,
     val rainChance: Int = 0,
@@ -28,7 +27,6 @@ data class WeatherData(
     val sunset: String = "6:00 PM",
     val airQualityIndex: Int = 0,       // AQI from Open-Meteo European AQI
     val airQualityLabel: String = "",   // "Good" / "Fair" / "Poor" / "Very Poor"
-    val airQualityEmoji: String = "🟢",
     val currentCode: Int? = null
 )
 

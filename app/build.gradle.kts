@@ -6,6 +6,8 @@ plugins {
 }
 
 val packageName = "com.kakao.taxi"
+val rustEnabled = providers.gradleProperty("rustCore").orNull == "true"
+val rustTests = providers.gradleProperty("testRust").orNull == "true"
 
 kotlin {
     compilerOptions {
@@ -21,12 +23,13 @@ android {
     }
 
     defaultConfig {
+        buildConfigField("boolean", "USE_RUST", (rustEnabled || rustTests).toString())
         applicationId = "com.kakao.taxi"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
         // Keep the version code increasing for Android updates.
-        versionCode = 71
-        versionName = "1.3.4"
+        versionCode = 72
+        versionName = "1.3.5"
     }
     packaging {
         resources {
@@ -110,7 +113,7 @@ fun Exec.cargoBuild(vararg extra: String) {
     args("build", "--locked", "--release", "--target-dir", core.resolve("target"), *extra)
 }
 
-if (providers.gradleProperty("rustCore").orNull == "true") {
+if (rustEnabled) {
     val ndk = androidComponents.sdkComponents.sdkDirectory.get().asFile.resolve("ndk/28.2.13676358")
     val host = when {
         System.getProperty("os.name").startsWith("Mac") -> "darwin-x86_64"
@@ -146,7 +149,7 @@ if (providers.gradleProperty("rustCore").orNull == "true") {
     tasks.named("preBuild") { dependsOn(packageRust) }
 }
 
-if (providers.gradleProperty("testRust").orNull == "true") {
+if (rustTests) {
     val hostBuild = tasks.register<Exec>("cargoHostBuild") { cargoBuild() }
     tasks.withType<Test>().configureEach {
         dependsOn(hostBuild)

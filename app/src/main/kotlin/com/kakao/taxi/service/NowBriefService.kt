@@ -271,11 +271,11 @@ class NowBriefService : Service() {
     private fun liveGreeting(): String {
         val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
         return when {
-            hour < 4  -> "Good night \uD83C\uDF19"
-            hour < 12 -> "Good morning \u2600\uFE0F"
-            hour < 17 -> "Good afternoon \uD83C\uDF24\uFE0F"
-            hour < 21 -> "Good evening \uD83C\uDF05"
-            else      -> "Good night \uD83C\uDF19"
+            hour < 4  -> "Good night"
+            hour < 12 -> "Good morning"
+            hour < 17 -> "Good afternoon"
+            hour < 21 -> "Good evening"
+            else      -> "Good night"
         }
     }
 
@@ -297,15 +297,15 @@ class NowBriefService : Service() {
 
                 if (summary.weatherSummary.isNotBlank()) pool.add(summary.weatherSummary)
                 if (summary.daySummary.isNotBlank())     pool.add(summary.daySummary)
-                summary.tips.filter { it.isNotBlank() }.forEach { pool.add("\uD83D\uDCA1 $it") }
+                summary.tips.filter { it.isNotBlank() }.forEach { pool.add(it) }
                 if (summary.quote.isNotBlank())
                     pool.add("\u201C${summary.quote.take(80)}\u201D")
                 summary.music?.let { m ->
-                    pool.add("\uD83C\uDFB5 ${m.title} \u00B7 ${m.artist}")
+                    pool.add("${m.title} \u00B7 ${m.artist}")
                 }
                 val w = state.weather
                 if (w.forecast.isNotEmpty() && now - state.weatherAt in 0L..5_400_000L)
-                    pool.add("${w.icon} ${w.cityName}: ${w.temperature.toInt()}\u00B0C, ${w.condition}")
+                    pool.add("${w.cityName}: ${w.temperature.toInt()}\u00B0C, ${w.condition}")
                 if (pool.isEmpty()) pool.add("Tap to open your daily brief")
 
                 secondary = pool[chipIndex % pool.size]

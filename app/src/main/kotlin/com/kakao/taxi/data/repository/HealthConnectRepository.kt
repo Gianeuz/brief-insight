@@ -212,48 +212,8 @@ class HealthConnectRepository(private val context: Context) {
 
     // ── Sleep — helpers ───────────────────────────────────────────────────────
 
-    private fun breakdown(s: SleepSessionRecord): SleepStageBreakdown {
-        val bed = Duration.between(s.startTime, s.endTime).toMinutes()
-        if (s.stages.isEmpty())
-            return SleepStageBreakdown(bed, bed, 0L, 0L, 0L, 0L, 100, s.startTime, s.endTime, false)
-        var actual = 0L; var deep = 0L; var rem = 0L; var light = 0L; var awak = 0L
-        for (st in s.stages) {
-            val m = Duration.between(st.startTime, st.endTime).toMinutes()
-            when (st.stage) {
-                SleepSessionRecord.STAGE_TYPE_DEEP       -> { deep  += m; actual += m }
-                SleepSessionRecord.STAGE_TYPE_REM        -> { rem   += m; actual += m }
-                SleepSessionRecord.STAGE_TYPE_LIGHT      -> { light += m; actual += m }
-                SleepSessionRecord.STAGE_TYPE_SLEEPING   -> {              actual += m }
-                SleepSessionRecord.STAGE_TYPE_AWAKE,
-                SleepSessionRecord.STAGE_TYPE_OUT_OF_BED -> { awak  += m }
-            }
-        }
-        val eff = if (bed > 0) ((actual * 100) / bed).toInt().coerceIn(0, 100) else 0
-        return SleepStageBreakdown(bed, actual, deep, rem, light, awak, eff, s.startTime, s.endTime, true)
-    }
-
-    /** Merge sessions whose gap ≤ 30 min into chains; return the chain with most actual sleep. */
-    private fun mergeAndPickBest(sessions: List<SleepSessionRecord>): SleepStageBreakdown? {
-        if (sessions.isEmpty()) return null
-        val sorted = sessions.sortedBy { it.startTime }
-        val chains = mutableListOf<MutableList<SleepSessionRecord>>()
-        var cur = mutableListOf(sorted[0])
-        for (i in 1 until sorted.size) {
-            val gap = Duration.between(sorted[i - 1].endTime, sorted[i].startTime).toMinutes()
-            if (gap <= 30) cur.add(sorted[i]) else { chains.add(cur); cur = mutableListOf(sorted[i]) }
-        }
-        chains.add(cur)
-        return chains.map { chain ->
-            val parts = chain.map { breakdown(it) }
-            val first = chain.first().startTime; val last = chain.last().endTime
-            val total = Duration.between(first, last).toMinutes()
-            val act = parts.sumOf { it.actualMinutes }
-            val eff = if (total > 0) ((act * 100) / total).toInt().coerceIn(0, 100) else 0
-            SleepStageBreakdown(total, act, parts.sumOf { it.deepMinutes }, parts.sumOf { it.remMinutes },
-                parts.sumOf { it.lightMinutes }, parts.sumOf { it.awakMinutes }, eff,
-                first, last, parts.any { it.hasStageData })
-        }.maxByOrNull { it.actualMinutes }
-    }
+    private fun breakdown(s: SleepSessionRecord) =
+        SleepStats.breakdown(s.startTime, s.endTime, s.stages)
 
     /** Combine a flat list of breakdowns into one aggregate block. */
     private fun combine(parts: List<SleepStageBreakdown>, start: Instant?, end: Instant?): SleepStageBreakdown? {
@@ -300,15 +260,9 @@ class HealthConnectRepository(private val context: Context) {
 
         val sorted   = candidates.sortedBy { it.startTime }
         val allParts = sorted.map { breakdown(it) }
-        val merged   = mergeAndPickBest(candidates)
-        val combined = combine(allParts, sorted.first().startTime, sorted.last().endTime)
-
-        val primary = when {
-            merged == null -> combined
-            combined == null -> merged
-            combined.actualMinutes >= merged.actualMinutes -> combined
-            else -> merged
-        }
+        // Stage lengths are nonnegative, so all sessions together always
+        // equal or exceed the actual sleep of any contiguous subset.
+        val primary = combine(allParts, sorted.first().startTime, sorted.last().endTime)
 
         if (primary == null || primary.actualMinutes < 15) return@withContext null
 

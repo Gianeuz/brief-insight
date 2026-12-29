@@ -84,9 +84,15 @@ Thumbs.db
 .github
 /rust-core/target/
 
-# Local preview captures. Keep documentation images under docs/screenshots/.
+# Store local captures in .private/previews/. Ignore new exports at the root too.
+# Keep app assets and public guide images under docs/screenshots/ tracked.
+/*.png
+/*.jpg
+/*.jpeg
+/*.webp
+/*.gif
+/*.mp4
+/*.webm
+/*.mov
 /*-preview.*
-/daily-activity*.png
-/ai-personalization.png
-/weather-night.*
 /tools/release-1.3.2.sh

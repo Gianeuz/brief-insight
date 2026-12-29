@@ -2,6 +2,8 @@
 package com.kakao.taxi.ui.health
 
 import android.os.Bundle
+import androidx.compose.ui.res.painterResource
+import com.kakao.taxi.R
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
@@ -54,19 +56,19 @@ class HealthConnectPermissionActivity : ComponentActivity() {
                         )
 
                         listOf(
-                            "👟 Steps — to show your daily step count and distance",
-                            "😴 Sleep — to show sleep duration and stages (deep/REM/light)",
-                            "❤️ Heart Rate — to show resting, current, and max BPM",
-                            "⏱ Exercise — to show active time from recorded sessions",
-                            "🔥 Calories — to show active calories burned",
-                            "📍 Distance — distance reported by your health apps",
-                            "💨 Blood Oxygen (SpO₂) — to show oxygen saturation"
-                        ).forEach { item ->
-                            Text(
-                                text = item,
-                                fontSize = 14.sp,
-                                lineHeight = 20.sp
-                            )
+                            R.drawable.ic_brief_steps to "Steps — to show your daily step count and distance",
+                            R.drawable.ic_brief_sleep to "Sleep — to show sleep duration and stages (deep/REM/light)",
+                            R.drawable.ic_brief_heart to "Heart Rate — to show resting, current, and max BPM",
+                            R.drawable.ic_brief_active to "Exercise — to show active time from recorded sessions",
+                            R.drawable.ic_brief_calories to "Calories — to show active calories burned",
+                            R.drawable.ic_brief_distance to "Distance — distance reported by your health apps",
+                            R.drawable.ic_brief_oxygen to "Blood Oxygen (SpO₂) — to show oxygen saturation"
+                        ).forEach { (icon, item) ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Icon(painterResource(icon), null, Modifier.size(20.dp),
+                                    tint = MaterialTheme.colorScheme.primary)
+                                Text(item, fontSize = 14.sp, lineHeight = 20.sp)
+                            }
                         }
 
                         HorizontalDivider()

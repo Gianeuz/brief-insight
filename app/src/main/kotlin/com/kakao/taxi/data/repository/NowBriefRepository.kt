@@ -185,11 +185,11 @@ class NowBriefRepository(
     fun getContextualGreeting(): String {
         val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
         val greetings = when {
-            hour < 4  -> listOf("Still up? Rest well 🌙", "Burning the midnight oil 🌙", "Late night, take care 🌙")
-            hour < 12 -> listOf("Good morning", "Rise and shine ☀️", "Morning! Let's make it great", "Good morning! Ready for today?")
-            hour < 17 -> listOf("Good afternoon", "Hope your day's going well", "Afternoon! Keep the momentum 🌤️")
-            hour < 21 -> listOf("Good evening", "Evening! Time to unwind 🌅", "Good evening! How was your day?")
-            else      -> listOf("Time to relax 🌙", "Good night! Rest up 🌙", "Winding down for the night 🌙")
+            hour < 4  -> listOf("Still up? Rest well", "Burning the midnight oil", "Late night, take care")
+            hour < 12 -> listOf("Good morning", "Rise and shine", "Morning! Let's make it great", "Good morning! Ready for today?")
+            hour < 17 -> listOf("Good afternoon", "Hope your day's going well", "Afternoon! Keep the momentum")
+            hour < 21 -> listOf("Good evening", "Evening! Time to unwind", "Good evening! How was your day?")
+            else      -> listOf("Time to relax", "Good night! Rest up", "Winding down for the night")
         }
         return greetings.random()
     }
@@ -433,26 +433,24 @@ class NowBriefRepository(
             val current = json.getJSONObject("current")
             val daily   = json.getJSONObject("daily")
             val currentCode = current.getInt("weather_code")
-            val (condition, icon) = wmoToCondition(currentCode)
+            val condition = wmoToCondition(currentCode)
 
             // Fetch Air Quality Index from Open-Meteo AQI endpoint (free, no key needed)
             var aqiValue = 0
             var aqiLabel = ""
-            var aqiEmoji = "🟢"
             if (saved == null) try {
                 val aqiUrl = "https://air-quality-api.open-meteo.com/v1/air-quality?" +
                     "latitude=$lat&longitude=$lon&current=european_aqi"
                 val aqiJson = JSONObject(httpGet(aqiUrl))
                 aqiValue = aqiJson.optJSONObject("current")?.optInt("european_aqi", 0) ?: 0
-                val (label, emoji) = when {
-                    aqiValue <= 20  -> "Good"       to "🟢"
-                    aqiValue <= 40  -> "Fair"       to "🟡"
-                    aqiValue <= 60  -> "Moderate"   to "🟠"
-                    aqiValue <= 80  -> "Poor"       to "🔴"
-                    aqiValue <= 100 -> "Very Poor"  to "🟣"
-                    else            -> "Hazardous"  to "⚫"
+                aqiLabel = when {
+                    aqiValue <= 20  -> "Good"
+                    aqiValue <= 40  -> "Fair"
+                    aqiValue <= 60  -> "Moderate"
+                    aqiValue <= 80  -> "Poor"
+                    aqiValue <= 100 -> "Very Poor"
+                    else            -> "Hazardous"
                 }
-                aqiLabel = label; aqiEmoji = emoji
             } catch (e: Exception) {
                 Log.w(TAG, "AQI fetch failed (non-critical): ${e.javaClass.simpleName}")
             }
@@ -483,7 +481,7 @@ class NowBriefRepository(
                     val low = daily.getJSONArray("temperature_2m_min").optDouble(1)
                     val code = daily.optJSONArray("weather_code")?.optInt(1, -1) ?: -1
                     if (high.isFinite() && low.isFinite() && code >= 0)
-                        DayForecast(date, wmoToCondition(code).first, kotlin.math.round(high).toInt(),
+                        DayForecast(date, wmoToCondition(code), kotlin.math.round(high).toInt(),
                             kotlin.math.round(low).toInt(), daily.optJSONArray("precipitation_probability_max")
                                 ?.optInt(1, -1)?.takeIf { it in 0..100 })
                     else null
@@ -501,7 +499,6 @@ class NowBriefRepository(
                 humidity          = current.getInt("relative_humidity_2m"),
                 windSpeed         = current.getDouble("wind_speed_10m"),
                 cityName          = city,
-                icon              = icon,
                 uvIndex           = current.optInt("uv_index", 0),
                 visibility        = current.optDouble("visibility", 10000.0) / 1000,
                 rainChance        = current.optInt("precipitation_probability", 0),
@@ -509,7 +506,6 @@ class NowBriefRepository(
                 sunset            = formatTime(daily.getJSONArray("sunset").getString(0)),
                 airQualityIndex   = aqiValue,
                 airQualityLabel   = aqiLabel,
-                airQualityEmoji   = aqiEmoji
             )
         } catch (e: Exception) {
             Log.e(TAG, "fetchWeather error")
@@ -752,18 +748,18 @@ class NowBriefRepository(
 
     private class LocalBrief : Exception()
 
-    private fun wmoToCondition(code: Int): Pair<String, String> = when (code) {
-        0        -> "Clear Sky"     to "☀️"
-        1, 2     -> "Partly Cloudy" to "⛅"
-        3        -> "Overcast"      to "☁️"
-        45, 48   -> "Foggy"         to "🌫️"
-        51,53,55,56,57 -> "Drizzle"       to "🌦️"
-        61,63,65,66,67 -> "Rainy"         to "🌧️"
-        71,73,75,77,85,86 -> "Snowy"         to "❄️"
-        80,81,82 -> "Rain Showers"  to "🌦️"
-        95       -> "Thunderstorm"  to "⛈️"
-        96,99    -> "Heavy Storm"   to "🌩️"
-        else     -> "Clear"         to "🌤️"
+    private fun wmoToCondition(code: Int): String = when (code) {
+        0        -> "Clear Sky"
+        1, 2     -> "Partly Cloudy"
+        3        -> "Overcast"
+        45, 48   -> "Foggy"
+        51,53,55,56,57 -> "Drizzle"
+        61,63,65,66,67 -> "Rainy"
+        71,73,75,77,85,86 -> "Snowy"
+        80,81,82 -> "Rain Showers"
+        95       -> "Thunderstorm"
+        96,99    -> "Heavy Storm"
+        else     -> "Clear"
     }
 
     private fun formatTime(isoTime: String): String {

@@ -43,7 +43,7 @@ private fun pulse(t: Float, start: Float, peak: Float, release: Float, end: Floa
 }
 
 private class BadgeDrawing(val art: BriefArt) {
-    private val center = Offset(52f, 52f)
+    private val badgeCenter = Offset(52f, 52f)
     private val disc = Brush.verticalGradient(when (art) {
         BriefArt.MORNING -> listOf(Color(0xff0878fa), Color(0xff18aeff), Color(0xff2bdefa))
         BriefArt.AFTERNOON -> listOf(Color(0xffffd553), Color(0xff20b4cc), Color(0xff00b9c7))
@@ -57,7 +57,7 @@ private class BadgeDrawing(val art: BriefArt) {
     private val blue = Brush.horizontalGradient(listOf(Color(0xff139dff), Color(0xff1353ea)), -1f, 1f)
     private val cyan = Brush.horizontalGradient(listOf(Color(0xff02d7ff), Color(0xff197aff)), -1f, 1f)
     private val white = SolidColor(Color.White)
-    private val glow = Brush.radialGradient(listOf(Color.White, Color.Transparent), center, 32f)
+    private val glow = Brush.radialGradient(listOf(Color.White, Color.Transparent), badgeCenter, 32f)
 
     private fun DrawScope.spark(x: Float, y: Float, w: Float, h: Float, brush: Brush,
                                 spin: Float, alpha: Float = 1f) {
@@ -87,7 +87,7 @@ private class BadgeDrawing(val art: BriefArt) {
         val phase = t * PI.toFloat() / 2
         val lift = wave(phase)
         val shine = if (morning) pulse(t, .05f, .99f, 1.1f, 2.32f) else 0f
-        drawCircle(disc, 32f * (1 + .038f * shine), center)
+        drawCircle(disc, 32f * (1 + .038f * shine), badgeCenter)
         val sunY = when {
             morning -> 50f
             afternoon -> 51.375f - 3.75f * lift
@@ -120,7 +120,7 @@ private class BadgeDrawing(val art: BriefArt) {
         if (afternoon) {
             translate(-4.75f * cos(phase), -.75f * lift) { drawPath(cloud, Color(0xffeff9ff)) }
         } else if (morning) {
-            drawCircle(glow, 32f, center, alpha = .19f * shine)
+            drawCircle(glow, 32f, badgeCenter, alpha = .19f * shine)
             val glint = pulse(t, .52f, 1.04f, 1.15f, 1.82f)
             val size = .9f + .18f * glint
             spark(72f, 34f - 2 * glint, 5 * size, 6 * size, white, 12 * glint, glint)

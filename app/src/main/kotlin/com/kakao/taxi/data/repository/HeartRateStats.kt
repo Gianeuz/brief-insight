@@ -1,29 +1,14 @@
 package com.kakao.taxi.data.repository
 
+import com.kakao.taxi.RustCore
 import com.kakao.taxi.data.repository.HealthConnectRepository.HeartRateResult
 
 internal object HeartRateStats {
-    private val loaded by lazy {
-        try {
-            System.loadLibrary("brief_core")
-            true
-        } catch (_: UnsatisfiedLinkError) {
-            false
-        }
-    }
-
-    private external fun nativeSummary(samples: LongArray): IntArray?
-
     fun summarize(samples: LongArray): HeartRateResult? =
         if (samples.isEmpty()) null else native(samples) ?: kotlinSummary(samples)
 
     internal fun native(samples: LongArray): HeartRateResult? {
-        if (!loaded) return null
-        val values = try {
-            nativeSummary(samples)
-        } catch (_: UnsatisfiedLinkError) {
-            null
-        } ?: return null
+        val values = RustCore.heart(samples) ?: return null
         return HeartRateResult(values[0], values[1], values[2], values[3], values[4])
     }
 
