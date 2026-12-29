@@ -1,0 +1,8 @@
+<!-- Modified by Gianeuz for Brief Insight (2026). See NOTICE. -->
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shareInterpolator="true" android:interpolator="@android:interpolator/linear_out_slow_in">
+    <alpha android:fromAlpha="1" android:toAlpha="0"
+        android:startOffset="0" android:duration="150" />
+    <translate android:fromYDelta="0%" android:toYDelta="-2%"
+        android:startOffset="0" android:duration="150" />
+</set>

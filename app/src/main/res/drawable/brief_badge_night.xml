@@ -1,0 +1,20 @@
+<!-- Modified by Gianeuz for Brief Insight (2026). See NOTICE. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="64dp" android:height="64dp"
+    android:viewportWidth="68" android:viewportHeight="68">
+    <!-- The 68-unit night badge from brief_home, centered at (54, 52.5). -->
+    <group android:translateX="-20" android:translateY="-18.5">
+        <path android:pathData="M54 18.5A34 34 0 1 0 54 86.5A34 34 0 1 0 54 18.5Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:startX="54" android:startY="18.5" android:endX="54" android:endY="86.5">
+                    <item android:offset="0" android:color="#5112E7"/>
+                    <item android:offset="0.5" android:color="#3846FA"/>
+                    <item android:offset="1" android:color="#3569FF"/>
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path android:fillColor="#FFFFFF" android:pathData="M35.5 51H37.5A16.5 16.5 0 0 1 70.5 51H72.5A2 2 0 0 1 72.5 55H35.5A2 2 0 0 1 35.5 51Z"/>
+        <path android:fillColor="#93FFFFFF" android:pathData="M41 59H67A1.9 1.9 0 0 1 67 62.8H41A1.9 1.9 0 0 1 41 59Z M49 66.5H59A1.9 1.9 0 0 1 59 70.3H49A1.9 1.9 0 0 1 49 66.5Z"/>
+    </group>
+</vector>

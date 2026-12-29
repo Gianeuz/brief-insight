@@ -1,0 +1,7 @@
+<!-- Modified by Gianeuz for Brief Insight (2026). See NOTICE. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:width="384dp" android:height="104dp" android:drawable="@android:color/transparent" />
+    <item android:width="104dp" android:height="104dp" android:gravity="left|center_vertical">
+        <animated-image android:src="@drawable/brief_motion_evening" android:autoStart="true" android:repeatCount="infinite" />
+    </item>
+</layer-list>
