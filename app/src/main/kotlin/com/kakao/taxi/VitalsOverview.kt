@@ -183,3 +183,43 @@ private fun VitalIcon(item: Vital, rings: Boolean, diameter: Dp) {
         Icon(painterResource(item.icon), null, Modifier.size(if (rings) diameter * .4f else 24.dp), tint = item.color)
     }
 }
+
+internal data class HealthMetric(
+    @get:androidx.annotation.DrawableRes val icon: Int,
+    val label: String,
+    val color: Color,
+    val value: String?
+)
+
+@Composable
+internal fun HealthMetricGrid(metrics: List<HealthMetric>) {
+    val colors = MaterialTheme.colorScheme
+    val fontScale = LocalDensity.current.fontScale
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val columns = when {
+            maxWidth / fontScale >= 300.dp -> 3
+            maxWidth / fontScale >= 190.dp -> 2
+            else -> 1
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            metrics.chunked(columns).forEach { row ->
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { metric ->
+                        Column(
+                            Modifier.weight(1f).fillMaxHeight()
+                                .background(colors.primary.copy(alpha = 0.06f), RoundedCornerShape(14.dp))
+                                .padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(painterResource(metric.icon), null, Modifier.size(22.dp), tint = metric.color)
+                            Text(metric.label, fontSize = 12.sp, lineHeight = 16.sp, color = colors.onSurfaceVariant)
+                            Text(metric.value ?: "—", fontSize = 14.sp, lineHeight = 18.sp,
+                                fontWeight = FontWeight.Bold, color = colors.onSurface)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

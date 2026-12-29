@@ -183,7 +183,10 @@ class DataStoreRepository(private val dataStore: DataStore<Preferences>) {
         val raw       = prefs[KEY_SLEEP_BEHAVIORS]   ?: ""
         // "none" = user explicitly selected None; empty = never onboarded
         val behaviors = if (raw == "none" || raw.isBlank()) emptyList()
-                        else raw.split(",").filter { it.isNotBlank() }
+                        else raw.split(",")
+                            // Older versions stored a decorative prefix with each routine.
+                            .map { label -> label.dropWhile { !it.isLetter() } }
+                            .filter { it.isNotBlank() }
         return Triple(nightGoal, napGoal, behaviors)
     }
 

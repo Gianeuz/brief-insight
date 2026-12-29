@@ -2,6 +2,9 @@
 package com.kakao.taxi
 
 import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
+import androidx.compose.material.icons.automirrored.filled.DirectionsRun
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.automirrored.filled.Assignment
 import android.Manifest
 import android.app.AppOpsManager
 import android.app.usage.UsageStatsManager
@@ -30,6 +33,9 @@ import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.pager.*
 import androidx.compose.foundation.shape.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Lightbulb
+import androidx.compose.material.icons.outlined.WaterDrop
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -319,7 +325,7 @@ fun ArticleViewer(url: String, title: String, isNeo: Boolean, onClose: () -> Uni
                         .background(if (isNeo) Color(0xFF22D3EE).copy(0.12f) else MaterialTheme.colorScheme.surfaceVariant)
                         .border(0.8.dp, if (isNeo) Color(0xFF22D3EE).copy(0.5f) else MaterialTheme.colorScheme.outline.copy(0.3f), CircleShape)
                         .clickable { onClose() }, Alignment.Center) {
-                        Text("✕", fontSize = 13.sp, color = if (isNeo) Color(0xFF22D3EE) else MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
+                        Icon(Icons.Default.Close, "Close", Modifier.size(18.dp), tint = if (isNeo) Color(0xFF22D3EE) else MaterialTheme.colorScheme.onSurface)
                     }
                     Text(pageTitle.ifBlank { title }, Modifier.weight(1f), fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
@@ -331,7 +337,7 @@ fun ArticleViewer(url: String, title: String, isNeo: Boolean, onClose: () -> Uni
                         .border(0.8.dp, if (isNeo) Color(0xFF22D3EE).copy(0.6f) else MaterialTheme.colorScheme.outline.copy(0.4f), CircleShape)
                         .clickable { try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (_: Exception) {} },
                         Alignment.Center) {
-                        Text("↗", fontSize = 14.sp, color = if (isNeo) Color(0xFF22D3EE) else MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                        Icon(Icons.AutoMirrored.Filled.OpenInNew, "Open in browser", Modifier.size(18.dp), tint = if (isNeo) Color(0xFF22D3EE) else MaterialTheme.colorScheme.primary)
                     }
                 }
                 // Progress bar
@@ -441,8 +447,9 @@ private fun BriefNavigation(tabs: List<String>, pager: PagerState, select: (Int)
         animationSpec = if (!motion || dragging || barPosition != null) snap() else tween(280, easing = FastOutSlowInEasing),
         label = "Navigation pill"
     )
-    Surface(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), shape = RoundedCornerShape(32.dp),
-        color = colors.surfaceContainerHighest, shadowElevation = 2.dp) {
+    Box(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+        GlassNavigationTrack(position, tabs.size, motion && (dragging || barPosition != null),
+            Modifier.matchParentSize())
         Row(Modifier.fillMaxWidth().padding(5.dp).selectableGroup().pointerInput(pager, tabs.size, direction) {
             detectHorizontalDragGestures(
                 onDragCancel = { barPosition = null },
@@ -456,11 +463,6 @@ private fun BriefNavigation(tabs: List<String>, pager: PagerState, select: (Int)
                 val logical = if (direction == LayoutDirection.Rtl) tabs.lastIndex - index else index
                 barPosition = logical.coerceIn(0f, tabs.lastIndex.toFloat())
             }
-        }.drawBehind {
-            val width = size.width / tabs.size
-            val left = if (layoutDirection == LayoutDirection.Rtl) tabs.lastIndex - position else position
-            drawRoundRect(colors.secondaryContainer, Offset(left * width, 0f), Size(width, size.height),
-                cornerRadius = CornerRadius(27.dp.toPx()))
         }, verticalAlignment = Alignment.CenterVertically) {
             tabs.forEachIndexed { index, label ->
                 val selected = pager.currentPage == index
@@ -568,7 +570,7 @@ private fun SummaryTab(state: BriefState, content: BriefContent, dark: Boolean,
                 .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(state.weather.airQualityEmoji, fontSize = 16.sp)
+                AirQualityDot(state.weather.airQualityLabel)
                 Text("Air: ${state.weather.airQualityLabel}  |  Rise ${state.weather.sunrise}  Set ${state.weather.sunset}",
                     fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
             }
@@ -613,7 +615,7 @@ private fun SummaryWeatherInsightCard(weather: WeatherData, open: () -> Unit) {
             .background(Brush.verticalGradient(listOf(Color(0xFF3179CC), Color(0xFF2667AF))))
             .clickable(onClick = open).padding(vertical = 16.dp)) {
             Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                WeatherAnimIcon(weather.icon, weather.condition, Modifier.size(48.dp))
+                WeatherAnimIcon(weather.condition, Modifier.size(48.dp))
                 Spacer(Modifier.width(8.dp))
                 Text("${weather.temperature.roundToInt()}°", Modifier.weight(1f), color = Color.White,
                     fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.Medium)
@@ -629,7 +631,7 @@ private fun SummaryWeatherInsightCard(weather: WeatherData, open: () -> Unit) {
             }
             if (insight.isNotBlank()) {
                 HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 13.dp), color = Color.White.copy(.3f))
-                Text(insight.substringAfter(" ", insight), Modifier.padding(horizontal = 17.dp),
+                Text(insight, Modifier.padding(horizontal = 17.dp),
                     color = Color.White, fontSize = 14.sp, lineHeight = 20.sp)
             }
         }
@@ -777,21 +779,21 @@ fun ErrorCard(error: String, onRetry: () -> Unit) {
 // WEATHER ANIMATED ICON
 // ═══════════════════════════════════════════════════════════════════════
 
-private fun weatherIconType(icon: String, condition: String): String {
+private fun weatherIconType(condition: String): String {
     val c = condition.lowercase()
     return when {
-        "thunder" in c || "storm" in c || "\u26c8" in icon -> "storm"
-        "snow" in c || "\u2744" in icon || "\uD83C\uDF28" in icon -> "snow"
-        "fog" in c || "mist" in c || "haze" in c || "\uD83C\uDF2B" in icon -> "fog"
-        "rain" in c || "drizzle" in c || "shower" in c || "\uD83C\uDF27" in icon || "\uD83D\uDCA7" in icon -> "rain"
-        "cloud" in c || "overcast" in c || "\u2601" in icon || "\u26C5" in icon -> "cloudy"
+        "thunder" in c || "storm" in c -> "storm"
+        "snow" in c -> "snow"
+        "fog" in c || "mist" in c || "haze" in c -> "fog"
+        "rain" in c || "drizzle" in c || "shower" in c -> "rain"
+        "cloud" in c || "overcast" in c -> "cloudy"
         else -> "clear"
     }
 }
 
 @Composable
-fun WeatherAnimIcon(icon: String, condition: String, modifier: Modifier = Modifier) {
-    val type = remember(icon, condition) { weatherIconType(icon, condition) }
+fun WeatherAnimIcon(condition: String, modifier: Modifier = Modifier) {
+    val type = remember(condition) { weatherIconType(condition) }
     val tod  = remember { getTimeOfDay() }
     // At night, "clear" becomes a moon scene, "cloudy" becomes night-cloud
     val effectiveType = when {
@@ -819,7 +821,7 @@ fun WeatherAnimIcon(icon: String, condition: String, modifier: Modifier = Modifi
 
         when (effectiveType) {
 
-            // ── 🌙 CLEAR NIGHT: crescent moon + twinkling stars ───────────
+            // ── CLEAR NIGHT: crescent moon + twinkling stars ───────────
             "clear_night" -> {
                 nightStars.forEachIndexed { i, (sx, sy, ph) ->
                     val alpha = ((sin(twinkle * PI * 2 + ph * PI * 2) + 1) / 2 * 0.85f + 0.15f).toFloat()
@@ -840,7 +842,7 @@ fun WeatherAnimIcon(icon: String, condition: String, modifier: Modifier = Modifi
                 drawCircle(Color(0xFFB8C4EE).copy(alpha=0.2f), moonR*0.09f, Offset(cx - moonR*0.05f, cy - moonR*0.28f))
             }
 
-            // ── 🌙⛅ CLOUDY NIGHT ──────────────────────────────────────────
+            // ── CLOUDY NIGHT ──────────────────────────────────────────
             "cloudy_night" -> {
                 val moonCx = cx - r*0.25f; val moonCy = cy - r*0.35f; val mr = r*0.55f
                 drawCircle(Color(0xFFD0D8FF).copy(0.15f), mr*2f, Offset(moonCx, moonCy))
@@ -854,7 +856,7 @@ fun WeatherAnimIcon(icon: String, condition: String, modifier: Modifier = Modifi
                 drawCircle(nc, cr*0.85f,   Offset(cldCx+cr*0.4f, cldCy-cr*0.2f))
             }
 
-            // ── ☀️ CLEAR: pulsing sun + 8 rotating rays + two glow rings ─────
+            // ── CLEAR: pulsing sun + 8 rotating rays + two glow rings ─────
             "clear" -> {
                 val glowR = r * 2.2f * pulse
                 // outer glow ring
@@ -879,7 +881,7 @@ fun WeatherAnimIcon(icon: String, condition: String, modifier: Modifier = Modifi
                 drawCircle(Color(0xFFFFE082), r * 0.6f * pulse, Offset(cx, cy))
             }
 
-            // ── ⛅ PARTLY CLOUDY: slow sun behind a cloud ─────────────────
+            // ── PARTLY CLOUDY: slow sun behind a cloud ─────────────────
             "cloudy" -> {
                 val sunCx = cx - r * 0.3f; val sunCy = cy - r * 0.3f
                 rotate(rot * 0.3f, Offset(sunCx, sunCy)) {
@@ -901,7 +903,7 @@ fun WeatherAnimIcon(icon: String, condition: String, modifier: Modifier = Modifi
                 drawCircle(Color(0xFFE0E0E0), cr * 0.85f, Offset(cldCx + cr*0.4f, cldCy - cr*0.2f))
             }
 
-            // ── 🌧 RAIN: grey cloud + 5 staggered falling drops ──────────
+            // ── RAIN: grey cloud + 5 staggered falling drops ──────────
             "rain" -> {
                 val cr = r * 0.52f; val cldCx = cx; val cldCy = cy - r * 0.3f
                 drawCircle(Color(0xFF90A4AE), cr,         Offset(cldCx,            cldCy))
@@ -925,7 +927,7 @@ fun WeatherAnimIcon(icon: String, condition: String, modifier: Modifier = Modifi
                 }
             }
 
-            // ── ⛈ STORM: menacing dark cloud + thick forked bolt + rain ──
+            // ── STORM: menacing dark cloud + thick forked bolt + rain ──
             "storm" -> {
                 val cr = r * 0.54f; val cldCx = cx; val cldCy = cy - r * 0.22f
 
@@ -1013,7 +1015,7 @@ fun WeatherAnimIcon(icon: String, condition: String, modifier: Modifier = Modifi
                 }
             }
 
-            // ── ❄ SNOW: blue-grey cloud + 5 drifting snowflakes ──────────
+            // ── SNOW: blue-grey cloud + 5 drifting snowflakes ──────────
             "snow" -> {
                 val cr = r * 0.50f; val cldCx = cx; val cldCy = cy - r * 0.30f
                 drawCircle(Color(0xFFB0BEC5), cr,         Offset(cldCx,            cldCy))
@@ -1046,7 +1048,7 @@ fun WeatherAnimIcon(icon: String, condition: String, modifier: Modifier = Modifi
                 }
             }
 
-            // ── 🌫 FOG: 4 drifting horizontal bands ───────────────────────
+            // ── FOG: 4 drifting horizontal bands ───────────────────────
             "fog" -> {
                 val bands = listOf(
                     Triple(0.25f, 0.00f, 0.80f), Triple(0.42f, 0.25f, 0.90f),
@@ -1245,6 +1247,20 @@ fun SunArcCard(sunrise: String, sunset: String) {
 // ═══════════════════════════════════════════════════════════════════════
 
 @Composable
+private fun AirQualityDot(label: String) {
+    val color = when (label.lowercase()) {
+        "good" -> Color(0xFF43A047)
+        "fair" -> Color(0xFFFDD835)
+        "moderate" -> Color(0xFFFF9800)
+        "poor" -> Color(0xFFD32F2F)
+        "very poor" -> Color(0xFF8E24AA)
+        "hazardous" -> Color(0xFF37474F)
+        else -> MaterialTheme.colorScheme.outline
+    }
+    Icon(Icons.Default.Circle, null, Modifier.size(16.dp), tint = color)
+}
+
+@Composable
 fun WeatherTab(weather: WeatherData, isLoading: Boolean) {
     val hasData = weather.forecast.isNotEmpty()
     if (!hasData) {
@@ -1253,7 +1269,7 @@ fun WeatherTab(weather: WeatherData, isLoading: Boolean) {
             val context = LocalContext.current
             Column(horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.padding(32.dp)) {
-                Text("\uD83C\uDF24\uFE0F", fontSize = 56.sp)
+                Icon(painterResource(R.drawable.ic_brief_cloud), null, Modifier.size(56.dp), tint = MaterialTheme.colorScheme.primary)
                 Text("Weather Unavailable", fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface)
                 Text("Check your connection and location access, then refresh.",
@@ -1279,7 +1295,7 @@ fun WeatherTab(weather: WeatherData, isLoading: Boolean) {
             if (insight.isNotBlank()) Column {
                 SummaryCaption("Today’s ", "weather insight")
                 BriefCard(Modifier.fillMaxWidth()) {
-                    Text(insight.substringAfter(" ", insight), Modifier.padding(18.dp),
+                    Text(insight, Modifier.padding(18.dp),
                         fontSize = 15.sp, lineHeight = 22.sp, color = MaterialTheme.colorScheme.onSurface)
                 }
             }
@@ -1297,14 +1313,7 @@ fun WeatherTab(weather: WeatherData, isLoading: Boolean) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     // AQI dot
-                    val aqiColor = when (weather.airQualityLabel.lowercase()) {
-                        "good"      -> Color(0xFF43A047)
-                        "fair"      -> Color(0xFFFDD835)
-                        "poor"      -> Color(0xFFFF7043)
-                        "very poor" -> Color(0xFFD32F2F)
-                        else        -> Color(0xFF90A4AE)
-                    }
-                    Box(Modifier.size(18.dp).background(aqiColor, RoundedCornerShape(50)))
+                    AirQualityDot(weather.airQualityLabel)
                     Column(Modifier.weight(1f)) {
                         Text("Air Quality", fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(0.7f))
@@ -1367,7 +1376,7 @@ private fun NewsTab(news: List<NewsArticle>, isLoading: Boolean, onRefresh: () -
         Box(Modifier.fillMaxSize(), Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(horizontal = 32.dp)) {
-                Text("\uD83D\uDCE1", fontSize = 48.sp)
+                Icon(Icons.Default.Newspaper, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
                 Text(if (isError) "News unavailable" else "No news loaded yet",
                     fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
                 Text(if (isError) "Check your internet connection and try again."
@@ -1571,7 +1580,7 @@ suspend fun smartNewsAnswer(query: String, news: List<NewsArticle>): String =
         val newsHit   = ruleBasedNewsAnswer(query, news)
         val hasNews   = !newsHit.startsWith("No matches") && !newsHit.startsWith("No articles") &&
                         !newsHit.startsWith("No articles")
-        val newsSnip  = if (hasNews) "\n\n📰 From today's news: $newsHit" else ""
+        val newsSnip  = if (hasNews) "\n\nFrom today's news: $newsHit" else ""
 
         // ── Step 1: DuckDuckGo Instant Answer ─────────────────────────────
         val ddgJson = get("https://api.duckduckgo.com/?q=${encode(query)}&format=json&no_html=1&skip_disambig=1")
@@ -1583,7 +1592,7 @@ suspend fun smartNewsAnswer(query: String, news: List<NewsArticle>): String =
 
             // Direct answer (calc, conversion, time, etc.)
             if (answer.isNotBlank() && answer.length < 300) {
-                return@withContext "💡 $answer$newsSnip"
+                return@withContext "$answer$newsSnip"
             }
 
             // Infobox — structured entity data (person, place, film…)
@@ -1600,7 +1609,7 @@ suspend fun smartNewsAnswer(query: String, news: List<NewsArticle>): String =
                         val entity = ddgJson.optString("Heading", query)
                         val box    = fields.joinToString(" · ")
                         val abs    = if (abstract_.length > 60) "\n" + abstract_.take(220) + if (abstract_.length > 220) "…" else "" else ""
-                        return@withContext "📋 $entity — $box$abs$newsSnip"
+                        return@withContext "$entity — $box$abs$newsSnip"
                     }
                 }
             }
@@ -1654,7 +1663,7 @@ suspend fun smartNewsAnswer(query: String, news: List<NewsArticle>): String =
                     val twoSent   = sentences.take(3).joinToString(" ").take(340)
                     val suffix    = if (extract.length > 340) "…" else ""
                     val descPart  = if (desc.isNotBlank() && !extract.startsWith(desc)) " ($desc)" else ""
-                    return@withContext "📖 $title$descPart — $twoSent$suffix$newsSnip"
+                    return@withContext "$title$descPart — $twoSent$suffix$newsSnip"
                 }
             }
         }
@@ -1669,7 +1678,7 @@ suspend fun smartNewsAnswer(query: String, news: List<NewsArticle>): String =
                 val snippet = item.optString("snippet", "").trim()
                     .replace(Regex("<[^>]+>"), "")   // strip HTML tags
                 if (snippet.length > 30) {
-                    return@withContext "📖 $title — $snippet…$newsSnip"
+                    return@withContext "$title — $snippet…$newsSnip"
                 }
             }
         }
@@ -1693,13 +1702,13 @@ fun buildWeatherInsight(weather: com.kakao.taxi.data.model.WeatherData): String 
 
     // Temperature feel
     sb.append(when {
-        temp >= 38 -> "🥵 Dangerously hot — stay indoors and hydrate heavily."
-        temp >= 32 -> "☀️ Very hot today. Limit outdoor activity, especially midday."
-        temp >= 26 -> "😎 Warm and pleasant. Good for outdoor activities with sunscreen."
-        temp >= 18 -> "🌤️ Comfortable temperature today."
-        temp >= 10 -> "🧥 Cool out there — a light jacket is recommended."
-        temp >= 0  -> "🥶 Cold day. Dress in warm layers."
-        else       -> "❄️ Freezing conditions — minimize outdoor exposure."
+        temp >= 38 -> "Dangerously hot — stay indoors and hydrate heavily."
+        temp >= 32 -> "Very hot today. Limit outdoor activity, especially midday."
+        temp >= 26 -> "Warm and pleasant. Good for outdoor activities with sunscreen."
+        temp >= 18 -> "Comfortable temperature today."
+        temp >= 10 -> "Cool out there — a light jacket is recommended."
+        temp >= 0  -> "Cold day. Dress in warm layers."
+        else       -> "Freezing conditions — minimize outdoor exposure."
     })
 
     // Feels-like gap
@@ -1708,32 +1717,32 @@ fun buildWeatherInsight(weather: com.kakao.taxi.data.model.WeatherData): String 
     }
 
     // Rain advice
-    if (rain >= 70) sb.append(" 🌧️ High rain chance ($rain%) — carry an umbrella.")
-    else if (rain >= 40) sb.append(" 🌦️ Possible showers ($rain%) — keep an umbrella handy.")
+    if (rain >= 70) sb.append(" High rain chance ($rain%) — carry an umbrella.")
+    else if (rain >= 40) sb.append(" Possible showers ($rain%) — keep an umbrella handy.")
 
     // UV advice
     if (hour in 9..17) {
         when {
-            uv >= 8 -> sb.append(" ⚠️ Very high UV ($uv) — wear SPF 50+, hat, and sunglasses.")
-            uv >= 6 -> sb.append(" 🕶️ High UV ($uv) — sunscreen recommended.")
-            uv >= 3 -> sb.append(" 🌞 Moderate UV — sunscreen if outdoors for long.")
+            uv >= 8 -> sb.append(" Very high UV ($uv) — wear SPF 50+, hat, and sunglasses.")
+            uv >= 6 -> sb.append(" High UV ($uv) — sunscreen recommended.")
+            uv >= 3 -> sb.append(" Moderate UV — sunscreen if outdoors for long.")
         }
     }
 
     // Wind advice
-    if (wind >= 50) sb.append(" 💨 Strong winds ($wind km/h) — secure loose items.")
-    else if (wind >= 30) sb.append(" 🍃 Breezy ($wind km/h) — good for a walk.")
+    if (wind >= 50) sb.append(" Strong winds ($wind km/h) — secure loose items.")
+    else if (wind >= 30) sb.append(" Breezy ($wind km/h) — good for a walk.")
 
     // Humidity comfort
-    if (humid >= 80 && temp >= 25) sb.append(" 💧 High humidity makes it feel muggy — stay hydrated.")
-    else if (humid < 30) sb.append(" 🏜️ Low humidity — use moisturiser and drink extra water.")
+    if (humid >= 80 && temp >= 25) sb.append(" High humidity makes it feel muggy — stay hydrated.")
+    else if (humid < 30) sb.append(" Low humidity — use moisturiser and drink extra water.")
 
     // Condition-specific
     when {
-        "fog" in cond || "mist" in cond -> sb.append(" 🌫️ Foggy conditions — drive slowly and use fog lights.")
-        "snow" in cond || "blizzard" in cond -> sb.append(" ❄️ Snowy — roads may be slippery.")
-        "thunder" in cond || "storm" in cond -> sb.append(" ⚡ Storm warning — avoid open areas.")
-        "clear" in cond && hour in 18..22 -> sb.append(" 🌠 Clear night ahead — great for stargazing!")
+        "fog" in cond || "mist" in cond -> sb.append(" Foggy conditions — drive slowly and use fog lights.")
+        "snow" in cond || "blizzard" in cond -> sb.append(" Snowy — roads may be slippery.")
+        "thunder" in cond || "storm" in cond -> sb.append(" Storm warning — avoid open areas.")
+        "clear" in cond && hour in 18..22 -> sb.append(" Clear night ahead — great for stargazing!")
     }
 
     // Fetch a relevant Wikipedia fact if clear
@@ -1757,7 +1766,7 @@ fun buildWeatherInsight(weather: com.kakao.taxi.data.model.WeatherData): String 
                 val ex = j.optString("extract", "").trim()
                 if (ex.length > 60) {
                     val sent = ex.split(Regex("(?<=[.!?])\\s+")).firstOrNull()?.take(140) ?: ""
-                    if (sent.isNotBlank()) "\n\n📖 $sent" else ""
+                    if (sent.isNotBlank()) "\n\n$sent" else ""
                 } else ""
             } else ""
         } else ""
@@ -1767,15 +1776,15 @@ fun buildWeatherInsight(weather: com.kakao.taxi.data.model.WeatherData): String 
 }
 
 // ─── HEALTH TIP (context-aware, no API key) ───────────────────────────────
-fun buildHealthTip(steps: Int, sleepH: Float, water: Int, hour: Int): String {
+private fun healthTips(steps: Int, sleepH: Float, water: Int, hour: Int): List<Pair<ImageVector, String>> {
     // Priority order: most urgent issue first
-    val tips = mutableListOf<String>()
+    val tips = mutableListOf<Pair<ImageVector, String>>()
 
     // Sleep
     when {
-        sleepH in 0.1f..4.9f -> tips.add("😴 You got ${sleepH.toInt()}h of sleep — less than 5h impairs focus. Try to nap or sleep earlier tonight.")
-        sleepH in 5f..6f      -> tips.add("🌙 ${sleepH.toInt()}h sleep detected. Aim for 7–8h tonight for better recovery.")
-        sleepH >= 9f          -> tips.add("🛌 Over 9h of sleep may indicate fatigue. Consistent 7–8h is ideal.")
+        sleepH in 0.1f..4.9f -> tips.add(Icons.Default.Bedtime to "You got ${sleepH.toInt()}h of sleep — less than 5h impairs focus. Try to nap or sleep earlier tonight.")
+        sleepH in 5f..6f      -> tips.add(Icons.Default.Bedtime to "${sleepH.toInt()}h sleep detected. Aim for 7–8h tonight for better recovery.")
+        sleepH >= 9f          -> tips.add(Icons.Default.Bedtime to "Over 9h of sleep may indicate fatigue. Consistent 7–8h is ideal.")
     }
 
     // Hydration relative to time of day
@@ -1786,31 +1795,26 @@ fun buildHealthTip(steps: Int, sleepH: Float, water: Int, hour: Int): String {
         else       -> 7
     }
     if (water < expectedWater - 1)
-        tips.add("💧 You've had $water glasses but should have ~$expectedWater by now. Drink a glass soon!")
+        tips.add(Icons.Default.WaterDrop to "You've had $water glasses but should have ~$expectedWater by now. Drink a glass soon!")
 
     // Steps
     when {
-        steps in 1..2000 && hour >= 12 -> tips.add("🚶 Only $steps steps so far. A short 10-min walk now adds ~1,000 steps.")
-        steps in 2001..5000 && hour >= 15 -> tips.add("👟 Halfway to 8k steps. A 20-min walk will get you there!")
-        steps >= 8000 -> tips.add("🎉 Goal reached with ${steps} steps! Keep moving — every step counts.")
+        steps in 1..2000 && hour >= 12 -> tips.add(Icons.AutoMirrored.Filled.DirectionsWalk to "Only $steps steps so far. A short 10-min walk now adds ~1,000 steps.")
+        steps in 2001..5000 && hour >= 15 -> tips.add(Icons.AutoMirrored.Filled.DirectionsWalk to "Halfway to 8k steps. A 20-min walk will get you there!")
+        steps >= 8000 -> tips.add(Icons.Default.MilitaryTech to "Goal reached with ${steps} steps! Keep moving — every step counts.")
     }
 
     // Time-of-day tip
     val timeTip = when (hour) {
-        in 6..8   -> "🌅 Morning tip: 10 min of sunlight exposure boosts serotonin and sets your sleep cycle."
-        in 12..13 -> "🥗 Lunch time: a protein-rich meal sustains energy better than high-carb options."
-        in 14..16 -> "😪 Afternoon slump? A 20-min nap or brisk walk beats coffee for sustained alertness."
-        in 21..23 -> "📵 Wind-down hour: dim lights and avoid screens 30 min before bed for better sleep quality."
-        else      -> ""
+        in 6..8   -> Icons.Default.WbSunny to "Morning tip: 10 min of sunlight exposure boosts serotonin and sets your sleep cycle."
+        in 12..13 -> Icons.Default.Restaurant to "Lunch time: a protein-rich meal sustains energy better than high-carb options."
+        in 14..16 -> Icons.Default.Bedtime to "Afternoon slump? A 20-min nap or brisk walk beats coffee for sustained alertness."
+        in 21..23 -> Icons.Default.PhonelinkOff to "Wind-down hour: dim lights and avoid screens 30 min before bed for better sleep quality."
+        else -> null
     }
-    if (timeTip.isNotBlank()) tips.add(timeTip)
-
-    // Return most urgent, or combine two if short
-    return when {
-        tips.isEmpty() -> "✅ You're on track! Keep up the hydration and movement."
-        tips.size == 1 -> tips[0]
-        else -> tips[0] + "\n" + tips[1]
-    }
+    if (timeTip != null) tips.add(timeTip)
+    if (tips.isEmpty()) tips.add(Icons.Default.CheckCircle to "You're on track! Keep up the hydration and movement.")
+    return tips.take(2)
 }
 
 // ─── TRENDING TOPICS extractor ────────────────────────────────────────────
@@ -2178,10 +2182,16 @@ fun VitalsTab(active: Boolean) {
     val lifecycleOwner = LocalLifecycleOwner.current
     suspend fun checkAndLoadHc() {
         hcAvailable = hcRepo.isAvailable
-        if (!hcAvailable) return
+        if (!hcAvailable) {
+            hcSnap = null
+            return
+        }
         val granted = hcRepo.hasPermissions()
         if (granted != hcEverGranted) dataStoreRepo.setHcGranted(granted)
-        if (!granted) return
+        if (!granted) {
+            hcSnap = null
+            return
+        }
         val fresh = healthAggregator.getBestHealthSnapshot()
         hcSnap = fresh
         fresh.sleep?.primary?.let { s -> if (s.actualMinutes > 0) estimatedSleepH = s.actualMinutes / 60f }
@@ -2446,14 +2456,14 @@ fun VitalsTab(active: Boolean) {
         val nightOptions = listOf(6f, 6.5f, 7f, 7.5f, 8f, 8.5f, 9f)
         val napOptions   = listOf(0.5f, 1f, 1.5f, 2f, 2.5f, 3f)
         val behaviorOptions = listOf(
-            "📵 Turn off mobile data",
-            "✈️ Enable airplane mode",
-            "🔕 Enable DND / silent",
-            "🌙 Enable dark mode",
-            "🔇 Mute all notifications",
-            "🔋 Plug in charger",
-            "📴 Turn off WiFi",
-            "📴 Turn off screen"
+            Icons.Default.MobileOff to "Turn off mobile data",
+            Icons.Default.AirplanemodeActive to "Enable airplane mode",
+            Icons.Default.DoNotDisturbOn to "Enable DND / silent",
+            Icons.Default.DarkMode to "Enable dark mode",
+            Icons.Default.NotificationsOff to "Mute all notifications",
+            Icons.Default.BatteryChargingFull to "Plug in charger",
+            Icons.Default.WifiOff to "Turn off WiFi",
+            Icons.Default.PhonelinkOff to "Turn off screen"
         )
         // "None" sentinel — user explicitly declares no specific behavior
         val NONE_SENTINEL = "__none__"
@@ -2476,7 +2486,7 @@ fun VitalsTab(active: Boolean) {
             title = {
                 Column(horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.fillMaxWidth()) {
-                    Text(if (sleepOnboardStep < 2) "💤" else "🛌", fontSize = 36.sp)
+                    Icon(if (sleepOnboardStep < 2) Icons.Default.Bedtime else Icons.Default.Bed, null, Modifier.size(36.dp), tint = MaterialTheme.colorScheme.primary)
                     Spacer(Modifier.height(6.dp))
                     Text(stepTitle, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                     Text(stepSubtitle,
@@ -2573,14 +2583,15 @@ fun VitalsTab(active: Boolean) {
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text("🚫  None — I don't follow specific routines", fontSize = 13.sp)
+                                Icon(Icons.Default.Block, null, Modifier.size(18.dp))
+                                Text("None — I don't follow specific routines", Modifier.weight(1f).padding(horizontal = 8.dp), fontSize = 13.sp)
                                 if (isNone) Icon(Icons.Filled.Check, null,
                                     tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
                             }
                             HorizontalDivider(Modifier.padding(vertical = 4.dp),
                                 color = MaterialTheme.colorScheme.outline.copy(0.15f))
                             // ── Behavior rows ──────────────────────────────────────
-                            behaviorOptions.forEach { opt ->
+                            behaviorOptions.forEach { (icon, opt) ->
                                 val checked  = opt in sleepOnboardBehaviors && !isNone
                                 val disabled = isNone
                                 Row(
@@ -2601,7 +2612,8 @@ fun VitalsTab(active: Boolean) {
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Text(opt, fontSize = 13.sp,
+                                    Icon(icon, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary.copy(alpha = if (disabled) 0.4f else 1f))
+                                    Text(opt, Modifier.weight(1f).padding(horizontal = 8.dp), fontSize = 13.sp,
                                         color = if (disabled) MaterialTheme.colorScheme.onSurfaceVariant.copy(0.4f)
                                                 else MaterialTheme.colorScheme.onSurface)
                                     if (checked) Icon(Icons.Filled.Check, null,
@@ -2635,7 +2647,7 @@ fun VitalsTab(active: Boolean) {
                         }
                     }
                 }, shape = RoundedCornerShape(12.dp)) {
-                    Text(when (sleepOnboardStep) { 0, 1 -> "Next →"; else -> "Done ✓" })
+                    Text(when (sleepOnboardStep) { 0, 1 -> "Next"; else -> "Done" })
                 }
             },
             dismissButton = if (sleepOnboardStep > 0) {
@@ -2710,7 +2722,7 @@ fun VitalsTab(active: Boolean) {
                                 letterSpacing = 0.sp, color = MaterialTheme.colorScheme.primary)
                         }
                         val hydMsg = when {
-                            waterCups >= 8 -> "\uD83C\uDF89 Goal met!"
+                            waterCups >= 8 -> "Goal met!"
                             hour < 10      -> "Morning — start hydrating"
                             hour in 10..13 -> "Midday check"
                             hour in 14..17 -> "Afternoon boost"
@@ -2729,7 +2741,7 @@ fun VitalsTab(active: Boolean) {
                                     .height(36.dp)
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(
-                                        if (filled) Color(0xFF42A5F5).copy(alpha = 0.85f)
+                                        if (filled) MaterialTheme.colorScheme.primary
                                         else MaterialTheme.colorScheme.outline.copy(0.12f)
                                     )
                                     .clickable {
@@ -2737,9 +2749,11 @@ fun VitalsTab(active: Boolean) {
                                     },
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text(if (filled) "\uD83D\uDCA7" else "\u25A1",
-                                    fontSize = if (filled) 14.sp else 12.sp,
-                                    color = if (filled) Color.White else MaterialTheme.colorScheme.onSurfaceVariant.copy(0.3f))
+                                Icon(if (filled) Icons.Default.WaterDrop else Icons.Outlined.WaterDrop,
+                                    contentDescription = "Glass ${i + 1}, ${if (filled) "full" else "empty"}",
+                                    modifier = Modifier.size(20.dp),
+                                    tint = if (filled) MaterialTheme.colorScheme.onPrimary
+                                           else MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }
@@ -2752,7 +2766,7 @@ fun VitalsTab(active: Boolean) {
                         // Minus button
                         Box(
                             modifier = Modifier
-                                .size(44.dp)
+                                .size(48.dp)
                                 .clip(RoundedCornerShape(50))
                                 .background(
                                     if (waterCups > 0) MaterialTheme.colorScheme.primary.copy(0.12f)
@@ -2761,8 +2775,8 @@ fun VitalsTab(active: Boolean) {
                                 .clickable(enabled = waterCups > 0) { setWater(waterCups - 1) },
                             contentAlignment = Alignment.Center
                         ) {
-                            Text("\u2212", fontSize = 20.sp, fontWeight = FontWeight.Bold,
-                                color = if (waterCups > 0) MaterialTheme.colorScheme.primary
+                            Icon(Icons.Default.Remove, "Remove a glass",
+                                tint = if (waterCups > 0) MaterialTheme.colorScheme.primary
                                         else MaterialTheme.colorScheme.onSurfaceVariant.copy(0.3f))
                         }
 
@@ -2777,7 +2791,7 @@ fun VitalsTab(active: Boolean) {
                         // Plus button
                         Box(
                             modifier = Modifier
-                                .size(44.dp)
+                                .size(48.dp)
                                 .clip(RoundedCornerShape(50))
                                 .background(
                                     if (waterCups < 8) MaterialTheme.colorScheme.primary
@@ -2786,8 +2800,8 @@ fun VitalsTab(active: Boolean) {
                                 .clickable(enabled = waterCups < 8) { setWater(waterCups + 1) },
                             contentAlignment = Alignment.Center
                         ) {
-                            Text("+", fontSize = 20.sp, fontWeight = FontWeight.Bold,
-                                color = if (waterCups < 8) MaterialTheme.colorScheme.onPrimary
+                            Icon(Icons.Default.Add, "Add a glass",
+                                tint = if (waterCups < 8) MaterialTheme.colorScheme.onPrimary
                                         else MaterialTheme.colorScheme.onSurfaceVariant.copy(0.3f))
                         }
                     }
@@ -2833,34 +2847,19 @@ fun VitalsTab(active: Boolean) {
             }
         }
 
-        // ── Smart AI daily health tip ─────────────────────────────────
         item {
-            var healthTip   by remember { mutableStateOf("") }
-            var tipLoading  by remember { mutableStateOf(false) }
-
-            LaunchedEffect(stepCount, estimatedSleepH, waterCups) {
-                tipLoading = true
-                healthTip = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    buildHealthTip(stepCount, estimatedSleepH, waterCups, hour)
-                }
-                tipLoading = false
-            }
-
-            AnimatedVisibility(visible = healthTip.isNotBlank() || tipLoading,
-                enter = fadeIn() + expandVertically()) {
-                BriefCard(modifier = Modifier.fillMaxWidth()) {
-                    Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        Text("💡", fontSize = 22.sp)
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text("Today's health tip", fontSize = 15.sp, fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.sp, color = MaterialTheme.colorScheme.primary)
-                            if (tipLoading)
-                                LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp).clip(RoundedCornerShape(50)),
-                                    color = MaterialTheme.colorScheme.primary)
-                            else if (healthTip.isNotBlank())
-                                Text(healthTip, fontSize = 13.sp, lineHeight = 19.sp,
-                                    color = MaterialTheme.colorScheme.onSurface)
+            val tips = healthTips(stepCount, estimatedSleepH, waterCups, hour)
+            BriefCard(modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Icon(Icons.Outlined.Lightbulb, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
+                        Text(if (tips.size == 1) "Today's health tip" else "Today's health tips",
+                            fontSize = 15.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                    }
+                    tips.forEach { (icon, message) ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Icon(icon, null, Modifier.size(22.dp).padding(2.dp), tint = MaterialTheme.colorScheme.primary)
+                            Text(message, fontSize = 14.sp, lineHeight = 20.sp, color = MaterialTheme.colorScheme.onSurface)
                         }
                     }
                 }
@@ -2869,26 +2868,15 @@ fun VitalsTab(active: Boolean) {
 
         // ── Health Connect status dashboard (always visible) ──────────
         item {
-            val hcColor = when {
-                !hcAvailable          -> Color(0xFF9E9E9E)
-                hcSnap != null        -> Color(0xFF4CAF50)
-                hcEverGranted         -> Color(0xFF4CAF50)  // granted & persisted = connected
-                else                  -> Color(0xFFFFA726)
-            }
+            var launchFailed by remember { mutableStateOf(false) }
+            val connected = hcAvailable && (hcSnap != null || hcEverGranted)
             val hcStatusText = when {
                 hcRepo.needsUpdate    -> "Needs update"
                 !hcAvailable          -> "Not available on device"
-                hcSnap != null        -> "Connected ✓"
-                hcEverGranted         -> "Connected ✓ — refreshing…"
+                hcSnap != null        -> "Connected"
+                hcEverGranted         -> "Connected — refreshing…"
+                launchFailed          -> "Unable to open permissions"
                 else                  -> "Not connected"
-            }
-
-            @Composable
-            fun HcSignalDot(sending: Boolean) {
-                Box(
-                    Modifier.size(8.dp).clip(CircleShape)
-                        .background(if (sending) Color(0xFF4CAF50) else Color(0xFF9E9E9E))
-                )
             }
 
             BriefCard(modifier = Modifier.fillMaxWidth()) {
@@ -2898,14 +2886,14 @@ fun VitalsTab(active: Boolean) {
                     Row(Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically) {
-                            Text("\u2764\uFE0F", fontSize = 18.sp)
-                            Column {
-                                Text("Health Connect", fontSize = 15.sp,
-                                    fontWeight = FontWeight.Bold, letterSpacing = 0.sp,
-                                    color = hcColor)
-                                Text(hcStatusText, fontSize = 10.sp,
+                            Icon(painterResource(R.drawable.ic_brief_heart), null,
+                                Modifier.size(24.dp), tint = MaterialTheme.colorScheme.primary)
+                            Column(Modifier.weight(1f)) {
+                                Text("Health Connect", fontSize = 15.sp, lineHeight = 20.sp,
+                                    fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                Text(hcStatusText, fontSize = 12.sp, lineHeight = 18.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
@@ -2918,10 +2906,10 @@ fun VitalsTab(active: Boolean) {
                                 }) { Text("Update", fontSize = 12.sp) }
                             }
                         } else if (hcSnap == null && !hcEverGranted) {
-                            var hcBlocked by remember { mutableStateOf(false) }
-                            TextButton(onClick = {
+                            FilledTonalButton(onClick = {
+                                launchFailed = false
                                 try { hcPermLauncher.launch(hcRepo.requestedPermissions) }
-                                catch (_: Exception) { hcBlocked = true }
+                                catch (_: Exception) { launchFailed = true }
                             }) { Text("Connect", fontSize = 12.sp) }
                         } else {
                             TextButton(onClick = {
@@ -2938,67 +2926,27 @@ fun VitalsTab(active: Boolean) {
 
                     // Data signals grid — shows every metric with live/no-data indicator
                     val snap = hcSnap
-                    data class HcMetric(val emoji: String, val label: String, val value: String, val sending: Boolean)
                     val metrics = listOf(
-                        HcMetric("\uD83D\uDC5F", "Steps",
-                            if (snap != null && snap.steps >= 0) "${snap.steps}" else "--",
-                            snap?.steps?.let { it >= 0 } == true),
-                        HcMetric("\u2764\uFE0F", "Heart Rate",
-                            if (snap?.heartRate != null) "${snap.heartRate.latestBpm} bpm" else "--",
-                            snap?.heartRate != null),
-                        HcMetric("\uD83D\uDCA8", "SpO\u2082",
-                            if (snap?.spO2 != null) "${"%.1f".format(snap.spO2)}%" else "--",
-                            snap?.spO2 != null),
-                        HcMetric("\uD83D\uDECF\uFE0F", "Sleep",
-                            if (snap?.sleep?.primary != null) "${"%.1f".format(snap.sleep.primary.actualMinutes / 60f)}h" else "--",
-                            snap?.sleep != null),
-                        HcMetric("\uD83D\uDD25", "Calories",
-                            if (snap != null && snap.calories > 0) "${snap.calories.toInt()} kcal" else "--",
-                            snap?.calories?.let { it > 0 } == true),
-                        HcMetric("\uD83D\uDCCD", "Distance",
-                            if (snap != null && snap.distanceKm > 0) "${"%.2f".format(snap.distanceKm)} km" else "--",
-                            snap?.distanceKm?.let { it > 0 } == true),
+                        HealthMetric(R.drawable.ic_brief_steps, "Steps", Color(0xff20ad7b),
+                            snap?.steps?.takeIf { it >= 0 }?.let { "%,d".format(it) }),
+                        HealthMetric(R.drawable.ic_brief_heart, "Heart rate", Color(0xffe34c68),
+                            snap?.heartRate?.let { "${it.latestBpm} bpm" }),
+                        HealthMetric(R.drawable.ic_brief_oxygen, "SpO₂", Color(0xff4087ec),
+                            snap?.spO2?.let { "%.1f%%".format(it) }),
+                        HealthMetric(R.drawable.ic_brief_sleep, "Sleep", Color(0xff8965dd),
+                            snap?.sleep?.primary?.let { vitalDuration(it.actualMinutes) }),
+                        HealthMetric(R.drawable.ic_brief_calories, "Calories", Color(0xfff47a35),
+                            snap?.calories?.takeIf { it > 0 }?.let { "${it.toInt()} kcal" }),
+                        HealthMetric(R.drawable.ic_brief_distance, "Distance", Color(0xff159da9),
+                            snap?.distanceKm?.takeIf { it > 0 }?.let { "%.2f km".format(it) })
                     )
-                    // 3-column grid
-                    metrics.chunked(3).forEach { row ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            row.forEach { m ->
-                                Surface(
-                                    modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(14.dp),
-                                    color = MaterialTheme.colorScheme.surface
-                                ) {
-                                    Column(Modifier.padding(10.dp),
-                                        verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                            verticalAlignment = Alignment.CenterVertically) {
-                                            Text(m.emoji, fontSize = 13.sp)
-                                            HcSignalDot(m.sending)
-                                        }
-                                        Text(m.value, fontSize = 13.sp,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            color = if (m.sending) MaterialTheme.colorScheme.onSurface
-                                                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(0.35f))
-                                        Text(m.label, fontSize = 9.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
-                                }
-                            }
-                            // pad last row if fewer than 3
-                            repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
-                        }
-                    }
+                    if (connected && snap != null) HealthMetricGrid(metrics)
+                    else if (hcAvailable && !connected) Text("Connect to see your steps, heart rate, blood oxygen, sleep, calories and distance in one place.",
+                        fontSize = 14.sp, lineHeight = 20.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
-                    // ── Data source bridge ──────────────────────────────────────
-                    // HC is a bus. It needs a paired app writing data into it.
-                    // Show: "active" when data flows, or setup guide when empty.
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(0.10f))
-                    val hasAnyHcData = hcSnap != null && (
-                        (hcSnap!!.steps > 0) || (hcSnap!!.heartRate != null) ||
-                        (hcSnap!!.sleep != null) || (hcSnap!!.calories > 0)
-                    )
-                    if (hcAvailable && hcEverGranted) {
-                        if (hasAnyHcData) {
+                    if (connected && snap != null) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(0.12f))
+                        if (metrics.any { it.value != null }) {
                             Row(Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically) {
@@ -3015,7 +2963,7 @@ fun VitalsTab(active: Boolean) {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     verticalAlignment = Alignment.CenterVertically) {
-                                    Text("\u26A0\uFE0F", fontSize = 13.sp)
+                                    Icon(Icons.Default.Warning, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
                                     Text("No data source paired", fontSize = 15.sp,
                                         fontWeight = FontWeight.Bold, letterSpacing = 0.sp,
                                         color = Color(0xFFFFA726))
@@ -3025,21 +2973,21 @@ fun VitalsTab(active: Boolean) {
                                     fontSize = 11.sp, lineHeight = 16.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-                                data class HcSrc(val emoji: String, val name: String, val setupSteps: String, val dataTypes: String, val pkg: String, val uri: String)
+                                data class HcSrc(val icon: ImageVector, val name: String, val setupSteps: String, val dataTypes: String, val pkg: String, val uri: String)
                                 listOf(
-                                    HcSrc("\uD83D\uDCCA","Google Fit",
+                                    HcSrc(Icons.Default.BarChart, "Google Fit",
                                         "Profile → Settings → Health Connect → Allow all",
                                         "Steps · Calories · Heart Rate · Sleep · Distance",
                                         "com.google.android.apps.fitness","https://fit.google.com"),
-                                    HcSrc("\u26A1","Samsung Health",
+                                    HcSrc(Icons.Default.Bolt, "Samsung Health",
                                         "Menu → Settings → Connected services → Health Connect → Allow all",
                                         "Steps · Sleep stages · Heart Rate · SpO₂ · Calories",
                                         "com.sec.android.app.shealth",""),
-                                    HcSrc("\uD83D\uDC99","Fitbit",
-                                        "Today tab → ⚙ → Health Connect → Turn on & sync all",
+                                    HcSrc(Icons.Default.Favorite, "Fitbit",
+                                        "Today tab → Settings → Health Connect → Turn on & sync all",
                                         "Steps · Sleep · Heart Rate · Calories · Distance",
                                         "com.fitbit.FitbitMobile","fitbit://settings"),
-                                    HcSrc("\uD83C\uDFC3","Strava",
+                                    HcSrc(Icons.AutoMirrored.Filled.DirectionsRun, "Strava",
                                         "You → Settings → Health Connect → Enable",
                                         "Distance · Calories · Active minutes",
                                         "com.strava",""),
@@ -3063,39 +3011,24 @@ fun VitalsTab(active: Boolean) {
                                             Row(Modifier.fillMaxWidth(),
                                                 horizontalArrangement = Arrangement.SpaceBetween,
                                                 verticalAlignment = Alignment.CenterVertically) {
-                                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                    verticalAlignment = Alignment.CenterVertically) {
-                                                    Text(src.emoji, fontSize = 20.sp)
-                                                    Column {
-                                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                                            verticalAlignment = Alignment.CenterVertically) {
-                                                            Text(src.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                                                                color = if (installed) MaterialTheme.colorScheme.onSurface
-                                                                        else MaterialTheme.colorScheme.onSurfaceVariant)
-                                                            if (installed) Box(
-                                                                Modifier.clip(RoundedCornerShape(50))
-                                                                    .background(Color(0xFF4CAF50).copy(0.15f))
-                                                                    .padding(horizontal = 6.dp, vertical = 2.dp)) {
-                                                                Text("installed", fontSize = 8.sp,
-                                                                    color = Color(0xFF4CAF50), fontWeight = FontWeight.Bold)
-                                                            }
-                                                        }
-                                                        Text(src.dataTypes, fontSize = 9.5.sp,
-                                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(0.55f),
-                                                            lineHeight = 13.sp)
-                                                    }
+                                                Icon(src.icon, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
+                                                Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
+                                                    Text(src.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                                    Text(src.dataTypes, fontSize = 12.sp, lineHeight = 16.sp,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                                                 }
-                                                Text(if (installed) "Open →" else "\u2B07 Install",
-                                                    fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
-                                                    color = if (installed) MaterialTheme.colorScheme.primary
-                                                            else MaterialTheme.colorScheme.onSurfaceVariant.copy(0.4f))
+                                                Icon(if (installed) Icons.AutoMirrored.Filled.OpenInNew else Icons.Default.Download,
+                                                    null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+                                                Text(if (installed) "Open" else "Install", Modifier.padding(start = 4.dp),
+                                                    fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                                                    color = MaterialTheme.colorScheme.primary)
                                             }
                                             // Setup steps
                                             Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
                                                 .background(MaterialTheme.colorScheme.background.copy(0.6f))
                                                 .padding(horizontal = 10.dp, vertical = 6.dp)) {
                                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                    Text("\uD83D\uDCCB", fontSize = 10.sp)
+                                                    Icon(Icons.AutoMirrored.Filled.Assignment, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
                                                     Text(src.setupSteps, fontSize = 9.5.sp,
                                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                         lineHeight = 14.sp)
@@ -3108,38 +3041,12 @@ fun VitalsTab(active: Boolean) {
                                     .background(Color(0xFF1565C0).copy(0.08f))
                                     .padding(horizontal = 10.dp, vertical = 7.dp),
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text("\u2139\uFE0F", fontSize = 12.sp)
+                                    Icon(Icons.Default.Info, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
                                     Text("After syncing, tap Refresh above. Data may take a few minutes to appear in Health Connect.",
                                         fontSize = 10.sp, lineHeight = 14.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(0.65f))
                                 }
                             }
-                        }
-                    }
-
-                    // Sideload warning (shown only when connected but blocked)
-                    var hcBlocked by remember { mutableStateOf(false) }
-                    if (hcAvailable && hcSnap == null && hcBlocked) {
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(0.12f))
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalAlignment = Alignment.CenterVertically) {
-                                Text("\uD83D\uDD12", fontSize = 14.sp)
-                                Text("Restricted settings blocked", fontSize = 15.sp,
-                                    fontWeight = FontWeight.Bold, letterSpacing = 0.sp,
-                                    color = Color(0xFFFF5722))
-                            }
-                            listOf(
-                                "1. Long-press app icon \u2192 App Info \u24D8",
-                                "2. Tap 3-dot menu \u22EE \u2192 Allow restricted settings",
-                                "3. Authenticate \u2192 come back \u2192 Connect"
-                            ).forEach {
-                                Text(it, fontSize = 11.sp, lineHeight = 16.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            Text("\uD83D\uDCF1 Samsung: Settings \u2192 Security \u2192 Auto Blocker \u2192 OFF",
-                                fontSize = 11.sp, color = Color(0xFFFFA726),
-                                fontWeight = FontWeight.Medium)
                         }
                     }
                 }
@@ -3157,13 +3064,11 @@ fun VitalsTab(active: Boolean) {
                         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
-                                Text("\uD83D\uDC93", fontSize = 15.sp)
+                                Icon(painterResource(R.drawable.ic_brief_heart), null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
                                 Text("Heart rate", fontSize = 15.sp, fontWeight = FontWeight.Bold,
                                     letterSpacing = 0.sp, color = Color(0xFFEF5350))
                                 Spacer(Modifier.weight(1f))
-                                // Animated bpm pulse indicator
-                                Text("\u25CF", fontSize = 8.sp,
-                                    color = Color(0xFFEF5350).copy(alpha = 0.7f))
+                                Icon(Icons.Default.Circle, null, Modifier.size(8.dp), tint = Color(0xFFEF5350))
                                 Text("live", fontSize = 9.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
@@ -3195,7 +3100,7 @@ fun VitalsTab(active: Boolean) {
                             verticalAlignment = Alignment.CenterVertically) {
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
-                                Text("\uD83D\uDCA8", fontSize = 22.sp)
+                                Icon(painterResource(R.drawable.ic_brief_oxygen), null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
                                 Column {
                                     Text("Blood oxygen", fontSize = 15.sp, fontWeight = FontWeight.Bold,
                                         letterSpacing = 0.sp, color = Color(0xFF2196F3))
@@ -3207,7 +3112,7 @@ fun VitalsTab(active: Boolean) {
                                 Text("${"%.1f".format(spo2)}%", fontSize = 28.sp,
                                     fontWeight = FontWeight.ExtraBold, color = Color(0xFF2196F3))
                                 val (status, statusColor) = when {
-                                    spo2 >= 95 -> "Normal \u2713" to Color(0xFF4CAF50)
+                                    spo2 >= 95 -> "Normal" to Color(0xFF4CAF50)
                                     spo2 >= 90 -> "Low — rest" to Color(0xFFFFA726)
                                     else       -> "Very low!" to Color(0xFFEF5350)
                                 }
@@ -3250,7 +3155,7 @@ fun VitalsTab(active: Boolean) {
                             verticalAlignment = Alignment.CenterVertically) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
-                                Text("\uD83C\uDF19", fontSize = 16.sp)
+                                Icon(painterResource(R.drawable.ic_brief_sleep), null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
                                 Column {
                                     Text("Night sleep", fontSize = 15.sp, fontWeight = FontWeight.Bold,
                                         letterSpacing = 0.sp, color = Color(0xFF7C4DFF))
@@ -3379,12 +3284,11 @@ fun VitalsTab(active: Boolean) {
                                         totalMin = goalMin
                                     )
                                 }
-                                Text(
-                                    if (sleeping) "⏱ Live — screen-off session in progress"
-                                    else "📱 Estimated from screen-off pattern",
-                                    fontSize = 9.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(0.45f)
-                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(if (sleeping) Icons.Default.Timer else Icons.Default.Smartphone, null, Modifier.size(16.dp))
+                                    Text(if (sleeping) "Live — screen-off session in progress" else "Estimated from screen-off pattern",
+                                        fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                             } else {
                                 // Still detecting — show a neutral waiting state
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -3412,7 +3316,7 @@ fun VitalsTab(active: Boolean) {
                         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
-                                Text("\u2600\uFE0F", fontSize = 15.sp)
+                                Icon(Icons.Default.WbSunny, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
                                 Text("Day naps", fontSize = 15.sp, fontWeight = FontWeight.Bold,
                                     letterSpacing = 0.sp, color = Color(0xFFFFA726))
                                 Spacer(Modifier.weight(1f))
@@ -3451,7 +3355,7 @@ fun VitalsTab(active: Boolean) {
                         if (snap.calories > 0) {
                             BriefCard(modifier = Modifier.weight(1f)) {
                                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text("\uD83D\uDD25", fontSize = 18.sp)
+                                    Icon(painterResource(R.drawable.ic_brief_calories), null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
                                     Text("${snap.calories.toInt()}", fontSize = 20.sp,
                                         fontWeight = FontWeight.ExtraBold, color = Color(0xFFFF5722))
                                     Text("kcal burned", fontSize = 10.sp,
@@ -3464,7 +3368,7 @@ fun VitalsTab(active: Boolean) {
                         if (snap.distanceKm > 0) {
                             BriefCard(modifier = Modifier.weight(1f)) {
                                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text("\uD83D\uDCCD", fontSize = 18.sp)
+                                    Icon(painterResource(R.drawable.ic_brief_distance), null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
                                     Text("${"%.2f".format(snap.distanceKm)}", fontSize = 20.sp,
                                         fontWeight = FontWeight.ExtraBold, color = Color(0xFF4CAF50))
                                     Text("km walked", fontSize = 10.sp,
@@ -3484,13 +3388,13 @@ fun VitalsTab(active: Boolean) {
             item {
                 BriefCard(modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("\uD83D\uDD12 Grant permissions for full tracking",
+                        Text("Grant permissions for full tracking",
                             fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface)
-                        if (!hasActivity) PermissionRow("\uD83D\uDC5F", "Physical Activity", "Count your daily steps") {
+                        if (!hasActivity) PermissionRow(Icons.AutoMirrored.Filled.DirectionsWalk, "Physical Activity", "Count your daily steps") {
                             activityLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
                         }
-                        if (!hasUsage) PermissionRow("\uD83D\uDCF1", "Usage Access", "Track screen time & sleep") {
+                        if (!hasUsage) PermissionRow(Icons.Default.Smartphone, "Usage Access", "Track screen time & sleep") {
                             context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
                         }
                     }
@@ -3503,10 +3407,10 @@ fun VitalsTab(active: Boolean) {
 }
 
 @Composable
-private fun PermissionRow(emoji: String, title: String, sub: String, onGrant: () -> Unit) {
+private fun PermissionRow(icon: ImageVector, title: String, sub: String, onGrant: () -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        Text(emoji, fontSize = 18.sp)
+        Icon(icon, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
         Column(Modifier.weight(1f)) {
             Text(title, fontSize = 13.sp, fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurface)

@@ -58,15 +58,22 @@ internal data class Signals(
 }
 
 internal fun rotateCards(
-    slides: List<Pair<SlideKind, Slide>>, highlights: List<Highlight>, smart: Boolean
+    slides: List<Pair<SlideKind, Slide>>, highlights: List<Highlight>, smart: Boolean,
+    useRust: Boolean = smart && RustCore.available
 ): List<Pair<SlideKind, Slide>> {
     if (!smart) return slides
     val featured = highlights.firstOrNull()?.takeIf { slides.any { (kind, _) -> kind == SlideKind.Highlight } }
     val priority = highlights.associate { it.source to it.priority }
     // Keep configured order for ties. Keep event titles even when the highlight only gives the time.
-    return slides.filterNot { (kind, _) ->
+    val candidates = slides.filterNot { (kind, _) ->
         kind == featured?.source && kind in setOf(SlideKind.Battery, SlideKind.Alert, SlideKind.Steps, SlideKind.Alarm)
-    }.sortedByDescending { (kind, _) ->
+    }
+    fun score(kind: SlideKind) =
         if (kind == SlideKind.Highlight) featured?.priority ?: 0 else priority[kind] ?: 0
-    }.distinctBy { it.second }
+
+    val order = if (useRust && candidates.size > 1)
+        RustCore.rank(IntArray(candidates.size) { score(candidates[it].first) })
+    else null
+    val ranked = order?.map { candidates[it] } ?: candidates.sortedByDescending { score(it.first) }
+    return ranked.distinctBy { it.second }
 }
