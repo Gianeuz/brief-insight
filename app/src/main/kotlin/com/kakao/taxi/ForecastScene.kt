@@ -21,7 +21,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import com.kakao.taxi.data.model.WeatherData
-import com.kakao.taxi.ui.theme.currentPeriod
+import com.kakao.taxi.service.BriefArt
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 internal val LocalForecastBounds = compositionLocalOf<Modifier> { Modifier }
@@ -29,12 +33,24 @@ internal val LocalForecastBounds = compositionLocalOf<Modifier> { Modifier }
 @Composable
 internal fun rememberLandscape(weather: WeatherData): Landscape {
     val context = LocalContext.current
-    val period = currentPeriod()
-    val sky = skyFor(weather.forecast.firstOrNull()?.code)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    fun periodNow() = skyPeriod(System.currentTimeMillis(), weather.sunriseAt, weather.sunsetAt, BriefArt.current())
+    val period by key(weather.sunriseAt, weather.sunsetAt) {
+        produceState(periodNow(), lifecycle) {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (true) {
+                    value = periodNow()
+                    delay(60_000L - System.currentTimeMillis() % 60_000L)
+                }
+            }
+        }
+    }
+    val code = weather.currentCode ?: weather.forecast.firstOrNull()?.code
+    val sky = skyFor(code)
     val adaptive = LocalWallpaper.current
     val colors = context.horizon(period, sky, adaptive)
-    return remember(period, sky, colors, weather.sunriseAt, weather.sunsetAt) {
-        Landscape(period, sky, colors, weather.sunriseAt, weather.sunsetAt)
+    return remember(period, code, colors, weather.sunriseAt, weather.sunsetAt, weather.windSpeed) {
+        Landscape(period, sky, colors, weather.sunriseAt, weather.sunsetAt, code, weather.windSpeed.toFloat())
     }
 }
 
@@ -52,7 +68,10 @@ internal fun feedColors(edition: Edition, scene: Landscape): List<Color> {
 }
 
 @Composable
-internal fun ForecastScene(w: WeatherData, scene: Landscape, open: (() -> Unit)? = null) {
+internal fun ForecastScene(
+    w: WeatherData, scene: Landscape, entrance: BriefEntrance = BriefEntrance.Still,
+    start: Int = 0, open: (() -> Unit)? = null
+) {
     val motion = LocalBriefMotion.current
     var expanded by rememberSaveable { mutableStateOf(false) }
     val soft = Color.White.copy(alpha = .94f)
@@ -77,7 +96,7 @@ internal fun ForecastScene(w: WeatherData, scene: Landscape, open: (() -> Unit)?
             if (open != null) Icon(Icons.AutoMirrored.Filled.OpenInNew, null, tint = Color.White,
                 modifier = Modifier.align(Alignment.TopEnd).padding(15.dp).size(18.dp))
         }
-        Box(Modifier.padding(vertical = 10.dp)) { HourlyStrip(w) }
+        Box(Modifier.padding(vertical = 10.dp)) { HourlyStrip(w, entrance, start) }
         if (open != null) {
             HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = Color.White.copy(.18f))
             Row(Modifier.fillMaxWidth().clickable(

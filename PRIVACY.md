@@ -10,17 +10,27 @@ Now Brief uses local Android storage for settings, routines, cached content and 
 | --- | --- |
 | Weather and city | Open-Meteo receives coordinates for forecasts and air quality. OpenStreetMap Nominatim receives coordinates to look up a city. A saved location can be reused when no new location is available. The last fallback is Howrah. |
 | News and local information | Requests go to Philippine publishers, image hosts and public information sources including PAGASA and DOE. Article views can load third-party web content. News searches may send your query to DuckDuckGo and Wikipedia. |
-| Optional Gemini | Google receives your API key in a request header. The connection test uses a sample. Generated briefs can include the city, weather, time, selected language and headlines. Background refreshes can use quota. |
+| Optional Gemini | Google receives your API key in a request header. The connection test uses a sample. General briefs can include city, weather, date and hour, writing preferences and up to five headlines. Background refreshes can use quota. Confirming a news explanation sends the selected headline and available excerpt. |
 | Updates | By default the app asks GitHub for the latest public release when opened, at most once per day automatically. Version comparison happens locally. The request does not include your Gemini key or personal brief. Turn this off in **Settings → Software update**. Manual checks still contact GitHub. |
 | Other apps | Opening directions can send an event destination to your map app. Music links can open Spotify. Read-aloud uses your configured Android speech engine, which may use a network service. |
 
 ## Permissions and on-device data
 
 - Calendar can supply event titles, times and places for cards and reminders. Home Wi-Fi routines may use the network name. Usage access supports local screen-time and sleep estimates.
-- Health Connect and activity recognition support steps, sleep, heart rate, activity calories, distance and oxygen readings where available. The app reads Health Connect records. It does not write records back. The Gemini prompt does not include health readings, calendar details or Wi-Fi names.
+- Health Connect and activity recognition support steps, sleep, heart rate, exercise duration, activity calories, distance and oxygen readings where available. The app reads Health Connect records. It does not write records back. General Gemini summaries exclude health, calendar, battery and Wi-Fi data.
 - Notifications and the foreground service support the ongoing brief and reminders. Optional overlay access displays a floating chip. This build has no notification listener. Battery optimization settings can affect background refreshes.
 - Stealth mode changes launcher visibility and may request a launcher refresh. Keep a way to reopen Now Brief before hiding its icon.
 - Lock-screen content is visible to people near the device. Disable sensitive cards before sharing your screen or screenshots.
+
+## Personal insights
+
+Each switch in **Settings → AI & personalization** starts off. When enabled, a separate request to Google while the feed is open can include these details alongside weather and writing preferences.
+
+- **Activity** shares today’s steps, step goal and remaining steps, yesterday’s steps when available, recorded exercise minutes and active calories.
+- **Calendar** shares the number of upcoming timed events today, tomorrow’s event count and the next start times. Titles, places and notes stay on the device.
+- **Battery** shares the current percentage and charging status.
+
+These choices are separate from Android permissions. Personal insights are excluded from the saved brief, notifications, widgets and read-aloud text. The app can reuse replies in memory for 30 minutes. Changing a sharing switch, pausing Gemini or removing the key clears that memory cache. Removing the key also turns off all three sharing options. Daily usage counters store totals on this device.
 
 ## Controls and deletion
 

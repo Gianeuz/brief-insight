@@ -24,7 +24,13 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import org.json.JSONArray
+import com.kakao.taxi.Gemini
+import com.kakao.taxi.aiOptions
+import com.kakao.taxi.line
+import com.kakao.taxi.periodAt
+import com.kakao.taxi.weatherFacts
+import com.google.gson.Gson
+import java.time.LocalDateTime
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -228,9 +234,8 @@ class NowBriefRepository(
                 // Never generate a current summary from old weather or stale headlines.
                 if (weather.forecast.isNotEmpty() && news.isNotEmpty()) {
                     val summary = fetchGeminiSummary(weather, news)
-                    val focus = fetchDailyFocus(weather)
                     val now = System.currentTimeMillis()
-                    _briefState.update { it.copy(summary = summary.copy(focus = focus),
+                    _briefState.update { it.copy(summary = summary,
                         summaryAt = now, lastUpdated = now) }
                 } else {
                     val missing = listOfNotNull(
@@ -250,29 +255,6 @@ class NowBriefRepository(
             }
         }
     }
-
-    /** One powerful AI-generated focus goal for the day */
-    private suspend fun fetchDailyFocus(weather: WeatherData): com.kakao.taxi.data.model.DailyFocus =
-        withContext(Dispatchers.IO) {
-            try {
-                val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
-                val timeOfDay = when { hour < 12 -> "morning"; hour < 17 -> "afternoon"; else -> "evening" }
-                val prompt = """Return ONLY valid JSON, no markdown, no explanation:
-{"goal":"One clear focus goal for the $timeOfDay (max 8 words)","steps":"Two micro-actions separated by a dot (max 10 words each)"}
-Context: ${weather.condition} ${weather.temperature.toInt()}C in ${weather.cityName}, UV ${weather.uvIndex}, Air quality: ${weather.airQualityLabel.ifBlank { "Good" }}.""".trimIndent()
-                val raw = callGemini(buildGeminiRequest(prompt, 0.8, 200))
-                val s = raw.indexOf('{'); val e = raw.lastIndexOf('}')
-                if (s < 0 || e < 0) return@withContext com.kakao.taxi.data.model.DailyFocus()
-                val j = JSONObject(raw.substring(s, e + 1))
-                com.kakao.taxi.data.model.DailyFocus(
-                    goal  = j.optString("goal", "").trim(),
-                    steps = j.optString("steps", "").trim()
-                )
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                com.kakao.taxi.data.model.DailyFocus()
-            }
-        }
 
     // Frequent widget refreshes should never use the user's API quota.
     suspend fun refreshQuoteAndMusic() = withContext(Dispatchers.IO) {
@@ -450,7 +432,8 @@ Context: ${weather.condition} ${weather.temperature.toInt()}C in ${weather.cityN
             val json    = JSONObject(httpGet(url, timeout = if (saved == null) 10000 else 2000))
             val current = json.getJSONObject("current")
             val daily   = json.getJSONObject("daily")
-            val (condition, icon) = wmoToCondition(current.getInt("weather_code"))
+            val currentCode = current.getInt("weather_code")
+            val (condition, icon) = wmoToCondition(currentCode)
 
             // Fetch Air Quality Index from Open-Meteo AQI endpoint (free, no key needed)
             var aqiValue = 0
@@ -492,6 +475,7 @@ Context: ${weather.condition} ${weather.temperature.toInt()}C in ${weather.cityN
                     .atZone(java.time.ZoneId.of(json.getString("timezone"))).toInstant().toEpochMilli()
             }.getOrDefault(0L)
             WeatherData(
+                currentCode = currentCode,
                 sunriseAt = solarTime("sunrise"),
                 sunsetAt = solarTime("sunset"),
                 tomorrow = daily.optJSONArray("time")?.optString(1)?.takeIf { it.isNotBlank() }?.let { date ->
@@ -664,65 +648,41 @@ Context: ${weather.condition} ${weather.temperature.toInt()}C in ${weather.cityN
         news: List<NewsArticle>
     ): NowBriefSummary = withContext(Dispatchers.IO) {
         try {
-            val hour      = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-            val timeOfDay = when { hour < 12 -> "morning"; hour < 17 -> "afternoon"; hour < 21 -> "evening"; else -> "night" }
-            val today     = SimpleDateFormat("EEEE, MMMM d", Locale.getDefault()).format(Date())
-            val language = context.routinePrefs.getString("language", "English")
-            val newsTitles = news.take(5).mapIndexed { i, a -> "${i+1}. ${a.title}" }.joinToString("\n")
-
+            val options = context.aiOptions()
+            val time = LocalDateTime.now()
+            val facts = weatherFacts(weather, time) + ("headlines" to news.take(5).map { it.title.take(400) })
             val prompt = """
-You are NowBrief, a warm friendly AI embedded in a Samsung Now Bar.
-Today: $today ($timeOfDay, hour: $hour)
-Weather: ${weather.condition}, ${weather.temperature.toInt()}°C feels like ${weather.feelsLike.toInt()}°C, rain ${weather.rainChance}%, UV ${weather.uvIndex}
-City: ${weather.cityName}
-Top headlines:
-$newsTitles
-
-Write all prose in $language. Keep JSON keys, artist names, and song titles unchanged.
-Respond ONLY with a valid JSON object (no markdown, no backticks). Fill EVERY field:
-{
-  "greeting": "Warm $timeOfDay greeting 2-4 words e.g. 'Good morning'",
-  "newsSummary": "Exactly 2 sentences summarizing the 2 most important headlines above. Name the specific events.",
-  "daySummary": "Exactly 2 warm helpful sentences for this $timeOfDay based on weather and time.",
-  "weatherSummary": "One natural sentence about today's weather.",
-  "weatherAdvice": "One practical sentence: what to wear or carry today.",
-  "quote": "Inspiring quote — Attribution",
-  "tips": ["Weather-relevant tip", "Health or focus tip", "Evening or time-of-day tip"],
-  "musicMood": "one word",
-  "musicTitle": "Real song title fitting $timeOfDay mood",
-  "musicArtist": "Artist name",
-  "musicMoodTags": ["tag1", "tag2"],
-  "musicReason": "Max 8 words why"
-}
-""".trimIndent()
-
-            val text = callGemini(buildGeminiRequest(prompt, 0.85, 2000))
-            val data = JSONObject(text)
-
-            val tipsArr = data.optJSONArray("tips")
-            val tips    = if (tipsArr != null) (0 until tipsArr.length()).map { tipsArr.getString(it) } else emptyList()
-
-            val moodTagsArr = data.optJSONArray("musicMoodTags")
-            val moodTags = if (moodTagsArr != null && moodTagsArr.length() >= 2)
-                listOf(moodTagsArr.getString(0), moodTagsArr.getString(1))
-            else listOf(data.optString("musicMood", "calm"), "Uplifting")
-
+                ${options.style.instruction}
+                Write a Now Brief for the supplied date and hour. Return the following fields.
+                Keep song titles and artist names unchanged. Use empty strings for missing facts.
+                greeting (2-4 words), newsSummary (two top headlines), daySummary (overview),
+                weatherSummary, weatherAdvice (one specific outfit suggestion for these conditions),
+                highlightTitle (max 5 words), highlight (one practical sentence, prioritize forecast alerts),
+                plan (follow the edition: morning priorities, afternoon plan or evening recap of known facts),
+                tomorrow (one preparation tip only if tomorrow's forecast exists),
+                goal (one focus, max 8 words), steps (two small actions separated by a period),
+                quote (short inspirational thought), tips (array of three short practical tips),
+                musicMood, musicTitle, musicArtist, musicReason (max 8 words). All except tips are strings.
+                Input: ${Gson().toJson(facts)}
+            """.trimIndent()
+            val data = Gemini.answer(context, Gemini.Request.Summary, prompt, options) ?: throw LocalBrief()
+            val tips = data.get("tips")?.takeIf { it.isJsonArray }?.asJsonArray
+                ?.filter { it.isJsonPrimitive && it.asJsonPrimitive.isString }
+                ?.take(3)?.map { it.asString.take(250) }.orEmpty()
+            val outfit = data.line("weatherAdvice").takeIf { "weather" in facts }.orEmpty()
             NowBriefSummary(
-                greeting       = data.optString("greeting", getContextualGreeting()),
-                weatherSummary = data.optString("weatherSummary", ""),
-                weatherAdvice  = data.optString("weatherAdvice", ""),
-                daySummary     = data.optString("daySummary", ""),
-                newsSummary    = data.optString("newsSummary", ""),
-                // Use Gemini quote if returned, otherwise rotate from local pool
-                quote          = data.optString("quote", "").ifBlank { getNextQuote() },
-                tips           = tips,
-                tip            = tips.firstOrNull() ?: "",
-                musicMood      = data.optString("musicMood", "calm"),
-                music = MusicRecommendation(
-                    title  = data.optString("musicTitle", "Lovely Day"),
-                    artist = data.optString("musicArtist", "Bill Withers"),
-                    mood   = moodTags.joinToString(" · "),
-                    reason = data.optString("musicReason", "Perfect for now")
+                greeting = data.line("greeting").ifBlank { getContextualGreeting() },
+                weatherSummary = data.line("weatherSummary"), weatherAdvice = outfit,
+                daySummary = data.line("daySummary"), newsSummary = data.line("newsSummary"),
+                quote = data.line("quote").ifBlank { getNextQuote() },
+                tips = tips, tip = tips.firstOrNull().orEmpty(), musicMood = data.line("musicMood"),
+                music = data.line("musicTitle").takeIf { it.isNotBlank() }?.let {
+                    MusicRecommendation(it, data.line("musicArtist"), data.line("musicMood"), data.line("musicReason"))
+                },
+                focus = DailyFocus(data.line("goal"), data.line("steps")),
+                generated = GeneratedBrief(
+                    data.line("highlightTitle", 70), data.line("highlight", 240), data.line("plan"), outfit,
+                    data.line("tomorrow").takeIf { "tomorrow" in facts }.orEmpty(), periodAt(time.hour)
                 )
             )
         } catch (e: Exception) {
@@ -780,42 +740,6 @@ Respond ONLY with a valid JSON object (no markdown, no backticks). Fill EVERY fi
     }
 
     // ── HELPERS ─────────────────────────────────────────────────────
-
-    private fun buildGeminiRequest(prompt: String, temperature: Double, maxTokens: Int): String {
-        return JSONObject().apply {
-            put("contents", JSONArray().apply {
-                put(JSONObject().apply {
-                    put("parts", JSONArray().apply {
-                        put(JSONObject().apply { put("text", prompt) })
-                    })
-                })
-            })
-            put("generationConfig", JSONObject().apply {
-                put("temperature", temperature)
-                put("responseMimeType", "application/json")
-                put("thinkingConfig", JSONObject().put("thinkingLevel", "minimal"))
-                put("maxOutputTokens", maxTokens)
-            })
-        }.toString()
-    }
-
-    private fun callGemini(body: String): String {
-        val key = com.kakao.taxi.Gemini.key(context) ?: throw LocalBrief()
-        val raw = com.kakao.taxi.Gemini.generate(key, body)
-        // Strip any markdown code fences Gemini sometimes wraps around JSON
-        val stripped = raw
-            .removePrefix("```json").removePrefix("```kotlin").removePrefix("```")
-            .removeSuffix("```")
-            .trim()
-        // If there's still a fence inside (e.g. "Here is the JSON:\n```json...```"), extract content
-        val fenceStart = stripped.indexOf("```")
-        return if (fenceStart >= 0) {
-            val inner = stripped.substring(fenceStart).removePrefix("```json").removePrefix("```").trim()
-            inner.substringBefore("```").trim()
-        } else {
-            stripped
-        }
-    }
 
     private fun httpGet(urlStr: String, headers: Map<String, String> = emptyMap(), timeout: Int = 10000): String {
         val conn = URL(urlStr).openConnection() as HttpURLConnection

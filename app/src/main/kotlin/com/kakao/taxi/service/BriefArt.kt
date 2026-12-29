@@ -38,7 +38,9 @@ internal enum class BriefArt(
     }
 
     companion object {
-        fun current() = when (LocalTime.now().hour) {
+        fun current() = atHour(LocalTime.now().hour)
+
+        fun atHour(hour: Int) = when (hour) {
             in 4..11 -> MORNING
             in 12..16 -> AFTERNOON
             in 17..20 -> EVENING

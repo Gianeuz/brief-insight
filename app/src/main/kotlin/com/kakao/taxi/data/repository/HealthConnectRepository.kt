@@ -1,6 +1,10 @@
 // Modified by Gianeuz for Brief Insight (2026). See NOTICE.
 package com.kakao.taxi.data.repository
 
+import androidx.health.connect.client.records.ExerciseSessionRecord
+import androidx.health.connect.client.request.AggregateRequest
+import com.kakao.taxi.DailyActivity
+import kotlin.math.roundToInt
 import android.content.Context
 import android.hardware.Sensor
 import android.hardware.SensorEvent
@@ -15,7 +19,7 @@ import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.OxygenSaturationRecord
 import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.StepsRecord
-import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
+import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.request.AggregateGroupByPeriodRequest
 import androidx.health.connect.client.time.TimeRangeFilter
@@ -87,10 +91,37 @@ class HealthConnectRepository(private val context: Context) {
         HealthPermission.getReadPermission(StepsRecord::class),
         HealthPermission.getReadPermission(SleepSessionRecord::class),
         HealthPermission.getReadPermission(HeartRateRecord::class),
-        HealthPermission.getReadPermission(TotalCaloriesBurnedRecord::class),
+        HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class),
         HealthPermission.getReadPermission(DistanceRecord::class),
         HealthPermission.getReadPermission(OxygenSaturationRecord::class),
     )
+
+    // Exercise is optional. Declining it must not disable the other Vitals readings.
+    val requestedPermissions = requiredPermissions + HealthPermission.getReadPermission(ExerciseSessionRecord::class)
+
+    internal suspend fun dailyActivity(day: LocalDate): DailyActivity = withContext(Dispatchers.IO) {
+        hcFetchTimed { client ->
+            val grants = client.permissionController.getGrantedPermissions()
+            val metrics = buildSet {
+                if (HealthPermission.getReadPermission(StepsRecord::class) in grants)
+                    add(StepsRecord.COUNT_TOTAL)
+                if (HealthPermission.getReadPermission(ExerciseSessionRecord::class) in grants)
+                    add(ExerciseSessionRecord.EXERCISE_DURATION_TOTAL)
+                if (HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class) in grants)
+                    add(ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL)
+            }
+            if (metrics.isEmpty()) return@hcFetchTimed DailyActivity()
+            val result = client.aggregate(AggregateRequest(
+                metrics = metrics,
+                timeRangeFilter = TimeRangeFilter.between(day.atStartOfDay(zone).toInstant(), now())
+            ))
+            DailyActivity(
+                result[StepsRecord.COUNT_TOTAL]?.toInt(),
+                result[ExerciseSessionRecord.EXERCISE_DURATION_TOTAL]?.toMinutes()?.toInt(),
+                result[ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL]?.inKilocalories?.roundToInt()
+            )
+        } ?: DailyActivity()
+    }
 
     suspend fun hasPermissions(): Boolean = withContext(Dispatchers.IO) {
         val c = freshClient() ?: return@withContext false
@@ -376,10 +407,7 @@ class HealthConnectRepository(private val context: Context) {
 
         // All reads in parallel — fastest possible snapshot
         val snap = coroutineScope {
-            val dSteps    = async { hcFetchTimed { c -> c.readRecords(ReadRecordsRequest(StepsRecord::class,
-                TimeRangeFilter.between(todayStart(), now()))).records.sumOf { it.count } } ?: -1L }
-            val dCals     = async { hcFetchTimed { c -> c.readRecords(ReadRecordsRequest(TotalCaloriesBurnedRecord::class,
-                TimeRangeFilter.between(todayStart(), now()))).records.sumOf { it.energy.inKilocalories } } ?: -1.0 }
+            val activity = async { dailyActivity(LocalDate.now(zone)) }
             val dDist     = async { hcFetchTimed { c -> c.readRecords(ReadRecordsRequest(DistanceRecord::class,
                 TimeRangeFilter.between(todayStart(), now()))).records.sumOf { it.distance.inKilometers } } ?: -1.0 }
             val dSpo2     = async { hcFetchTimed { c -> c.readRecords(ReadRecordsRequest(OxygenSaturationRecord::class,
@@ -388,8 +416,8 @@ class HealthConnectRepository(private val context: Context) {
             val dSleep    = async { readSleep() }
 
             HealthSnapshot(
-                steps           = dSteps.await(),
-                calories        = dCals.await(),
+                steps           = activity.await().steps?.toLong() ?: -1L,
+                calories        = activity.await().activeKcal?.toDouble() ?: -1.0,
                 distanceKm      = dDist.await(),
                 spO2            = dSpo2.await(),
                 heartRate       = dHr.await(),

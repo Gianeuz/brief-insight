@@ -9,7 +9,12 @@ class HomeChoiceTest {
         for (layout in listOf("Original", "Compact", "Expanded", "Auto")) {
             assertEquals(layout, HomeChoice.fromSaved(layout, null).layout)
         }
-        assertEquals("Auto", HomeChoice.fromSaved(null, null).layout)
+    }
+
+    @Test fun freshInstallStartsWithOriginalAndOffersAutoForLandscape() {
+        val choice = HomeChoice.fromSaved(null, null)
+        assertEquals("Original", choice.layout)
+        assertEquals("Auto", choice.copy(original = false).layout)
     }
 
     @Test fun switchingBackRestoresTheLastLandscapeSize() {

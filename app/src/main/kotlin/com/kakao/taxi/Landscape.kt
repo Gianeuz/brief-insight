@@ -8,6 +8,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -22,7 +23,7 @@ import kotlin.math.*
 internal enum class Sky { Clear, Clouds, Rain, Storm, Snow, Fog }
 
 internal fun skyFor(code: Int?) = when (code) {
-    2, 3 -> Sky.Clouds
+    1, 2, 3 -> Sky.Clouds
     45, 48 -> Sky.Fog
     in 51..67, in 80..82 -> Sky.Rain
     in 71..77, 85, 86 -> Sky.Snow
@@ -61,13 +62,38 @@ internal fun solarHeight(now: Long, rise: Long, set: Long): Float? {
 }
 
 /** Shared vector landscape in a 400 x 160 viewport. Only the sky layers move. */
-internal class Landscape(private val period: BriefArt, private val sky: Sky, val colors: Horizon, val rise: Long = 0L, val set: Long = 0L) {
+internal class Landscape(
+    private val period: BriefArt, private val sky: Sky, val colors: Horizon,
+    val rise: Long = 0L, val set: Long = 0L, private val code: Int? = null, wind: Float = 0f
+) {
+    private val breeze = 1f + wind.coerceIn(0f, 60f) / 30f
+    // Stable independent starting positions prevent visible rows or repeats in the precipitation.
+    private val drops = if (sky == Sky.Rain || sky == Sky.Storm || sky == Sky.Snow) rainCount(code) else 0
+    private val seed = kotlin.random.Random(113)
+    private val dropX = FloatArray(drops) { 148f + seed.nextFloat() * 287f }
+    private val dropY = FloatArray(drops) { seed.nextFloat() }
+    private val overcast = code == 3
+    private val cloudCount = when {
+        sky == Sky.Clear -> 0
+        code == 1 -> 3
+        sky == Sky.Clouds && !overcast -> 6
+        else -> 10
+    }
+    private val cloudX = floatArrayOf(234f, 347f, 91f, 172f, 295f, -38f, 31f, 378f, 136f, 277f)
+    private val cloudY = floatArrayOf(28f, 56f, 44f, 74f, 81f, 22f, 71f, 20f, 18f, 48f)
+
+    fun elevationAt(now: Long) = sceneElevation(period, now, rise, set)
+
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val clamp = Shader.TileMode.CLAMP
     private val gradient = LinearGradient(0f, 0f, 0f, 137f, colors.zenith, colors.glow, clamp)
     private val shade = LinearGradient(0f, 0f, 306f, 0f,
         ColorUtils.blendARGB(colors.ridge, Color.BLACK, .2f), Color.TRANSPARENT, clamp)
-    private val haze = RadialGradient(312f, 70f, 78f, 0x66fff7c0, 0x00fff7c0, clamp)
+    private val haze = RadialGradient(0f, 0f, 100f, 0xa0fff1b6.toInt(), 0x00ffcc87, clamp)
+    private val twilight = LinearGradient(0f, 0f, 0f, 130f, 0xff101a44.toInt(), 0x00292760, clamp)
+    private val mist = LinearGradient(0f, 63f, 0f, 142f, 0x00ecf5ff, 0x99ecf5ff.toInt(), clamp)
+    private val farColor = ColorUtils.blendARGB(colors.glow, colors.ridge, .45f)
+    private val nearColor = ColorUtils.blendARGB(colors.glow, colors.ridge, .75f)
     private val far = Path().apply {
         moveTo(0f, 118f); cubicTo(142f, 56f, 168f, 134f, 257f, 98f)
         cubicTo(345f, 64f, 314f, 123f, 400f, 70f)
@@ -87,65 +113,133 @@ internal class Landscape(private val period: BriefArt, private val sky: Sky, val
         op(Path().apply { addCircle(8f, -7f, 17f, Path.Direction.CW) }, Path.Op.DIFFERENCE)
     }
 
-    fun draw(c: Canvas, width: Float, height: Float, phase: Float, elevation: Float? = null) {
-        val saved = c.save()
-        c.scale(width / 400f, height / 160f)
-        c.clipRect(0f, 0f, 400f, 160f)
+    private fun drawSky(c: Canvas, phase: Float, progress: Float, elevation: Float?, aspect: Float) {
+        val night = period == BriefArt.NIGHT
+        val y = sunPosition(period, elevation, progress)
+        val dark = when (period) {
+            BriefArt.NIGHT -> 1f
+            BriefArt.MORNING, BriefArt.EVENING -> ((y - 69f) / 49f).coerceIn(0f, 1f)
+            else -> 0f
+        }
         paint.color = Color.WHITE
         paint.shader = gradient
         c.drawRect(0f, 0f, 400f, 160f, paint)
+        if (dark > 0f && !night) {
+            paint.shader = twilight
+            paint.alpha = (dark * 235).toInt()
+            c.drawRect(0f, 0f, 400f, 160f, paint)
+        }
         paint.shader = null
-        val wave = sin(phase * 2f * PI).toFloat()
-        val night = period == BriefArt.NIGHT
-        if (night && sky == Sky.Clear) {
-            repeat(34) { i ->
-                paint.color = Color.argb((170 + 75 * sin(phase * 2 * PI + i)).toInt(), 255, 255, 255)
+        val fair = sky == Sky.Clear || (sky == Sky.Clouds && !overcast)
+        if (fair && dark > 0f) {
+            repeat(if (sky == Sky.Clear) 34 else 14) { i ->
+                val brightness = 170 + 75 * sin(phase * 2 * PI + i)
+                paint.color = Color.argb((brightness * dark).toInt(), 255, 255, 255)
                 c.drawCircle(175f + i * 83 % 221, 6f + i * 37 % 90, .6f + i % 3 * .35f, paint)
             }
         }
-        if (sky == Sky.Clear || sky == Sky.Clouds) {
-            paint.color = Color.WHITE
-            paint.shader = haze
-            c.drawRect(230f, 0f, 400f, 150f, paint)
-            paint.shader = null
+        if (!night) {
             c.save()
-            val y = if (!night && elevation != null) 94f - 54f * elevation else when (period) {
-                BriefArt.MORNING -> 69f
-                BriefArt.EVENING -> 81f
-                else -> 49f
+            val x = when (period) {
+                BriefArt.MORNING -> 277f + (119f - y) * .42f
+                BriefArt.EVENING -> 290f + (y - 42f) * .5f
+                else -> 312f
             }
-            c.translate(312f, y + wave * 1.6f)
-            c.scale((height / 160f) / (width / 400f), 1f)
-            paint.color = 0x28fff5c0
-            c.drawCircle(0f, 0f, 32f, paint)
-            paint.color = 0xfffff4c9.toInt()
-            if (night) c.drawPath(crescent, paint) else c.drawCircle(0f, 0f, 21f, paint)
+            c.translate(x, y)
+            c.scale(aspect, 1f)
+            paint.shader = haze
+            val shimmer = if (sky == Sky.Clear) sin(phase * 2 * PI).toFloat() else 0f
+            paint.alpha = when {
+                sky == Sky.Clear -> (213 + 42 * shimmer).toInt()
+                fair -> 255
+                else -> 62
+            }
+            c.drawRect(-100f, -100f, 100f, 100f, paint)
+            paint.shader = null
+            if (fair || overcast || sky == Sky.Fog) {
+                paint.color = if (fair) 0x30fff5c0 else 0x10fff5c0
+                c.drawCircle(0f, 0f, 32f + shimmer * 2f, paint)
+                paint.color = if (fair) 0xfffff4c9.toInt() else 0x40fff4c9
+                c.drawCircle(0f, 0f, 21f, paint)
+            }
             c.restore()
         }
-        if (!night || sky != Sky.Clear) {
-            repeat(if (sky == Sky.Clear) 2 else 6) { i ->
-                val x = 202f + (i * 151 % 187) + wave * (5f + i)
-                val y = 37f + (i * 29 % 50)
-                paint.color = if (sky == Sky.Clear) 0x42ffffff else 0x50edf5ff
-                c.drawRoundRect(x, y, x + 68f, y + 5f, 3f, 3f, paint)
-                c.drawRoundRect(x + 15f, y - 5f, x + 49f, y, 3f, 3f, paint)
-            }
+        if (fair && dark > .62f) {
+            val opacity = ((dark - .62f) / .38f).coerceIn(0f, 1f)
+            c.save()
+            c.translate(if (night) 312f else 268f, 72f - 26f * opacity)
+            c.scale(aspect, 1f)
+            paint.shader = haze
+            paint.alpha = (70 * opacity).toInt()
+            c.drawRect(-100f, -100f, 100f, 100f, paint)
+            paint.shader = null
+            paint.color = Color.argb((255 * opacity).toInt(), 244, 247, 255)
+            c.drawPath(crescent, paint)
+            c.restore()
         }
-        paint.color = ColorUtils.blendARGB(colors.glow, colors.ridge, .45f)
+        if (sky == Sky.Storm) {
+            // Soft illumination inside the cloud bank, without a full-screen flash.
+            val light = (.5 + .5 * cos(phase * 2 * PI)).pow(12)
+            c.save()
+            c.translate(310f, 44f)
+            paint.shader = haze
+            paint.alpha = (light * 135).toInt()
+            c.drawRect(-100f, -100f, 100f, 100f, paint)
+            paint.shader = null
+            c.restore()
+        }
+    }
+
+    private fun drawClouds(c: Canvas, cycles: Float) {
+        repeat(cloudCount) { i ->
+            val fog = sky == Sky.Fog
+            val length = if (fog) 134f else 50f + i % 3 * 13f
+            val speed = (24f + 11f * (i % 3)) * breeze
+            val x = (cloudX[i] + length + cycles * speed) % (400f + length) - length
+            val y = if (fog) 45f + i * 17 % 81 else cloudY[i]
+            paint.color = when {
+                fog -> 0x36ecf5ff
+                sky == Sky.Storm -> 0x55242d49
+                else -> if (i % 2 == 0) 0x50edf5ff else 0x32ffffff
+            }
+            c.drawRoundRect(x, y, x + length, y + 5f, 3f, 3f, paint)
+            if (!fog) c.drawRoundRect(x + 15f, y - 5f, x + length - 14f, y, 3f, 3f, paint)
+        }
+    }
+
+    fun draw(c: Canvas, width: Float, height: Float, cycles: Float, elevation: Float? = null, progress: Float = 1f) {
+        if (width <= 0 || height <= 0) return
+        val saved = c.save()
+        c.scale(width / 400f, height / 160f)
+        c.clipRect(0f, 0f, 400f, 160f)
+        val phase = cycles % 1f
+        drawSky(c, phase, progress, elevation, height * 2.5f / width)
+        drawClouds(c, cycles)
+        paint.color = farColor
         c.drawPath(far, paint)
-        paint.color = ColorUtils.blendARGB(colors.glow, colors.ridge, .75f)
+        if (sky == Sky.Fog) {
+            paint.shader = mist
+            paint.alpha = 255
+            c.drawRect(0f, 0f, 400f, 160f, paint)
+            paint.shader = null
+        }
+        paint.color = nearColor
         c.drawPath(near, paint)
         paint.color = colors.ridge
         c.drawPath(front, paint)
         if (sky == Sky.Rain || sky == Sky.Storm || sky == Sky.Snow) {
-            paint.color = 0x96e5f6ff.toInt()
-            paint.strokeWidth = 1.2f
             val snow = sky == Sky.Snow
-            repeat(48) { i ->
-                val y = (phase * (if (snow) 2 else 6 + i % 3) + i * .619f) % 1f * 174f - 12f
-                val x = 165f + i * 71 % 258 + if (snow) wave * 5 else -y * .22f
+            val slant = .12f * breeze
+            val length = if (drops == 24) 5f else 10f
+            paint.strokeWidth = if (drops == 24) .9f else 1.2f
+            repeat(drops) { i ->
+                val speed = if (snow) 1 + i % 2 else 6 + i % 3
+                val y = (phase * speed + dropY[i]) % 1f * 174f - 12f
+                val drift = if (snow) sin(phase * 2 * PI + i).toFloat() * 5f else -y * slant
+                val x = dropX[i] + drift
+                paint.color = if (i % 3 == 0) 0xa6e5f6ff.toInt() else 0x68e5f6ff
                 if (snow) c.drawCircle(x, y, 1f + i % 2, paint)
-                else c.drawLine(x, y, x - 2f, y + 9f, paint)
+                else c.drawLine(x, y, x - slant * length, y + length, paint)
             }
         }
         paint.shader = shade
@@ -160,27 +254,30 @@ internal class Landscape(private val period: BriefArt, private val sky: Sky, val
 internal fun SkyView(scene: Landscape, modifier: Modifier) {
     val motion = LocalBriefMotion.current
     var visible by remember { mutableStateOf(false) }
-    val altitude by produceState(solarHeight(System.currentTimeMillis(), scene.rise, scene.set), scene, visible) {
+    val altitude by produceState(scene.elevationAt(System.currentTimeMillis()), scene, visible) {
         while (visible && isActive) {
-            value = solarHeight(System.currentTimeMillis(), scene.rise, scene.set)
+            value = scene.elevationAt(System.currentTimeMillis())
             delay(60_000L)
         }
     }
     val elevation = animateFloatAsState(altitude ?: 0f, if (motion) tween(1400) else snap(),
         label = "Sun position")
-    val phase = remember { mutableFloatStateOf(0f) }
+    // Read the clock only during drawing. Scrolling off screen pauses the scene in place.
+    val elapsed = remember(scene) { mutableLongStateOf(0L) }
     LaunchedEffect(motion, visible, scene) {
         if (!motion || !visible) return@LaunchedEffect
-        val start = android.os.SystemClock.uptimeMillis()
+        val start = android.os.SystemClock.uptimeMillis() - elapsed.longValue
         while (isActive) {
-            phase.floatValue = ((android.os.SystemClock.uptimeMillis() - start) % 8000) / 8000f
+            elapsed.longValue = android.os.SystemClock.uptimeMillis() - start
             delay(42L)
         }
     }
     ComposeCanvas(modifier.onGloballyPositioned { visible = !it.boundsInWindow().isEmpty }) {
+        val ms = elapsed.longValue
+        val progress = if (motion) FastOutSlowInEasing.transform((ms / 4000f).coerceAtMost(1f)) else 1f
         drawIntoCanvas {
-            scene.draw(it.nativeCanvas, size.width, size.height, phase.floatValue,
-                if (altitude == null) null else elevation.value)
+            scene.draw(it.nativeCanvas, size.width, size.height, ms / 8000f,
+                if (altitude == null) null else elevation.value, progress)
         }
     }
 }

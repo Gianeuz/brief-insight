@@ -2,10 +2,13 @@
 package com.kakao.taxi
 
 import android.content.Context
+import android.os.SystemClock
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.AtomicFile
-import org.json.JSONObject
+import androidx.core.content.edit
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
 import java.io.File
 import java.io.IOException
 import java.net.URL
@@ -15,6 +18,12 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import javax.net.ssl.HttpsURLConnection
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
 
 internal enum class GeminiMode { Local, Paused, Enabled }
 
@@ -72,6 +81,7 @@ internal object Gemini {
             out.write(cipher.iv)
             out.write(encrypted)
             f.finishWrite(out)
+            invalidate()
         } catch (e: Exception) {
             f.failWrite(out)
             throw e
@@ -80,10 +90,55 @@ internal object Gemini {
 
     @Synchronized fun remove(c: Context) {
         file(c).delete()
+        invalidate()
+        c.routinePrefs.edit {
+            remove("aiCalendar")
+            remove("aiBattery")
+            remove("aiActivity")
+        }
         check(!file(c).baseFile.exists())
     }
 
-    fun generate(key: String, body: String): String {
+    private val answers = AnswerCache<JsonObject>()
+    private val locks = Request.entries.associateWith { Mutex() }
+    enum class Request(val tokens: Int, val required: String) {
+        Summary(2500, "daySummary"), Personal(1200, "plan"), News(600, "explanation")
+    }
+
+    @Volatile private var revision = 0L
+    @Synchronized fun invalidate() {
+        revision++
+        answers.clear()
+    }
+
+    suspend fun answer(c: Context, type: Request, prompt: String, options: AiOptions): JsonObject? =
+        withContext(Dispatchers.IO) {
+            val version = revision
+            locks.getValue(type).withLock {
+                val key = key(c) ?: return@withLock null
+                if (version != revision || options != c.aiOptions()) return@withLock null
+                answers.get(prompt, SystemClock.elapsedRealtime())?.let {
+                    c.countGemini(reused = 1)
+                    return@withLock it
+                }
+                val config = JSONObject().put("temperature", 0.45).put("responseMimeType", "application/json")
+                    .put("maxOutputTokens", type.tokens)
+                    .put("thinkingConfig", JSONObject().put("thinkingLevel", "minimal"))
+                val body = JSONObject().put("generationConfig", config)
+                    .put("contents", org.json.JSONArray().put(JSONObject().put("parts",
+                        org.json.JSONArray().put(JSONObject().put("text", prompt)))))
+                ensureActive()
+                val raw = generate(c, key, body.toString()).removePrefix("```json").removeSuffix("```").trim()
+                val result = JsonParser.parseString(raw).asJsonObject
+                check(result.line(type.required).isNotBlank())
+                synchronized(this@Gemini) {
+                    if (version != revision || options != c.aiOptions()) null
+                    else result.also { answers.put(prompt, it, SystemClock.elapsedRealtime()) }
+                }
+            }
+        }
+
+    private fun generate(c: Context, key: String, body: String): String {
         require(validGeminiInput(key))
         val conn = URL(endpoint).openConnection() as HttpsURLConnection
         try {
@@ -94,10 +149,12 @@ internal object Gemini {
             conn.doOutput = true
             conn.setRequestProperty("Content-Type", "application/json")
             conn.setRequestProperty("x-goog-api-key", key)
+            c.countGemini(requests = 1)
             conn.outputStream.use { it.write(body.encodeToByteArray()) }
             val status = conn.responseCode
             if (status !in 200..299) throw GeminiFailure(status)
             val result = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
+            c.countGemini(tokens = result.optJSONObject("usageMetadata")?.optLong("totalTokenCount") ?: 0L)
             val parts = result.getJSONArray("candidates").getJSONObject(0)
                 .getJSONObject("content").getJSONArray("parts")
             return (0 until parts.length()).map { parts.getJSONObject(it) }
@@ -108,7 +165,7 @@ internal object Gemini {
         }
     }
 
-    fun test(value: String) {
-        generate(value, """{"contents":[{"parts":[{"text":"Reply with OK."}]}],"generationConfig":{"maxOutputTokens":128,"thinkingConfig":{"thinkingLevel":"minimal"}}}""")
+    fun test(c: Context, value: String) {
+        generate(c, value, """{"contents":[{"parts":[{"text":"Reply with OK."}]}],"generationConfig":{"maxOutputTokens":128,"thinkingConfig":{"thinkingLevel":"minimal"}}}""")
     }
 }
