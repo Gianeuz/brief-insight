@@ -1,0 +1,132 @@
+// Modified by Gianeuz for Brief Insight (2026). See NOTICE.
+package com.kakao.taxi
+
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.*
+import com.kakao.taxi.data.model.NewsArticle
+import kotlinx.coroutines.*
+import java.net.HttpURLConnection
+import java.net.URL
+import java.time.*
+import java.time.format.DateTimeFormatter
+
+internal val localTopic = Regex("suspension|suspend.*(class|work)|walang ?pasok|classes suspended|fuel price|pump price|oil price|typhoon|heat index",
+            RegexOption.IGNORE_CASE)
+
+private const val PAGASA = "https://bagong.pagasa.dost.gov.ph"
+private const val OIL = "https://doe.gov.ph/data-and-prices/liquid-fuels/oil-monitor"
+private const val PCO = "https://pco.gov.ph/news_releases/pbbm-declares-2027-regular-and-special-holidays/"
+private const val PCO26 = "https://pco.gov.ph/news_releases/pbbm-issues-proclamation-declaring-regular-holidays-special-non-working-days-for-2026/"
+
+// Remaining 2026 and proclaimed 2027 national non-working dates. Variable Eid dates require separate proclamations.
+internal val phHolidays = sortedMapOf(
+    "2026-12-30" to "Rizal Day", "2026-12-31" to "Last day of the year",
+    "2027-01-01" to "New Year’s Day", "2027-02-06" to "Chinese New Year",
+    "2027-03-25" to "Maundy Thursday", "2027-03-26" to "Good Friday",
+    "2027-03-27" to "Black Saturday", "2027-04-09" to "Araw ng Kagitingan",
+    "2027-05-01" to "Labor Day", "2027-06-12" to "Independence Day",
+    "2027-08-21" to "Ninoy Aquino Day", "2027-08-30" to "National Heroes Day",
+    "2027-11-01" to "All Saints’ Day", "2027-11-02" to "All Souls’ Day",
+    "2027-11-30" to "Bonifacio Day", "2027-12-08" to "Immaculate Conception",
+    "2027-12-24" to "Christmas Eve", "2027-12-25" to "Christmas Day",
+    "2027-12-30" to "Rizal Day", "2027-12-31" to "Last day of the year"
+).mapKeys { LocalDate.parse(it.key) }
+
+internal fun holidayBreak(day: LocalDate): Int {
+    fun off(d: LocalDate) = d.dayOfWeek.value >= 6 || d in phHolidays
+    if (day !in phHolidays) return 0
+    var start = day
+    var end = day
+    while (off(start.minusDays(1))) start = start.minusDays(1)
+    while (off(end.plusDays(1))) end = end.plusDays(1)
+    return (end.toEpochDay() - start.toEpochDay() + 1).toInt()
+}
+
+internal fun bulletinLabel(html: String): String? {
+    val body = html.substringAfter("article-content", "").substringBefore("<footer")
+    if (body.contains("No Active Tropical Cyclone within the Philippine Area of Responsibility", true))
+        return "PAGASA reports no active cyclone in the Philippine area of responsibility"
+    return Regex("""Tropical Cyclone Bulletin\s*(?:No\.?|#)\s*\d+[a-z]?""", RegexOption.IGNORE_CASE)
+        .find(body.replace(Regex("<[^>]+>"), " "))?.value
+}
+
+internal fun oilLabel(html: String) =
+    Regex("""Oil Monitor (?:for )?\d{1,2} [A-Za-z]{3,9}(?: 20\d\d)?""", RegexOption.IGNORE_CASE)
+        .find(html)?.value
+
+private fun page(address: String): String {
+    val connection = URL(address).openConnection() as HttpURLConnection
+    return try {
+        connection.connectTimeout = 5000
+        connection.readTimeout = 5000
+        connection.inputStream.bufferedReader().use { it.readText() }
+    } catch (_: java.io.IOException) { "" }
+      catch (_: SecurityException) { "" }
+      finally { connection.disconnect() }
+}
+
+@Composable
+internal fun PhilippinesCard(news: List<NewsArticle>, now: Long, open: (NewsArticle) -> Unit) {
+    val context = LocalContext.current
+    val date = Instant.ofEpochMilli(now).atZone(ZoneId.of("Asia/Manila")).toLocalDate()
+    val holiday = phHolidays.entries.firstOrNull { it.key >= date }
+    val prefs = context.getSharedPreferences("public_updates", 0)
+    val info by produceState<Pair<String?, String?>>(null to null, now / 1800000L) {
+        val last = prefs.getLong("checked", 0)
+        if (now - last in 0..1799999L) {
+            value = prefs.getString("bulletin", null) to prefs.getString("oil", null)
+        } else {
+            value = withContext(Dispatchers.IO) {
+                val bulletin = async { bulletinLabel(page("$PAGASA/tropical-cyclone-bulletin-iframe")) }
+                val oil = async { oilLabel(page(OIL)) }
+                bulletin.await() to oil.await()
+            }
+            if (value.first != null || value.second != null) prefs.edit()
+                .putLong("checked", System.currentTimeMillis()).putString("bulletin", value.first)
+                .putString("oil", value.second).apply()
+        }
+    }
+    fun visit(url: String) {
+        try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+        catch (_: android.content.ActivityNotFoundException) {
+            android.widget.Toast.makeText(context, "No browser installed", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+    val related = news.filter { story ->
+        localTopic.containsMatchIn(story.title)
+    }.take(3)
+    InsightPanel {
+        Text("Across the Philippines", fontWeight = FontWeight.Bold, fontSize = 19.sp)
+        if (holiday != null) {
+            val length = holidayBreak(holiday.key)
+            val label = holiday.key.format(DateTimeFormatter.ofPattern("EEE, MMM d"))
+            Text("$label · ${holiday.value}" + if (length >= 3) "\n$length days off on a Monday–Friday schedule" else "",
+                Modifier.fillMaxWidth().clickable { visit(if (holiday.key.year == 2026) PCO26 else PCO) }
+                    .padding(vertical = 5.dp), fontWeight = FontWeight.Medium)
+        }
+        HorizontalDivider()
+        info.first?.let { Text(it, fontSize = 14.sp) }
+        if (info.first != null || info.second != null) UpdatedAt(prefs.getLong("checked", 0))
+        Text("Check official sources for the latest advisories.", fontSize = 13.sp)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            OutlinedButton({ visit("$PAGASA/tropical-cyclone/severe-weather-bulletin") }) { Text("Cyclone bulletin") }
+            OutlinedButton({ visit("$PAGASA/weather/heat-index") }) { Text("Heat index") }
+            OutlinedButton({ visit(OIL) }) { Text("DOE · ${info.second ?: "Oil Monitor"}") }
+        }
+        if (related.isNotEmpty()) {
+            Text("Related coverage", fontWeight = FontWeight.Medium)
+            related.forEach { story ->
+                Text("${story.source} · ${story.title}", Modifier.fillMaxWidth().clickable { open(story) }
+                    .padding(vertical = 6.dp), fontSize = 14.sp)
+            }
+        }
+    }
+}

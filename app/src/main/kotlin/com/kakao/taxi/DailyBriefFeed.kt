@@ -1,0 +1,606 @@
+// Modified by Gianeuz for Brief Insight (2026). See NOTICE.
+package com.kakao.taxi
+
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
+import android.Manifest
+import android.content.Context
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
+import android.content.ActivityNotFoundException
+import android.content.ContentUris
+import android.content.Intent
+import android.net.Uri
+import android.provider.CalendarContract
+import android.provider.Settings
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import android.speech.tts.TextToSpeech
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.pager.*
+import androidx.compose.foundation.shape.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.*
+import androidx.compose.ui.text.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.*
+import com.kakao.taxi.data.model.*
+import kotlinx.coroutines.*
+import java.time.LocalDate
+
+private val ink = Color(0xff101823)
+private val accent: Color
+    @Composable get() = if (LocalWallpaper.current) MaterialTheme.colorScheme.primary else Color(0xff265d97)
+private val tile = RoundedCornerShape(22.dp)
+private val paper = Color.White.copy(alpha = .78f)
+
+internal enum class Edition(val title: String, val intro: String, val top: Color, val bottom: Color) {
+    Morning("Morning brief", "Start your day with this briefing.", Color(0xffbbdfff), Color(0xffd9f5ff)),
+    Midday("Midday brief", "Enjoy the rest of your day.", Color(0xffd8f8e2), Color(0xffffefc1)),
+    Evening("Evening brief", "Here's a recap of your day.", Color(0xffe3e5ff), Color(0xffffe6ef)),
+    Night("Late night recap", "Here's what happened today.", Color(0xffc8d6ff), Color(0xfff1e4ff))
+}
+
+@Composable
+internal fun briefEdition() = when (com.kakao.taxi.ui.theme.currentPeriod()) {
+    com.kakao.taxi.service.BriefArt.MORNING -> Edition.Morning
+    com.kakao.taxi.service.BriefArt.AFTERNOON -> Edition.Midday
+    com.kakao.taxi.service.BriefArt.EVENING -> Edition.Evening
+    com.kakao.taxi.service.BriefArt.NIGHT -> Edition.Night
+}
+
+@Composable
+internal fun DailyBriefFeed(state: BriefState, onRefresh: () -> Unit, onDetail: (Int) -> Unit,
+                            onArticle: (NewsArticle) -> Unit) {
+    val context = LocalContext.current
+    val edition = briefEdition()
+    val w = state.weather
+    val agenda = rememberAgenda(state.isLoading)
+    val stepAccess = context.allowed(Manifest.permission.ACTIVITY_RECOGNITION)
+    val steps = if (stepAccess) rememberStepCount() else null
+    val fresh = !w.defaultCity && agenda.now - state.weatherAt in -60_000L..5_400_000L
+    val signals = remember(agenda.now, agenda.events, w, fresh) {
+        context.signals(agenda.now, agenda.events.orEmpty(), null,
+            if (fresh) w.outlook() else "", if (fresh) w.nextSunEvent else "")
+    }
+    val highlight = signals.copy(steps = steps?.toLong()).highlights().firstOrNull()?.slide
+    val weather = if (w.forecast.isEmpty()) "" else
+        "${w.condition}. High ${w.high}°C, low ${w.low}°C."
+    val news = remember(state.news) {
+        state.news.filter { it.url.startsWith("https://") || it.url.startsWith("http://") }
+            .distinctBy { it.title.substringBeforeLast(" - ").lowercase().trim() }
+    }
+    val busy = state.isLoading || (state.lastUpdated == 0L && state.error == null)
+    val speech = listOf(edition.title, highlight?.let { "${it.title}. ${it.subtitle}" } ?: edition.intro,
+        state.error?.substringBefore(".").orEmpty(), if (weather.isBlank()) "" else "Weather in ${w.cityName}. $weather", w.nextSunEvent,
+        news.take(3).joinToString(". ") { it.title }, state.summary.daySummary)
+        .filter { it.isNotBlank() }.joinToString(". ")
+    val scene = rememberLandscape(w)
+    val palette = if (LocalWallpaper.current) dynamicLightColorScheme(context) else lightColorScheme(onSurface = ink)
+    MaterialTheme(colorScheme = palette) {
+        Column(Modifier.fillMaxSize().background(Brush.verticalGradient(feedColors(edition, scene)))
+            .systemBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp)
+            .padding(top = 55.dp, bottom = 36.dp)) {
+            Row(Modifier.fillMaxWidth().padding(start = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(edition.title, Modifier.weight(1f), color = ink, fontSize = 33.sp, lineHeight = 38.sp,
+                    letterSpacing = 0.25.sp, fontWeight = FontWeight.Bold)
+                AudioBrief(speech)
+            }
+            if (highlight == null) {
+                Text(edition.intro, Modifier.padding(start = 6.dp, top = 3.dp), color = ink, fontSize = 20.sp, lineHeight = 25.sp)
+            } else {
+                Row(Modifier.fillMaxWidth().padding(top = 12.dp).clip(tile).background(paper).padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.AutoAwesome, null, tint = accent)
+                    Column(Modifier.padding(start = 12.dp)) {
+                        Text(highlight.title, color = ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                        Text(highlight.subtitle, color = ink, fontSize = 15.sp)
+                    }
+                }
+            }
+            state.error?.let { message ->
+                Text(message, Modifier.fillMaxWidth().clickable(onClick = onRefresh).padding(8.dp),
+                    color = ink, fontWeight = FontWeight.Medium)
+            }
+            if (edition == Edition.Evening || edition == Edition.Night) TomorrowPreview(agenda, state)
+            Spacer(Modifier.height(33.dp))
+            if (weather.isNotBlank()) {
+                UpdatedAt(state.weatherAt)
+                ForecastScene(w, scene) { onDetail(1) }
+                if (w.defaultCity) {
+                    Text("Using Howrah as the default. Turn on Location and tap here to refresh.",
+                        Modifier.fillMaxWidth().clickable(enabled = !state.isLoading, onClick = onRefresh)
+                            .padding(horizontal = 6.dp, vertical = 9.dp),
+                        color = Color(0xff354969), fontSize = 13.sp, lineHeight = 17.sp)
+                }
+            } else {
+                StatusTile(if (busy) "Getting your local forecast…" else "Weather unavailable. Tap to retry.", busy, onRefresh)
+            }
+            TripCard(agenda.events.orEmpty() + agenda.tomorrow.orEmpty(), agenda.now)
+            CalendarSection(agenda)
+            if (edition == Edition.Morning || edition == Edition.Midday) TomorrowPreview(agenda, state)
+            @Composable fun activity() {
+                Spacer(Modifier.height(36.dp))
+                Caption("Here’s your ", "daily activity", " so far.")
+                ActivityTile(steps) { onDetail(3) }
+                WeekCard(agenda.date, steps) { onDetail(3) }
+            }
+            if (edition == Edition.Morning) activity()
+            Spacer(Modifier.height(36.dp))
+            UpdatedAt(state.newsAt)
+            Caption("Catch up on ", "Philippine news", ".")
+            if (news.isNotEmpty()) NewsDigest(news, onArticle) { onDetail(2) }
+            else StatusTile(if (busy) "Gathering headlines…" else "News unavailable. Tap to retry.", busy, onRefresh)
+            PhilippinesCard(news, agenda.now, onArticle)
+            Spacer(Modifier.height(36.dp))
+            MusicSuggestions(edition)
+            if (edition != Edition.Morning) activity()
+            if (state.summary.daySummary.isNotBlank()) {
+                Spacer(Modifier.height(36.dp))
+                UpdatedAt(state.summaryAt)
+                Caption("Your ", "daily summary")
+                Text(state.summary.daySummary, Modifier.fillMaxWidth().clip(tile).background(paper)
+                    .clickable { onDetail(0) }.padding(18.dp), color = ink, fontSize = 16.sp, lineHeight = 23.sp)
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { onDetail(0) }) { Text("Full summary", color = ink) }
+                Spacer(Modifier.weight(1f))
+                IconButton(onClick = onRefresh, enabled = !state.isLoading) {
+                    if (state.isLoading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    else Icon(Icons.Default.Refresh, "Refresh", tint = ink)
+                }
+                IconButton(onClick = { context.startActivity(android.content.Intent(context,
+                    com.kakao.taxi.ui.settings.SettingsActivity::class.java)) }) {
+                    Icon(Icons.Default.Settings, "Settings", tint = ink)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Caption(start: String, emphasis: String = "", end: String = "") {
+    Text(buildAnnotatedString {
+        append(start)
+        withStyle(SpanStyle(color = accent)) { append(emphasis) }
+        append(end)
+    }, Modifier.padding(start = 6.dp, end = 4.dp, bottom = 12.dp), color = ink,
+        fontSize = 17.5.sp, lineHeight = 22.sp)
+}
+
+@Composable
+private fun StatusTile(label: String, busy: Boolean, retry: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clip(tile).background(paper).clickable(enabled = !busy, onClick = retry)
+        .padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (busy) {
+            CircularProgressIndicator(Modifier.size(18.dp), color = accent, strokeWidth = 2.dp)
+            Spacer(Modifier.width(12.dp))
+        }
+        Text(label, color = ink)
+    }
+}
+
+@Composable
+internal fun HourlyStrip(w: WeatherData) {
+    val soft = Color(0xffe1f1ff)
+    Row(Modifier.fillMaxWidth().padding(horizontal = 5.dp)) {
+        w.forecast.forEach { h ->
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(h.time, color = soft, fontSize = 10.sp, maxLines = 1)
+                val symbol = when (h.code) {
+                    0, 1 -> if (h.daylight) Icons.Default.WbSunny else Icons.Default.NightsStay
+                    2, 3, 45, 48 -> Icons.Default.Cloud
+                    in 71..77, 85, 86 -> Icons.Default.AcUnit
+                    in 95..99 -> Icons.Default.Thunderstorm
+                    else -> Icons.Default.WaterDrop
+                }
+                Icon(symbol, null, Modifier.padding(vertical = 10.dp).size(21.dp),
+                    tint = if (h.daylight && h.code <= 1) Color(0xffffd253) else soft)
+                Text("${h.degrees}°", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ActivityTile(count: Int?, open: () -> Unit) {
+    val granted = count != null
+    val steps = count ?: 0
+    Row(Modifier.fillMaxWidth().clip(tile).background(paper).clickable(onClick = open).padding(19.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(if (granted) "%,d".format(steps) else "Daily activity", color = ink,
+                fontSize = if (granted) 32.sp else 21.sp, fontWeight = FontWeight.Bold)
+            Text(if (granted) "Steps today" else "Set up step tracking", color = Color(0xff536375), fontSize = 15.sp)
+        }
+        DailyActivityHeart(steps)
+    }
+}
+
+@Composable
+private fun DailyActivityHeart(steps: Int) {
+    // Match the step goal and activity estimates used in Vitals.
+    val motion = LocalBriefMotion.current
+    var ready by remember { mutableStateOf(!motion) }
+    LaunchedEffect(Unit) { ready = true }
+    val count = androidx.compose.animation.core.animateFloatAsState(
+        if (ready) steps.toFloat() else 0f,
+        if (motion) androidx.compose.animation.core.tween(600) else androidx.compose.animation.core.snap(),
+        label = "Activity progress")
+    val colors = listOf(Color(0xFF91CD00), Color(0xFF00BEF5), Color(0xFFC953FF))
+    Spacer(Modifier.size(64.dp).drawWithCache {
+        val value = count.value
+        val progress = listOf(value / 8000f, value / 9000f, value * .04f / 500f)
+        val unit = size.minDimension / 80f
+        val stroke = Stroke(6.4f * unit, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val measure = PathMeasure()
+        val tracks = colors.indices.map { ring ->
+            // Inset the lobes independently to keep the three strokes evenly spaced.
+            val r = 36f - ring * 8.5f
+            val top = 40f - r
+            val bottom = 40f + r
+            val dip = 1.2f + ring * 1.3f
+            val track = Path().apply {
+                moveTo(40f, top + dip)
+                cubicTo(40f + r * .48f, top - dip, 40f + r, top + r * .26f, 40f + r, 38f)
+                cubicTo(40f + r, 38f + r * .46f, 40f + r * .35f, bottom, 40f, bottom)
+                cubicTo(40f - r * .35f, bottom, 40f - r, 38f + r * .46f, 40f - r, 38f)
+                cubicTo(40f - r, top + r * .26f, 40f - r * .48f, top - dip, 40f, top + dip)
+                close()
+                transform(Matrix().apply { scale(unit, unit) })
+            }
+            measure.setPath(track, true)
+            val segment = Path()
+            measure.getSegment(0f, measure.length * progress[ring].coerceIn(0f, 1f), segment)
+            track to segment
+        }
+        onDrawBehind {
+            tracks.forEachIndexed { index, (track, segment) ->
+                drawPath(track, colors[index].copy(alpha = .24f), style = stroke)
+                drawPath(segment, colors[index], style = stroke)
+            }
+        }
+    })
+}
+
+@Composable
+private fun NewsDigest(all: List<NewsArticle>, open: (NewsArticle) -> Unit, more: () -> Unit) {
+    val stories = all.take(3)
+    val pager = rememberPagerState { stories.size }
+    Column(Modifier.fillMaxWidth().clip(tile).background(paper)) {
+        Box {
+            HorizontalPager(pager, Modifier.fillMaxWidth()) { page ->
+                val story = stories[page]
+                Box(Modifier.fillMaxWidth().heightIn(min = 166.dp).background(Brush.linearGradient(
+                    listOf(Color(0xff496c93), Color(0xff162942)))).clickable { open(story) }) {
+                    NewsPhoto(story.imageUrl, Modifier.matchParentSize())
+                    Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+                        listOf(Color.Transparent, Color(0xdb0b1321)))))
+                    Column(Modifier.align(Alignment.BottomStart).padding(start = 17.dp, end = 17.dp, top = 40.dp, bottom = 29.dp)) {
+                        Text(story.source.uppercase(), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text(story.title, Modifier.padding(top = 6.dp), color = Color.White, fontSize = 16.sp,
+                            lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+            Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 11.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (stories.size > 1) repeat(stories.size) {
+                    Box(Modifier.size(5.dp).background(Color.White.copy(if (it == pager.currentPage) 1f else .4f), CircleShape))
+                }
+            }
+        }
+        all.filter { it != stories.getOrNull(pager.currentPage) }.take(3).forEach { item ->
+            Row(Modifier.fillMaxWidth().clickable { open(item) }.padding(horizontal = 17.dp).padding(top = 13.dp)) {
+                Text("•   ", color = ink)
+                Text(item.title, color = ink, fontSize = 15.sp, lineHeight = 19.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        OutlinedButton(more, Modifier.align(Alignment.End).padding(12.dp).heightIn(min = 32.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
+            Text("Read more news", fontSize = 12.sp, color = ink)
+        }
+    }
+}
+
+@Composable
+internal fun NewsPhoto(url: String?, modifier: Modifier) {
+    if (url == null || !url.startsWith("https://")) return
+    val image by produceState<ImageBitmap?>(null, url) {
+        value = null
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                val connection = java.net.URL(url).openConnection() as javax.net.ssl.HttpsURLConnection
+                connection.connectTimeout = 4000
+                connection.readTimeout = 5000
+                try {
+                    val bytes = connection.inputStream.use { stream ->
+                        val output = java.io.ByteArrayOutputStream()
+                        val chunk = ByteArray(8192)
+                        while (true) {
+                            val n = stream.read(chunk)
+                            if (n < 0) break
+                            if (output.size() + n > 3_000_000) return@withContext null
+                            output.write(chunk, 0, n)
+                        }
+                        output.toByteArray()
+                    }
+                    val source = android.graphics.ImageDecoder.createSource(java.nio.ByteBuffer.wrap(bytes))
+                    android.graphics.ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                        decoder.setTargetSampleSize(maxOf(1, maxOf(info.size.width, info.size.height) / 900))
+                    }.asImageBitmap()
+                } finally { connection.disconnect() }
+            }.getOrNull()
+        }
+    }
+    image?.let { Image(it, null, modifier, contentScale = ContentScale.Crop) }
+}
+
+@Composable
+internal fun AudioBrief(words: String, tint: Color = ink) {
+    val context = LocalContext.current
+    var ready by remember { mutableStateOf(false) }
+    var playing by remember { mutableStateOf(false) }
+    val engine = remember { TextToSpeech(context.applicationContext) { ready = it == TextToSpeech.SUCCESS } }
+    DisposableEffect(engine) {
+        engine.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
+            override fun onStart(id: String?) { playing = true }
+            override fun onDone(id: String?) { playing = false }
+            @Deprecated("Required by UtteranceProgressListener")
+            override fun onError(id: String?) { playing = false }
+        })
+        onDispose { engine.stop(); engine.shutdown() }
+    }
+    IconButton(onClick = {
+        if (playing) { engine.stop(); playing = false }
+        else if (ready) engine.speak(words.take(TextToSpeech.getMaxSpeechInputLength()), TextToSpeech.QUEUE_FLUSH, null, "brief")
+        else android.widget.Toast.makeText(context, "Speech is unavailable", android.widget.Toast.LENGTH_SHORT).show()
+    }, modifier = Modifier.size(42.dp).background(Color.White.copy(.44f), CircleShape)) {
+        Icon(if (playing) Icons.Default.Stop else Icons.Default.GraphicEq,
+            if (playing) "Stop reading" else "Read brief aloud", tint = tint)
+    }
+}
+
+@Composable
+private fun rememberAgenda(busy: Boolean): Agenda {
+    val context = LocalContext.current
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    val permission = Manifest.permission.READ_CALENDAR
+    var granted by remember { mutableStateOf(context.allowed(permission)) }
+    var denied by remember { mutableStateOf(false) }
+    var retry by remember { mutableIntStateOf(0) }
+    val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        granted = it
+        denied = !it
+    }
+    var events by remember { mutableStateOf<List<TodayEvent>?>(null) }
+    var tomorrow by remember { mutableStateOf<List<TodayEvent>?>(null) }
+    var date by remember { mutableStateOf(LocalDate.now()) }
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var failed by remember { mutableStateOf(false) }
+    LaunchedEffect(lifecycle, granted, retry, busy) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (isActive) {
+                now = System.currentTimeMillis()
+                date = LocalDate.now()
+                granted = context.allowed(permission)
+                if (granted) {
+                    val day = date
+                    val pair = withContext(Dispatchers.IO) {
+                        runCatching { context.readTodayEvents(day) }.getOrNull() to
+                            runCatching { context.readTodayEvents(day.plusDays(1)) }.getOrNull()
+                    }
+                    events = pair.first
+                    tomorrow = pair.second
+                    failed = events == null
+                } else {
+                    events = null
+                    tomorrow = null
+                }
+                delay(60_000L - now % 60_000L)
+            }
+        }
+    }
+    return Agenda(now, date, granted, denied, failed, events, tomorrow, { retry++ }) {
+        if (denied) context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.parse("package:${context.packageName}")))
+        else request.launch(permission)
+    }
+}
+
+private data class Agenda(
+    val now: Long, val date: LocalDate, val granted: Boolean, val denied: Boolean,
+    val failed: Boolean, val events: List<TodayEvent>?, val tomorrow: List<TodayEvent>?,
+    val retry: () -> Unit, val connect: () -> Unit
+)
+
+@Composable
+private fun CalendarSection(agenda: Agenda) = with(agenda) {
+    val context = LocalContext.current
+    Spacer(Modifier.height(36.dp))
+    val items = events
+    when {
+        !granted -> {
+            Caption("See today’s ", "events", ".")
+            StatusTile(if (denied) "Allow calendar access in Settings" else "Connect calendar", false, connect)
+        }
+        failed -> StatusTile("Calendar unavailable. Tap to retry.", false, retry)
+        items == null -> Caption("Checking your calendar…")
+        items.isEmpty() -> Caption("You have ", "no events", " today.")
+        else -> {
+            Caption("You have ", if (items.size == 1) "1 event" else "${items.size} events", " today.")
+            Column(Modifier.fillMaxWidth().clip(tile).background(paper)) {
+                items.forEachIndexed { index, event ->
+                    if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 18.dp), color = ink.copy(alpha = .08f))
+                    Row(Modifier.fillMaxWidth().clickable {
+                        val uri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, event.id)
+                        val intent = Intent(Intent.ACTION_VIEW, uri)
+                            .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, event.begin)
+                            .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, event.end)
+                        try {
+                            context.startActivity(intent)
+                        } catch (_: ActivityNotFoundException) {
+                            Toast.makeText(context, "No calendar app available", Toast.LENGTH_SHORT).show()
+                        }
+                    }.heightIn(min = 50.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(4.dp, 18.dp).background(Color(0xff46afe7), CircleShape))
+                        Text(event.title, Modifier.weight(1f).padding(horizontal = 8.dp),
+                            color = ink, fontSize = 15.sp, lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        event.time?.let { Text(it, color = ink.copy(alpha = .72f), fontSize = 13.sp) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private data class SpotifyPick(val title: String, val subtitle: String, val path: String)
+
+private fun opmPick(edition: Edition, day: Long): SpotifyPick {
+    val songs = when (edition) {
+        Edition.Morning -> listOf("Karera" to "BINI", "Araw-Araw" to "Ben&Ben", "Pantropiko" to "BINI",
+            "Umagang Kay Ganda" to "Bamboo", "Liwanag sa Dilim" to "Rivermaya")
+        Edition.Midday -> listOf("Salamin, Salamin" to "BINI", "Raining in Manila" to "Lola Amour",
+            "Pasilyo" to "SunKissed Lola", "Dilaw" to "Maki", "GENTO" to "SB19")
+        Edition.Evening -> listOf("Tadhana" to "Up Dharma Down", "Bawat Piyesa" to "Munimuni",
+            "Sining" to "Dionela feat. Jay R", "Leaves" to "Ben&Ben", "Mundo" to "IV of Spades")
+        Edition.Night -> listOf("Pahintulot" to "Shirebound & Busking", "Palagi" to "TJ Monterde",
+            "Tahanan" to "Adie", "Ikaw at Ako" to "Johnoy Danao", "Sa Susunod na Habang Buhay" to "Ben&Ben")
+    }
+    val (title, artist) = songs[Math.floorMod(day, songs.size.toLong()).toInt()]
+    return SpotifyPick(title, artist, "search/" + Uri.encode("$title $artist"))
+}
+
+private fun Context.openSpotify(pick: SpotifyPick) {
+    val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://open.spotify.com/${pick.path}"))
+    try {
+        startActivity(Intent(intent).setPackage("com.spotify.music"))
+    } catch (_: ActivityNotFoundException) {
+        try {
+            startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(this, "Install Spotify or a browser to open this pick.", Toast.LENGTH_SHORT).show()
+        }
+    }
+}
+
+@Composable
+private fun MusicSuggestions(edition: Edition) {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("brief_music", Context.MODE_PRIVATE) }
+    val tabs = listOf("For you", "OPM pick", "Top 50 PH")
+    var selected by remember { mutableIntStateOf(prefs.getInt("source", 0).coerceIn(tabs.indices)) }
+    val localDay = java.time.LocalDate.now().toEpochDay()
+    val pick = when (selected) {
+        0 -> SpotifyPick("daylist", "Personalized by Spotify", "playlist/37i9dQZF1EP6YuccBxUcC1")
+        1 -> opmPick(edition, localDay)
+        else -> SpotifyPick("Top 50 – Philippines", "Daily chart by Spotify", "playlist/37i9dQZEVXbNBz9cRCSFkY")
+    }
+    val (lead, highlight, base, glow) = when (edition) {
+        Edition.Morning -> MusicTheme("Start your morning with ", "music", Color(0xff16426b), Color(0xff53d8ea))
+        Edition.Midday -> MusicTheme("Give your afternoon a ", "boost", Color(0xff154e49), Color(0xffffcb65))
+        Edition.Evening -> MusicTheme("Ease into the ", "evening", Color(0xff642d58), Color(0xffff9a91))
+        Edition.Night -> MusicTheme("Wind down ", "before bed", Color(0xff251741), Color(0xff9780ff))
+    }
+    Caption(lead, highlight, ".")
+    Column(Modifier.fillMaxWidth().clip(tile).background(Brush.linearGradient(listOf(base, Color(0xff12121c))))) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp)) {
+            tabs.forEachIndexed { index, name ->
+                val active = index == selected
+                Box(Modifier.weight(1f).selectable(active, role = Role.Tab) {
+                    selected = index
+                    prefs.edit().putInt("source", index).apply()
+                }.heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
+                    Text(name, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                        modifier = Modifier.background(if (active) Color.White.copy(alpha = .19f) else Color.Transparent,
+                            CircleShape).padding(horizontal = 9.dp, vertical = 6.dp))
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().clickable { context.openSpotify(pick) }
+            .padding(start = 15.dp, end = 15.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(108.dp).clip(RoundedCornerShape(8.dp))
+                .background(Brush.verticalGradient(listOf(glow, base))), contentAlignment = Alignment.Center) {
+                Canvas(Modifier.matchParentSize()) {
+                    val w = size.width
+                    repeat(8) { i ->
+                        drawCircle(Color.White.copy(alpha = .3f), w * (.22f + .07f * i),
+                            androidx.compose.ui.geometry.Offset(w * .15f, w * .86f),
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(w * .018f))
+                    }
+                }
+                Icon(when (selected) {
+                    0 -> Icons.Default.GraphicEq
+                    1 -> Icons.Default.MusicNote
+                    else -> Icons.AutoMirrored.Filled.TrendingUp
+                }, null, Modifier.size(52.dp), tint = Color.White)
+            }
+            Column(Modifier.weight(1f).padding(start = 15.dp)) {
+                Text(pick.title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, lineHeight = 21.sp)
+                Text(pick.subtitle, color = Color(0xffdedee8), fontSize = 13.sp, lineHeight = 17.sp)
+                Spacer(Modifier.height(13.dp))
+                Text("Open Spotify", color = ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.align(Alignment.End).background(Color.White, CircleShape)
+                        .padding(horizontal = 14.dp, vertical = 7.dp))
+            }
+        }
+    }
+}
+
+private data class MusicTheme(val lead: String, val highlight: String, val base: Color, val glow: Color)
+
+@Composable
+internal fun UpdatedAt(time: Long, color: Color = ink) {
+    if (time <= 0L) return
+    val stamp = remember(time) {
+        java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT)
+            .format(java.util.Date(time))
+    }
+    Text("Updated $stamp", Modifier.padding(start = 6.dp, bottom = 5.dp),
+        fontSize = 12.sp, color = color.copy(alpha = .76f))
+}
+
+@Composable
+private fun TomorrowPreview(agenda: Agenda, state: BriefState) {
+    val forecast = state.weather.preview(agenda.date)
+    val events = agenda.tomorrow
+    if (forecast == null && events == null) return
+    val date = agenda.date.plusDays(1).format(java.time.format.DateTimeFormatter.ofPattern("EEE, MMM d"))
+    Spacer(Modifier.height(28.dp))
+    Caption("Tomorrow", " · $date")
+    Column(Modifier.fillMaxWidth().clip(tile).background(paper).padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (forecast != null) {
+            Text("${forecast.condition}  ·  ↑${forecast.high}°  ↓${forecast.low}°",
+                fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = ink)
+            Text(state.weather.cityName + (forecast.rain?.let { "  ·  $it% chance of rain" } ?: ""),
+                color = ink, fontSize = 14.sp)
+            UpdatedAt(state.weatherAt)
+        }
+        if (events != null) {
+            if (forecast != null) HorizontalDivider(color = ink.copy(alpha = .1f))
+            if (events.isEmpty()) Text("No events scheduled", color = ink)
+            events.take(3).forEach { event ->
+                Row(Modifier.fillMaxWidth()) {
+                    Text(event.time ?: "All day", color = accent, fontSize = 14.sp,
+                        modifier = Modifier.widthIn(min = 82.dp))
+                    Text(event.title, color = ink, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            if (events.size > 3) Text("+${events.size - 3} more events", color = ink, fontSize = 14.sp)
+        }
+    }
+}
