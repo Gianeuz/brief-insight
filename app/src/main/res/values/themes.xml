@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Modified by Gianeuz for Brief Insight (2026). See NOTICE. -->
+<resources>
+
+    <style name="Theme.NowBrief" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowSplashScreenBackground">@color/ic_launcher_background</item>
+    </style>
+</resources>
