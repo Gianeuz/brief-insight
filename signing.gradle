@@ -1,0 +1,8 @@
+// Modified by Gianeuz for Brief Insight. Keep release credentials outside the tree.
+def keyFile = System.getenv('SIGN_KEY_STORE_FILE')
+if (keyFile) {
+    android.signingConfigs.sign.storeFile file(keyFile)
+    android.signingConfigs.sign.storePassword System.getenv('SIGN_KEY_STORE_PASSWORD')
+    android.signingConfigs.sign.keyAlias System.getenv('SIGN_KEY_ALIAS')
+    android.signingConfigs.sign.keyPassword System.getenv('SIGN_KEY_PASSWORD')
+}
