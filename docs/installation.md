@@ -36,6 +36,10 @@ Allow notifications under **Settings → General Settings** to get background al
 
 The in-app dialog shows your installed version, the available version and up to four highlights.
 
+<a href="screenshots/update.png"><img src="screenshots/update.png" width="300" alt="Now Brief update dialog with four release highlights, Download APK, Remind me later and Skip this version"></a>
+
+*The emulator uses a test build with an older version number to show how a real GitHub release appears.*
+
 - **Download APK** opens the GitHub download in your browser. Open the file and confirm the update in Android.
 - **Remind me later** pauses the dialog for 24 hours. Dismissing it has the same effect.
 - **Skip this version** silences that release. A newer stable release can still appear.
