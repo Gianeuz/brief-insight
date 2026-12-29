@@ -490,14 +490,15 @@ private fun SummaryTab(state: BriefState, content: BriefContent, dark: Boolean,
     if (state.isLoading && state.lastUpdated == 0L) { WarmLoadingScreen("Crafting your brief..."); return }
     val colors = MaterialTheme.colorScheme
     val summary = state.summary
+    val entrance = rememberBriefEntrance(content.edition, content.ready)
     LazyColumn(Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 22.dp, end = 22.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(27.dp)) {
         item {
-            Column { BriefOpening(state, content, BriefEntrance.Still, dark) }
+            Column { BriefOpening(state, content, entrance, dark) }
         }
         if (summary.daySummary.isNotBlank()) item {
-            Column {
+            Column(entrance.card(360)) {
                 UpdatedAt(state.summaryAt, colors.onSurface)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (summary.generated != null) GeminiSparkle(colors.primary, 21.dp)
@@ -509,9 +510,9 @@ private fun SummaryTab(state: BriefState, content: BriefContent, dark: Boolean,
             }
         }
         if (state.weather.forecast.isNotEmpty())
-            item { SummaryWeatherInsightCard(state.weather) { onDetail(1) } }
+            item { Column(entrance.card(460)) { SummaryWeatherInsightCard(state.weather) { onDetail(1) } } }
         if (summary.newsSummary.isNotBlank()) item {
-            Column {
+            Column(entrance.card(550)) {
                 SummaryCaption("Catch up on ", "today’s news")
                 Card(onClick = { onDetail(2) }, shape = RoundedCornerShape(22.dp),
                     modifier = Modifier.fillMaxWidth()) {
@@ -533,9 +534,9 @@ private fun SummaryTab(state: BriefState, content: BriefContent, dark: Boolean,
                 }
             }
         }
-        item { SummaryVitalsDigestCard { onDetail(3) } }
+        item { Column(entrance.card(640)) { SummaryVitalsDigestCard { onDetail(3) } } }
         if (state.summary.quote.isNotBlank())
-            item { QuoteCard(state.summary.quote) }
+            item { Column(entrance.card(730)) { QuoteCard(state.summary.quote) } }
 
         val focus = state.summary.focus
         if (focus != null && focus.goal.isNotBlank()) item {

@@ -145,27 +145,23 @@ internal fun BriefOpening(state: BriefState, content: BriefContent, entrance: Br
     val rainTip = lead?.source == SlideKind.Alert && !signals.outlook.startsWith("Storm") && aiHighlight.isNotBlank()
     val keepLocal = lead != null && !rainTip && (lead.source != SlideKind.Weather || aiHighlight.isBlank())
     if (highlight != null || aiHighlight.isNotBlank()) {
-        Row(entrance.card(120).fillMaxWidth().padding(top = 12.dp).clip(tile).background(paper).padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (aiHighlight.isNotBlank()) GeminiSparkle(accent, 24.dp)
-            Column(Modifier.weight(1f)) {
-                if (keepLocal && highlight != null) {
-                    Text(highlight.title, color = ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                    Text(highlight.subtitle, color = ink, fontSize = 15.sp)
-                }
-                if (aiHighlight.isNotBlank()) {
-                    if (keepLocal) Spacer(Modifier.height(8.dp))
-                    GeminiLabel(if (keepLocal) "Smart highlight" else aiTitle.ifBlank { "Smart highlight" }, accent)
-                    Text(aiHighlight, color = ink, fontSize = 15.sp, lineHeight = 21.sp)
-                    if (rainTip && highlight != null) {
-                        Text(highlight.subtitle, color = accent, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                    }
+        Column(entrance.card(120).fillMaxWidth().padding(top = 12.dp).clip(tile).background(paper).padding(16.dp)) {
+            if (keepLocal && highlight != null) {
+                Text(highlight.title, color = ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                Text(highlight.subtitle, color = ink, fontSize = 15.sp)
+            }
+            if (aiHighlight.isNotBlank()) {
+                if (keepLocal) Spacer(Modifier.height(8.dp))
+                GeminiLabel(if (keepLocal) "Smart highlight" else aiTitle.ifBlank { "Smart highlight" }, accent)
+                Text(aiHighlight, color = ink, fontSize = 15.sp, lineHeight = 21.sp)
+                if (rainTip && highlight != null) {
+                    Text(highlight.subtitle, color = accent, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                 }
             }
         }
     }
     if (plan.isNotBlank() || !personal?.battery.isNullOrBlank()) {
-        Column(entrance.card(210).fillMaxWidth().padding(top = 12.dp).clip(tile).background(paper).padding(16.dp),
+        Column(entrance.arrivingCard(210).fillMaxWidth().padding(top = 12.dp).clip(tile).background(paper).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (plan.isNotBlank()) {
                 GeminiLabel(period, accent)
@@ -186,7 +182,7 @@ internal fun DailyBriefFeed(state: BriefState, content: BriefContent, onRefresh:
     val context = LocalContext.current
     val w = state.weather
     val steps = daily.steps
-    val entrance = rememberBriefEntrance(edition, agenda.date, hour, ready)
+    val entrance = rememberBriefEntrance(edition, ready)
     val forecastStart = if (evening) 600 else 300
     val scene = rememberLandscape(w)
     val palette = if (LocalWallpaper.current) dynamicLightColorScheme(context) else lightColorScheme(onSurface = ink)
@@ -206,7 +202,7 @@ internal fun DailyBriefFeed(state: BriefState, content: BriefContent, onRefresh:
                     ForecastScene(w, scene, entrance, forecastStart) { onDetail(1) }
                 }
                 generated?.outfit?.takeIf { it.isNotBlank() && fresh }?.let {
-                    Column(entrance.card(forecastStart + 120)) { GeminiNote("What to wear", it) }
+                    Column(entrance.arrivingCard(forecastStart + 120)) { GeminiNote("What to wear", it) }
                 }
                 if (w.defaultCity) {
                     Text("Using Howrah as the default. Turn on Location and tap here to refresh.",
@@ -739,7 +735,10 @@ private fun TomorrowPreview(agenda: Agenda, state: BriefState, preparation: Stri
 
 @Composable
 private fun GeminiLabel(label: String, color: Color = accent) {
-    Text("Gemini · $label", color = color, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        GeminiSparkle(color, 17.dp)
+        Text(label, color = color, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold)
+    }
 }
 
 @Composable
