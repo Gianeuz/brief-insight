@@ -1,0 +1,120 @@
+// Modified by Gianeuz for Brief Insight (2026). See NOTICE.
+package com.kakao.taxi.ui.theme
+
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.toggleable
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.Lifecycle
+import com.kakao.taxi.service.BriefArt
+import kotlinx.coroutines.delay
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
+
+@Composable
+internal fun ComponentActivity.BriefTheme(
+    isDarkTheme: Boolean,
+    isOledTheme: Boolean,
+    content: @Composable () -> Unit
+) {
+    SideEffect {
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = !isDarkTheme
+            isAppearanceLightNavigationBars = !isDarkTheme
+        }
+    }
+    val scheme = briefColors(isDarkTheme, isOledTheme)
+    MaterialTheme(colorScheme = scheme, shapes = Shapes(medium = RoundedCornerShape(26.dp))) {
+        Box(Modifier.fillMaxSize().background(briefBackground(isDarkTheme, isOledTheme))) {
+            content()
+        }
+    }
+}
+
+internal fun briefColors(isDarkTheme: Boolean, isOledTheme: Boolean) =
+    if (isDarkTheme) darkColorScheme(
+        primary = Color(0xFFABCBFF),
+        onPrimary = Color(0xFF0D315E),
+        surface = if (isOledTheme) Color.Black else Color(0xFF141927),
+        onSurface = Color(0xFFF7F8FF),
+        onSurfaceVariant = Color(0xFFC3C8D6),
+        secondaryContainer = Color(0xFF354866),
+        onSecondaryContainer = Color(0xFFDCEAFF),
+        surfaceContainerHighest = if (isOledTheme) Color(0xFF171719) else Color(0xDB242B3D)
+    ) else lightColorScheme(
+        primary = Color(0xFF245DC3),
+        onPrimary = Color.White,
+        onSurface = Color(0xFF171D2C),
+        onSurfaceVariant = Color(0xFF535C70),
+        secondaryContainer = Color(0xFFE4EDFF),
+        onSecondaryContainer = Color(0xFF204E97),
+        surfaceContainerHighest = Color(0xE6FFFFFF)
+    )
+
+@Composable
+internal fun briefBackground(isDarkTheme: Boolean, isOledTheme: Boolean): Brush {
+    val period = currentPeriod()
+    val top = when (period) {
+        BriefArt.MORNING -> if (isDarkTheme) 0xFF304B78 else 0xFFBADFFF
+        BriefArt.AFTERNOON -> if (isDarkTheme) 0xFF20565A else 0xFFBAEEE8
+        BriefArt.EVENING -> if (isDarkTheme) 0xFF583753 else 0xFFFFCFB8
+        BriefArt.NIGHT -> if (isDarkTheme) 0xFF292955 else 0xFFC4CBFF
+    }
+    val middle = when (period) {
+        BriefArt.MORNING -> if (isDarkTheme) 0xFF27364F else 0xFFDBEFFC
+        BriefArt.AFTERNOON -> if (isDarkTheme) 0xFF283E44 else 0xFFFFF1CF
+        BriefArt.EVENING -> if (isDarkTheme) 0xFF372E51 else 0xFFFFDEEB
+        BriefArt.NIGHT -> if (isDarkTheme) 0xFF212037 else 0xFFE5DFFF
+    }
+    val oled = isDarkTheme && isOledTheme
+    val start by animateColorAsState(if (oled) Color.Black else Color(top), label = "Sky")
+    val center by animateColorAsState(if (oled) Color.Black else Color(middle), label = "Horizon")
+    val end by animateColorAsState(if (oled) Color.Black else if (isDarkTheme) Color(0xFF10131C)
+        else Color(0xFFF5F6FA), label = "Base")
+    val background = listOf(start, center, end)
+    return Brush.verticalGradient(background)
+}
+
+@Composable
+internal fun currentPeriod(): BriefArt {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    return produceState(BriefArt.current(), lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                value = BriefArt.current()
+                delay(60000L - System.currentTimeMillis() % 60000L)
+            }
+        }
+    }.value
+}
+
+@Composable
+internal fun BriefSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?) {
+    val track by animateColorAsState(
+        if (checked) Color(0xFF3478F6) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.27f),
+        label = "Switch track"
+    )
+    val offset by animateDpAsState(if (checked) 20.dp else 0.dp, label = "Switch thumb")
+    val modifier = if (onCheckedChange == null) Modifier else Modifier.toggleable(
+        checked, role = Role.Switch, onValueChange = onCheckedChange)
+    Box(modifier.size(48.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(46.dp, 26.dp).background(track, CircleShape).padding(3.dp)) {
+            Box(Modifier.offset(x = offset).size(20.dp).background(Color.White, CircleShape))
+        }
+    }
+}
