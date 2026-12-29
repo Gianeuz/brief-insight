@@ -1,0 +1,15 @@
+<!-- Modified by Gianeuz for Brief Insight (2026). See NOTICE. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/brief_widget_name"
+    android:minWidth="226dp"
+    android:minHeight="61dp"
+    android:minResizeWidth="98dp"
+    android:minResizeHeight="26dp"
+    android:targetCellWidth="3"
+    android:targetCellHeight="1"
+    android:resizeMode="horizontal|vertical"
+    android:widgetCategory="home_screen|keyguard"
+    android:initialLayout="@layout/brief_widget"
+    android:initialKeyguardLayout="@layout/brief_widget"
+    android:previewImage="@drawable/brief_morning_greeting"
+    android:updatePeriodMillis="1800000" />

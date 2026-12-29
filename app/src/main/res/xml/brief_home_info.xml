@@ -1,0 +1,13 @@
+<!-- Modified by Gianeuz for Brief Insight (2026). See NOTICE. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/brief_home_name"
+    android:minWidth="110dp"
+    android:minHeight="50dp"
+    android:targetCellWidth="2"
+    android:targetCellHeight="1"
+    android:resizeMode="horizontal|vertical"
+    android:widgetCategory="home_screen"
+    android:initialLayout="@layout/brief_home"
+    android:previewLayout="@layout/brief_home"
+    android:previewImage="@drawable/brief_home"
+    android:updatePeriodMillis="1800000" />

@@ -1,0 +1,8 @@
+<!-- Modified by Gianeuz for Brief Insight (2026). See NOTICE. -->
+<ImageView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/brief_home"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:scaleType="fitCenter"
+    android:src="@drawable/brief_home"
+    android:contentDescription="@string/brief_home_name" />

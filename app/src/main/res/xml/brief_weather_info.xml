@@ -1,0 +1,15 @@
+<!-- Modified by Gianeuz for Brief Insight (2026). See NOTICE. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="210dp"
+    android:minHeight="60dp"
+    android:minResizeWidth="110dp"
+    android:minResizeHeight="50dp"
+    android:targetCellWidth="3"
+    android:targetCellHeight="1"
+    android:resizeMode="horizontal|vertical"
+    android:widgetCategory="home_screen"
+    android:description="@string/brief_weather_description"
+    android:initialLayout="@layout/brief_weather_preview"
+    android:previewLayout="@layout/brief_weather_preview"
+    android:previewImage="@drawable/brief_badge_morning"
+    android:updatePeriodMillis="1800000" />

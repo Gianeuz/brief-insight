@@ -1,0 +1,21 @@
+<!-- Modified by Gianeuz for Brief Insight (2026). See NOTICE. -->
+<ViewFlipper xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/brief_widget"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:autoStart="true"
+    android:flipInterval="30000">
+    <ImageView
+        android:id="@+id/widget_greeting"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="fitCenter"
+        android:src="@drawable/brief_morning_greeting"
+        android:contentDescription="@string/app_name" />
+    <ImageView
+        android:id="@+id/widget_highlight"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="fitCenter"
+        android:contentDescription="@string/brief_widget_highlight" />
+</ViewFlipper>
