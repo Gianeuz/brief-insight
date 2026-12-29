@@ -1,0 +1,143 @@
+// Modified by Gianeuz for Brief Insight (2026). See NOTICE.
+package com.kakao.taxi
+
+import android.content.Context
+import android.widget.ImageView
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.kakao.taxi.service.BriefArt
+import com.kakao.taxi.ui.theme.currentPeriod
+
+// Keep older homeLayout values working and remember the size when switching styles.
+internal data class HomeChoice(val original: Boolean, val size: String) {
+    val layout get() = if (original) "Original" else size
+
+    companion object {
+        val sizes = listOf("Auto", "Compact", "Expanded")
+        fun fromSaved(layout: String?, previousSize: String?) = HomeChoice(
+            layout == "Original", layout?.takeIf { it in sizes }
+                ?: previousSize?.takeIf { it in sizes } ?: "Auto"
+        )
+    }
+}
+
+internal fun Context.homeChoice() = getSharedPreferences("brief", 0).let {
+    HomeChoice.fromSaved(it.getString("homeLayout", null), it.getString("landscapeSize", null))
+}
+
+@Composable
+internal fun HomeWidgetSettings() {
+    val context = LocalContext.current
+    val art = currentPeriod()
+    var choice by remember { mutableStateOf(context.homeChoice()) }
+    var options by remember { mutableStateOf(SlideOptions.load(context)) }
+    var preview by rememberSaveable { mutableStateOf(false) }
+    LifecycleResumeEffect(context) {
+        choice = context.homeChoice()
+        options = SlideOptions.load(context)
+        onPauseOrDispose {}
+    }
+    val data = context.widgetSky(options)
+    fun save(value: HomeChoice) {
+        if (choice == value) return
+        choice = value
+        context.getSharedPreferences("brief", 0).edit()
+            .putString("homeLayout", value.layout).putString("landscapeSize", value.size).apply()
+        BriefHomeWidget.refresh(context)
+    }
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Home widget", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                TextButton({ preview = true }) { Text("Preview") }
+            }
+            Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                for (original in listOf(true, false)) {
+                    val selected = choice.original == original
+                    val colors = MaterialTheme.colorScheme
+                    Surface(
+                        modifier = Modifier.weight(1f).selectable(selected, role = Role.RadioButton,
+                            onClick = { save(choice.copy(original = original)) }),
+                        shape = RoundedCornerShape(18.dp),
+                        color = if (selected) colors.primaryContainer else colors.surface,
+                        border = BorderStroke(if (selected) 2.dp else 1.dp,
+                            if (selected) colors.primary else colors.outlineVariant)
+                    ) {
+                        Column(Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            HomeArt(art, options, data, original, !original && choice.size == "Expanded")
+                            Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                RadioButton(selected, onClick = null)
+                                Spacer(Modifier.width(6.dp))
+                                Text(if (original) "Original" else "Landscape",
+                                    style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
+                    }
+                }
+            }
+            if (choice.original) {
+                Text("The original pill with time-of-day artwork.", Modifier.padding(top = 10.dp),
+                    style = MaterialTheme.typography.bodySmall)
+            } else {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    HomeChoice.sizes.forEach { size ->
+                        FilterChip(choice.size == size, { save(choice.copy(size = size)) }, { Text(size) })
+                    }
+                }
+                if (choice.size == "Auto") Text("Resize the widget to switch between compact and expanded.",
+                    style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+    if (preview) AlertDialog(
+        onDismissRequest = { preview = false },
+        title = { Text(if (choice.original) "Original" else "Landscape") },
+        text = {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                for (period in BriefArt.entries) {
+                    Text(when (period) {
+                        BriefArt.MORNING -> "Morning  ·  4 AM – Noon"
+                        BriefArt.AFTERNOON -> "Afternoon  ·  Noon – 5 PM"
+                        BriefArt.EVENING -> "Evening  ·  5 PM – 9 PM"
+                        BriefArt.NIGHT -> "Night  ·  9 PM – 4 AM"
+                    }, style = MaterialTheme.typography.titleSmall)
+                    if (choice.layout != "Expanded") Box(Modifier.width(164.dp)) {
+                        HomeArt(period, options, data, choice.original, false)
+                    }
+                    if (choice.layout == "Auto" || choice.layout == "Expanded") {
+                        HomeArt(period, options, data, false, true)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton({ preview = false }) { Text("Done") } }
+    )
+}
+
+@Composable
+private fun HomeArt(art: BriefArt, options: SlideOptions, data: WidgetSky, original: Boolean, large: Boolean) {
+    val context = LocalContext.current
+    val image = remember(art, original, large, data, options.adaptive) {
+        if (original) null else context.homeImage(art, options, data, large)
+    }
+    AndroidView(factory = { ImageView(it) }, modifier = Modifier.fillMaxWidth().aspectRatio(232f / 105f),
+        update = {
+            if (image == null) it.setImageResource(art.homeArtwork()) else it.setImageBitmap(image)
+        })
+}

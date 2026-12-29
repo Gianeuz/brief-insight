@@ -1,0 +1,15 @@
+<!-- Modified by Gianeuz for Brief Insight (2026). See NOTICE. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="280dp"
+    android:minHeight="120dp"
+    android:minResizeWidth="110dp"
+    android:minResizeHeight="50dp"
+    android:targetCellWidth="4"
+    android:targetCellHeight="2"
+    android:resizeMode="horizontal|vertical"
+    android:widgetCategory="home_screen"
+    android:description="@string/brief_overview_description"
+    android:initialLayout="@layout/brief_overview_preview"
+    android:previewLayout="@layout/brief_overview_preview"
+    android:previewImage="@drawable/brief_badge_evening"
+    android:updatePeriodMillis="1800000" />
