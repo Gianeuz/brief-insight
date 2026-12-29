@@ -12,14 +12,22 @@ internal const val EMPTY = "No stable APK has been published yet."
 internal const val RETRY = "Couldn’t check GitHub. Check your connection and try again."
 internal const val LIMITED = "GitHub’s request limit was reached. Try again later."
 
-internal data class Release(val version: String, val highlights: List<String>)
+internal data class Release(val version: String, val highlights: List<String>, val apkUrl: String)
 internal data class Check(val message: String = "", val update: Release? = null)
 
-internal fun due(enabled: Boolean, last: Long?, now: Long) =
-    enabled && (last == null || now < last || now - last >= DAY)
+internal const val OPEN_INTERVAL = 15 * 60_000L
 
-internal fun shouldShow(version: String, skipped: String?, manual: Boolean) =
-    manual || version != skipped
+internal fun due(enabled: Boolean, last: Long?, now: Long) =
+    enabled && (last == null || now < last || now - last >= OPEN_INTERVAL)
+
+internal fun shouldAlert(version: String, skipped: String?, lastOffered: String?, offeredAt: Long?,
+                         now: Long, background: Boolean, manual: Boolean = false): Boolean {
+    if (manual) return true
+    if (version == skipped) return false
+    if (version != lastOffered) return true
+    // One notification per release. The dialog can return after a day.
+    return !background && (offeredAt == null || now < offeredAt || now - offeredAt >= DAY)
+}
 
 private fun parts(s: String): List<Int> {
     val values = s.split('.')
@@ -36,18 +44,18 @@ internal fun evaluate(json: String, installed: String): Check {
     val current = parts(installed)
     if (available.zip(current).firstOrNull { (a,b) -> a != b }?.let { (a,b) -> a > b } != true)
         return Check(CURRENT)
-    val apk = release.getAsJsonArray("assets").any {
+    val apk = release.getAsJsonArray("assets").firstOrNull {
         val asset = it.asJsonObject
         val name = asset.get("name").asString
-        name.endsWith(".apk", ignoreCase = true) &&
+        name.matches(Regex("[A-Za-z0-9._+-]+[.]apk", RegexOption.IGNORE_CASE)) &&
             asset.get("state").asString == "uploaded" && asset.get("size").asLong > 0 &&
-            asset.get("browser_download_url").asString.startsWith("$PROJECT/releases/download/$tag/")
+            asset.get("browser_download_url").asString == "$PROJECT/releases/download/$tag/$name"
     }
-    if (!apk) return Check("The latest release has no APK available yet.")
+    if (apk == null) return Check("The latest release has no APK available yet.")
     val body = release.get("body")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
     val lines = body.lineSequence().map { it.trim() }.filter { it.startsWith("- ") || it.startsWith("* ") }
         .take(4).map { it.drop(2).take(150) }.toList()
-    return Check(update = Release(tag, lines))
+    return Check(update = Release(tag, lines, apk.asJsonObject.get("browser_download_url").asString))
 }
 
 internal fun fetchRelease(installed: String): Check {

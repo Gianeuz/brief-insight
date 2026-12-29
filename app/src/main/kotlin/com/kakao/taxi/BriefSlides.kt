@@ -90,15 +90,21 @@ internal fun BriefArt.motionLayer() = when (this) {
 }
 
 // Match the icon viewport so the host can fit all three layers identically.
-private fun slideBitmap(draw: (Canvas) -> Unit): Bitmap {
-    val bitmap = Bitmap.createBitmap(960, 260, Bitmap.Config.ARGB_8888)
+private fun slideBitmap(scale: Float, draw: (Canvas) -> Unit): Bitmap {
+    val bitmap = Bitmap.createBitmap((slideViewport.width * scale).toInt(),
+        (slideViewport.height * scale).toInt(), Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bitmap)
-    canvas.scale(2.5f, 2.5f)
+    canvas.scale(scale, scale)
     draw(canvas)
     return bitmap
 }
 
-internal fun slideBackground(context: Context, art: BriefArt, o: SlideOptions, animated: Boolean) = slideBitmap { canvas ->
+internal fun slideBackground(context: Context, art: BriefArt, o: SlideOptions, animated: Boolean,
+                             scale: Float) = slideBitmap(scale) { canvas ->
+    drawSlideBackground(canvas, context, art, o, animated)
+}
+
+private fun drawSlideBackground(canvas: Canvas, context: Context, art: BriefArt, o: SlideOptions, animated: Boolean) {
     val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     val minimal = o.style == "Minimal"
     val glass = o.style == "Glass"
@@ -173,7 +179,7 @@ private fun drawGlassCapsule(canvas: Canvas, start: Int, end: Int, alpha: Int) {
     canvas.restoreToCount(layer)
 }
 
-internal fun slideText(o: SlideOptions, slide: Slide) = slideBitmap { canvas ->
+internal fun slideText(o: SlideOptions, slide: Slide, scale: Float) = slideBitmap(scale) { canvas ->
     val paint = TextPaint(Paint.ANTI_ALIAS_FLAG)
     val alpha = o.opacity * 255 / 100
     val glass = o.style == "Glass"
@@ -203,19 +209,23 @@ internal fun slideText(o: SlideOptions, slide: Slide) = slideBitmap { canvas ->
 // Host centers the icon and text at their original aspect ratio. Extend the background
 // independently so neither glyphs nor the badge stretch when the user changes rows.
 internal fun rotatingBackground(context: Context, art: BriefArt, options: SlideOptions,
-                                animate: Boolean, size: WidgetSize): Bitmap {
+                                animate: Boolean, size: WidgetSize, pixelBudget: Int): Bitmap {
+    val density = context.resources.displayMetrics.density
     if (!size.roomy && size.width.toFloat() / size.height in 3.2f..4.2f)
-        return slideBackground(context, art, options, animate)
+        return slideBackground(context, art, options, animate, size.slideScale(density, pixelBudget))
+    val scale = size.renderScale(density, pixelBudget)
     val w = size.width.toFloat()
     val h = size.height.toFloat()
-    val image = Bitmap.createBitmap((w * size.scale).toInt(), (h * size.scale).toInt(), Bitmap.Config.ARGB_8888)
+    val image = Bitmap.createBitmap((w * scale).toInt(), (h * scale).toInt(), Bitmap.Config.ARGB_8888)
     val canvas = Canvas(image)
-    canvas.scale(size.scale, size.scale)
+    canvas.scale(scale, scale)
     val radius = minOf(w * .5f, h * .5f, if (size.roomy) 30f else 52f)
     val layer = canvas.save()
     canvas.clipPath(Path().apply { addRoundRect(0f, 0f, w, h, radius, radius, Path.Direction.CW) })
-    val bg = slideBackground(context, art, options, true)
-    canvas.drawBitmap(bg, Rect(130, 0, bg.width - 130, bg.height), RectF(0f, 0f, w, h), Paint(Paint.FILTER_BITMAP_FLAG))
+    // Crop the capsule ends in design coordinates and draw directly at host resolution.
+    canvas.scale(w / (384f - 104f), h / 104f)
+    canvas.translate(-52f, 0f)
+    drawSlideBackground(canvas, context, art, options, animated = true)
     canvas.restoreToCount(layer)
     val factor = minOf(w / 384f, h / 104f)
     if (!animate) {

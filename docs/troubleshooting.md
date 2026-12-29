@@ -12,6 +12,7 @@
 | Wrong city | Check location access and refresh. A previous location or the Howrah fallback can appear when a current fix is unavailable. |
 | Missing health data | Review Health Connect access and your fitness app’s sync. Missing records do not mean zero activity. |
 | No AI summary | Test the key in Settings. Check the quota, connection and availability of current weather and news. Local summaries remain available. |
+| No background alert | Open v1.3.3 or later once. Enable automatic checks and Android notifications, including the Software updates channel. A release already shown in the app won’t send a second alert. |
 | No update prompt | Use **Settings → Software update → Check for updates**. The checker requires a newer stable tag with an APK. Network errors and rate limits can delay a check. |
 | Launcher icon hidden | Use the **Open NowBrief** Quick Settings tile to reopen the app and disable Stealth mode in Settings. |
 

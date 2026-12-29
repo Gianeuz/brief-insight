@@ -91,8 +91,9 @@ internal fun SlideSettings() {
     }
     val art = currentPeriod()
     val motion = o.motion && LocalBriefMotion.current
-    val background = remember(art, o.style, o.opacity, o.adaptive, o.cards, motion) {
-        slideBackground(context, art, o, motion)
+    val scale = androidx.compose.ui.platform.LocalDensity.current.density
+    val background = remember(scale, art, o.style, o.opacity, o.adaptive, o.cards, motion) {
+        slideBackground(context, art, o, motion, scale)
     }
     val slides by produceState(listOf(greeting(art, o.name) to 5), life, art, o) {
         life.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -131,15 +132,14 @@ internal fun SlideSettings() {
                 Crossfade(slide, Modifier.matchParentSize(),
                     animationSpec = if (motion) androidx.compose.animation.core.tween(280) else androidx.compose.animation.core.snap(),
                     label = "Widget preview") { frame ->
-                    val bitmap = remember(o.style, o.opacity, frame) { slideText(o, frame) }
+                    val bitmap = remember(scale, o.style, o.opacity, frame) { slideText(o, frame, scale) }
                     AndroidView(factory = { ImageView(it) }, modifier = Modifier.fillMaxSize(),
                         update = {
                             it.setImageBitmap(bitmap)
                             it.contentDescription = listOf(frame.title, frame.subtitle).joinToString(" ")
                         })
                 }
-                if (motion) AndroidView(factory = { ImageView(it) }, modifier = Modifier.matchParentSize(),
-                    update = { it.setImageResource(art.motionLayer()) })
+                if (motion) BriefBadgeMotion(art, Modifier.matchParentSize())
             }
             ToggleRow("Smart rotation", o.smart) { set(o.copy(smart = it)) }
             if (o.smart) Text("Show timely cards first and skip repeated highlights.",
@@ -164,9 +164,6 @@ internal fun SlideSettings() {
                     steps = lockHeights.last - lockHeights.first - 1, onValueChangeFinished = { set(o) })
                 Text("Width scales with height. Leave room around the pill in LockStar and move it above the media bar to avoid overlap.",
                     style = MaterialTheme.typography.bodySmall)
-                Spacer(Modifier.height(12.dp))
-                OutlinedTextField(o.name, { if (it.length <= 18) set(o.copy(name = it)) },
-                    label = { Text("Name for greetings") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(12.dp))
                 Text("Widget style")
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

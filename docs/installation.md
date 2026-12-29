@@ -26,16 +26,18 @@
 
 ## Update through GitHub
 
-<img src="screenshots/update.png" width="310" alt="Demonstration of an available update with three choices">
+**Updating from v1.3.1 or v1.3.2?** These versions check when opened, at most once per day. Use **Settings → Software update → Check for updates** to check immediately. Choose **Update now** to open GitHub, download the release APK and confirm the update on your phone.
 
-*Simulated release for this guide. The example version is not a published release.*
+### Starting with v1.3.3
 
-The launcher and daily brief share a check for stable releases, enabled by default and limited to once every 24 hours. A new commit alone does not trigger a popup. A newer numeric release tag and an uploaded APK are required.
+Open Now Brief after installation. Under **Settings → Software update**, leave **Automatic update checks** on. The launcher and daily brief check for a newer stable APK when opened, with a 15-minute pause after a successful check. Failed checks can retry on the next open.
 
-- **Update now** opens the tagged release on GitHub. Download and confirm installation yourself.
-- **Remind me later** waits 24 hours. Dismissing the dialog has the same effect.
-- **Skip this version** suppresses that release. A newer stable version can still appear.
+Allow notifications under **Settings → General Settings** to get background alerts. Android schedules a check about every six hours when connected and can delay it to save power. The ongoing brief service can stay off. A new release can trigger one notification if the app hasn’t already shown its dialog. Tap the notification to open the release on GitHub.
 
-<img src="screenshots/update-settings.png" width="340" alt="Software update settings with automatic checks and a manual button">
+The in-app dialog shows your installed version, the available version and up to four highlights.
 
-In **Settings → Software update**, disable automatic checks or tap **Check for updates** at any time, including after skipping a release. **What’s new** opens the release history. Older versions without the checker need one manual installation first.
+- **Download APK** opens the GitHub download in your browser. Open the file and confirm the update in Android.
+- **Remind me later** pauses the dialog for 24 hours. Dismissing it has the same effect.
+- **Skip this version** silences that release. A newer stable release can still appear.
+
+Turn off **Automatic update checks** to stop automatic checks and alerts. **Check for updates** works even if you skipped a release or turned off automatic checks. **What’s new** opens the release history.

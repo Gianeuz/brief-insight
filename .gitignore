@@ -82,3 +82,11 @@ Thumbs.db
 .vscode/
 .history/
 .github
+/rust-core/target/
+
+# Local preview captures. Keep documentation images under docs/screenshots/.
+/*-preview.*
+/daily-activity*.png
+/ai-personalization.png
+/weather-night.*
+/tools/release-1.3.2.sh

@@ -176,13 +176,21 @@ class BriefWidget : AppWidgetProvider() {
             val open = PendingIntent.getActivity(app, 1, Intent(app, NowBriefActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             val manager = AppWidgetManager.getInstance(app)
-            val images = slides.associate { (slide, _) -> slide to slideText(o, slide) }
+            val metrics = app.resources.displayMetrics
+            val uniqueSlides = slides.map { it.first }.distinct()
+            val budget = metrics.widgetPixels()
+            val textBudget = budget / (uniqueSlides.size + 1)
             ids.forEach { id ->
                 val bounds = manager.getAppWidgetOptions(id)
                 val lock = bounds.isLockWidget()
+                val height = lockPillHeight(o.lockHeight, bounds.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT))
+                val size = if (lock) slideViewport.copy(height = height) else bounds.widgetSize()
+                val scale = size.slideScale(metrics.density, textBudget)
+                val backgroundBudget = budget - uniqueSlides.size * slideViewport.pixelCount(scale)
+                val images = uniqueSlides.associateWith { slideText(o, it, scale) }
                 val views = RemoteViews(app.packageName, layout)
-                val background = if (lock) slideBackground(app, art, o, animate)
-                    else rotatingBackground(app, art, o, animate, bounds.widgetSize())
+                val background = if (lock) slideBackground(app, art, o, animate, scale)
+                    else rotatingBackground(app, art, o, animate, size, backgroundBudget)
                 views.setImageViewBitmap(R.id.slide_background, background)
                 views.removeAllViews(R.id.brief_widget)
                 views.setImageViewResource(R.id.slide_icon, if (animate) art.motionLayer() else 0)
@@ -201,7 +209,6 @@ class BriefWidget : AppWidgetProvider() {
                 // Give all three fitCenter layers one centered viewport. LockStar
                 // can resize its outer frame independently of the visible pill.
                 val widget = if (lock) RemoteViews(app.packageName, R.layout.brief_lock_frame).apply {
-                    val height = lockPillHeight(o.lockHeight, bounds.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT))
                     setViewLayoutHeight(R.id.lock_pill, height.toFloat(), android.util.TypedValue.COMPLEX_UNIT_DIP)
                     removeAllViews(R.id.lock_pill)
                     addView(R.id.lock_pill, views)

@@ -100,7 +100,14 @@ internal fun ExplainNews(article: NewsArticle, options: AiOptions) {
     var loading by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     AlertDialog(onDismissRequest = { showing = false },
-        title = { Text(if (answer.isEmpty()) "Explain this story?" else "Gemini · In plain language") },
+        title = {
+            if (answer.isEmpty()) Text("Explain this story?")
+            else Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                GeminiSparkle(MaterialTheme.colorScheme.primary, 24.dp)
+                Text("In plain language")
+            }
+        },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(article.title, style = MaterialTheme.typography.titleSmall)

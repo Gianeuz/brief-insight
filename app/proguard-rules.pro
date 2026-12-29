@@ -35,3 +35,6 @@
 -dontwarn androidx.window.sidecar.**
 # Offline brief JSON field names and nested generic types
 -keep class com.kakao.taxi.data.model.** { *; }
+
+# JNI resolves this method by its fully qualified name.
+-keep class com.kakao.taxi.data.repository.HeartRateStats { native <methods>; }

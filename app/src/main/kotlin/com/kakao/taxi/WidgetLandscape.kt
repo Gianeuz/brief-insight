@@ -31,9 +31,11 @@ internal fun Context.widgetArtwork(
 ): Pair<Bitmap, String> {
     val w = size.width.toFloat()
     val h = size.height.toFloat()
-    val bitmap = Bitmap.createBitmap((w * size.scale).toInt(), (h * size.scale).toInt(), Bitmap.Config.ARGB_8888)
+    val metrics = resources.displayMetrics
+    val scale = size.renderScale(metrics.density, metrics.widgetPixels())
+    val bitmap = Bitmap.createBitmap((w * scale).toInt(), (h * scale).toInt(), Bitmap.Config.ARGB_8888)
     val c = Canvas(bitmap)
-    c.scale(size.scale, size.scale)
+    c.scale(scale, scale)
     val original = mode == "Original"
     val date = java.time.LocalDate.now()
     val day = date.format(java.time.format.DateTimeFormatter.ofPattern("EEE, MMM d"))

@@ -32,6 +32,7 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.*
 import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.FontWeight
@@ -64,9 +65,19 @@ private fun editionFor(period: com.kakao.taxi.service.BriefArt) = when (period) 
     com.kakao.taxi.service.BriefArt.NIGHT -> Edition.Night
 }
 
+internal data class BriefContent(
+    val agenda: Agenda, val hour: Int, val edition: Edition, val welcome: String?,
+    val daily: DailyActivity, val fresh: Boolean, val signals: Signals, val lead: Highlight?,
+    val ai: AiOptions?, val generated: GeneratedBrief?, val personal: PersonalCards?,
+    val news: List<NewsArticle>, val busy: Boolean, val ready: Boolean, val speech: String
+) {
+    val evening get() = edition == Edition.Evening || edition == Edition.Night
+    val preparation get() = personal?.tomorrow.orEmpty().ifBlank { generated?.tomorrow.orEmpty() }
+}
+
+// Keep calendar, sensor and Gemini subscriptions shared while moving between the two views.
 @Composable
-internal fun DailyBriefFeed(state: BriefState, onRefresh: () -> Unit, onDetail: (Int) -> Unit,
-                            onArticle: (NewsArticle) -> Unit) {
+internal fun rememberBriefContent(state: BriefState): BriefContent {
     val context = LocalContext.current
     val agenda = rememberAgenda(state.isLoading)
     val localTime = java.time.Instant.ofEpochMilli(agenda.now).atZone(java.time.ZoneId.systemDefault())
@@ -93,10 +104,6 @@ internal fun DailyBriefFeed(state: BriefState, onRefresh: () -> Unit, onDetail: 
     }
     val personal = rememberPersonalCards(ai?.takeIf { generated != null && !state.isLoading && state.error == null },
         w, state.summaryAt, signals, daily, agenda.events, agenda.tomorrow)
-    val aiTitle = personal?.title.orEmpty().ifBlank { generated?.title.orEmpty() }
-    val aiHighlight = personal?.highlight.orEmpty().ifBlank { generated?.highlight.orEmpty() }
-    val plan = personal?.plan.orEmpty().ifBlank { generated?.plan.orEmpty() }
-    val preparation = personal?.tomorrow.orEmpty().ifBlank { generated?.tomorrow.orEmpty() }
     val weather = if (w.forecast.isEmpty()) "" else
         "${w.condition}. High ${w.high}°C, low ${w.low}°C."
     val news = remember(state.news) {
@@ -105,74 +112,95 @@ internal fun DailyBriefFeed(state: BriefState, onRefresh: () -> Unit, onDetail: 
     }
     val busy = state.isLoading || (state.lastUpdated == 0L && state.error == null)
     val ready = !busy || weather.isNotBlank() || news.isNotEmpty()
-    val entrance = rememberBriefEntrance(edition, localTime.toLocalDate(), hour, ready)
-    val headerReady = remember(edition) { ready }
-    val evening = edition == Edition.Evening || edition == Edition.Night
-    val forecastStart = if (evening) 600 else 300
-    val tomorrowStart = if (evening) 300 else 700
     val speech = listOf(edition.title, welcome.orEmpty().trimEnd('.'),
         highlight?.let { "${it.title}. ${it.subtitle}" } ?: if (welcome == null) edition.intro else "",
         state.error?.substringBefore(".").orEmpty(), if (weather.isBlank()) "" else "Weather in ${w.cityName}. $weather", w.nextSunEvent,
         news.take(3).joinToString(". ") { it.title }, state.summary.daySummary)
         .filter { it.isNotBlank() }.joinToString(". ")
+    return BriefContent(agenda, hour, edition, welcome, daily, fresh, signals, lead,
+        ai, generated, personal, news, busy, ready, speech)
+}
+
+@Composable
+internal fun BriefOpening(state: BriefState, content: BriefContent, entrance: BriefEntrance, dark: Boolean = false) = with(content) {
+    val ink = if (dark) MaterialTheme.colorScheme.onSurface else ink
+    val paper = if (dark) MaterialTheme.colorScheme.surfaceContainerHighest else paper
+    val accent = if (dark) MaterialTheme.colorScheme.primary else accent
+    val headerReady = remember(edition) { ready }
+    val period = periodAt(hour)
+    val highlight = lead?.slide
+    val aiTitle = personal?.title.orEmpty().ifBlank { generated?.title.orEmpty() }
+    val aiHighlight = personal?.highlight.orEmpty().ifBlank { generated?.highlight.orEmpty() }
+    val plan = personal?.plan.orEmpty().ifBlank { generated?.plan.orEmpty() }
+    Row(Modifier.fillMaxWidth().then(if (headerReady) entrance.detail(0) else Modifier).padding(start = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(edition.title, Modifier.weight(1f), color = ink, fontSize = 33.sp, lineHeight = 38.sp,
+            letterSpacing = 0.25.sp, fontWeight = FontWeight.Bold)
+        AudioBrief(speech, tint = ink)
+    }
+    val intro = welcome ?: edition.intro.takeIf { highlight == null && aiHighlight.isBlank() }
+    if (intro != null) {
+        Text(intro, (if (headerReady) entrance.detail(80) else Modifier).padding(start = 6.dp, top = 3.dp), color = ink, fontSize = 20.sp, lineHeight = 25.sp)
+    }
+    // Keep urgent local facts visible even when a generated suggestion is available.
+    val rainTip = lead?.source == SlideKind.Alert && !signals.outlook.startsWith("Storm") && aiHighlight.isNotBlank()
+    val keepLocal = lead != null && !rainTip && (lead.source != SlideKind.Weather || aiHighlight.isBlank())
+    if (highlight != null || aiHighlight.isNotBlank()) {
+        Row(entrance.card(120).fillMaxWidth().padding(top = 12.dp).clip(tile).background(paper).padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (aiHighlight.isNotBlank()) GeminiSparkle(accent, 24.dp)
+            Column(Modifier.weight(1f)) {
+                if (keepLocal && highlight != null) {
+                    Text(highlight.title, color = ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                    Text(highlight.subtitle, color = ink, fontSize = 15.sp)
+                }
+                if (aiHighlight.isNotBlank()) {
+                    if (keepLocal) Spacer(Modifier.height(8.dp))
+                    GeminiLabel(if (keepLocal) "Smart highlight" else aiTitle.ifBlank { "Smart highlight" }, accent)
+                    Text(aiHighlight, color = ink, fontSize = 15.sp, lineHeight = 21.sp)
+                    if (rainTip && highlight != null) {
+                        Text(highlight.subtitle, color = accent, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    }
+                }
+            }
+        }
+    }
+    if (plan.isNotBlank() || !personal?.battery.isNullOrBlank()) {
+        Column(entrance.card(210).fillMaxWidth().padding(top = 12.dp).clip(tile).background(paper).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (plan.isNotBlank()) {
+                GeminiLabel(period, accent)
+                Text(plan, color = ink, fontSize = 16.sp, lineHeight = 22.sp)
+            }
+            personal?.battery?.takeIf { it.isNotBlank() }?.let {
+                GeminiLabel("Battery", accent)
+                Text(it, color = ink, fontSize = 15.sp, lineHeight = 21.sp)
+            }
+        }
+    }
+    if (evening) TomorrowPreview(agenda, state, preparation, entrance, 300, dark)
+}
+
+@Composable
+internal fun DailyBriefFeed(state: BriefState, content: BriefContent, onRefresh: () -> Unit, onDetail: (Int) -> Unit,
+                            onArticle: (NewsArticle) -> Unit) = with(content) {
+    val context = LocalContext.current
+    val w = state.weather
+    val steps = daily.steps
+    val entrance = rememberBriefEntrance(edition, agenda.date, hour, ready)
+    val forecastStart = if (evening) 600 else 300
     val scene = rememberLandscape(w)
     val palette = if (LocalWallpaper.current) dynamicLightColorScheme(context) else lightColorScheme(onSurface = ink)
     MaterialTheme(colorScheme = palette) {
         Column(Modifier.fillMaxSize().background(Brush.verticalGradient(feedColors(edition, scene)))
             .systemBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp)
             .padding(top = 55.dp, bottom = 36.dp)) {
-            Row(Modifier.fillMaxWidth().then(if (headerReady) entrance.detail(0) else Modifier).padding(start = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(edition.title, Modifier.weight(1f), color = ink, fontSize = 33.sp, lineHeight = 38.sp,
-                    letterSpacing = 0.25.sp, fontWeight = FontWeight.Bold)
-                AudioBrief(speech)
-            }
-            val intro = welcome ?: edition.intro.takeIf { highlight == null && aiHighlight.isBlank() }
-            if (intro != null) {
-                Text(intro, (if (headerReady) entrance.detail(80) else Modifier).padding(start = 6.dp, top = 3.dp), color = ink, fontSize = 20.sp, lineHeight = 25.sp)
-            }
-            // Keep urgent local facts visible even when a generated suggestion is available.
-            val rainTip = lead?.source == SlideKind.Alert && !signals.outlook.startsWith("Storm") && aiHighlight.isNotBlank()
-            val keepLocal = lead != null && !rainTip && (lead.source != SlideKind.Weather || aiHighlight.isBlank())
-            if (highlight != null || aiHighlight.isNotBlank()) {
-                Row(entrance.card(120).fillMaxWidth().padding(top = 12.dp).clip(tile).background(paper).padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.AutoAwesome, null, entrance.detail(210), tint = accent)
-                    Column(Modifier.padding(start = 12.dp)) {
-                        if (keepLocal && highlight != null) {
-                            Text(highlight.title, color = ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                            Text(highlight.subtitle, color = ink, fontSize = 15.sp)
-                        }
-                        if (aiHighlight.isNotBlank()) {
-                            if (keepLocal) Spacer(Modifier.height(8.dp))
-                            GeminiLabel(if (keepLocal) "Smart highlight" else aiTitle.ifBlank { "Smart highlight" })
-                            Text(aiHighlight, color = ink, fontSize = 15.sp, lineHeight = 21.sp)
-                            if (rainTip && highlight != null) {
-                                Text(highlight.subtitle, color = accent, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                            }
-                        }
-                    }
-                }
-            }
-            if (plan.isNotBlank() || !personal?.battery.isNullOrBlank()) {
-                Column(entrance.card(210).fillMaxWidth().padding(top = 12.dp).clip(tile).background(paper).padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (plan.isNotBlank()) {
-                        GeminiLabel(period)
-                        Text(plan, color = ink, fontSize = 16.sp, lineHeight = 22.sp)
-                    }
-                    personal?.battery?.takeIf { it.isNotBlank() }?.let {
-                        GeminiLabel("Battery")
-                        Text(it, color = ink, fontSize = 15.sp, lineHeight = 21.sp)
-                    }
-                }
-            }
+            BriefOpening(state, content, entrance)
             state.error?.let { message ->
                 Text(message, Modifier.fillMaxWidth().clickable(onClick = onRefresh).padding(8.dp),
                     color = ink, fontWeight = FontWeight.Medium)
             }
-            if (evening) TomorrowPreview(agenda, state, preparation, entrance, tomorrowStart)
             Spacer(Modifier.height(33.dp))
-            if (weather.isNotBlank()) {
+            if (w.forecast.isNotEmpty()) {
                 Column(entrance.card(forecastStart)) {
                     UpdatedAt(state.weatherAt)
                     ForecastScene(w, scene, entrance, forecastStart) { onDetail(1) }
@@ -193,7 +221,7 @@ internal fun DailyBriefFeed(state: BriefState, onRefresh: () -> Unit, onDetail: 
                 TripCard(agenda.events.orEmpty() + agenda.tomorrow.orEmpty(), agenda.now)
             }
             Column(entrance.card(forecastStart + 210)) { CalendarSection(agenda) }
-            if (!evening) TomorrowPreview(agenda, state, preparation, entrance, tomorrowStart)
+            if (!evening) TomorrowPreview(agenda, state, preparation, entrance, 700)
             @Composable fun activity() {
                 Column(entrance.card(800)) {
                     Spacer(Modifier.height(36.dp))
@@ -221,7 +249,12 @@ internal fun DailyBriefFeed(state: BriefState, onRefresh: () -> Unit, onDetail: 
                 Column(entrance.card(900)) {
                     Spacer(Modifier.height(36.dp))
                     UpdatedAt(state.summaryAt)
-                    Caption("Your ", "daily summary", if (state.summary.generated != null) " · Gemini" else "")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (state.summary.generated != null) {
+                            Box(Modifier.padding(start = 6.dp, bottom = 12.dp)) { GeminiSparkle(accent, 21.dp) }
+                        }
+                        Caption("Your ", "daily summary")
+                    }
                     Text(state.summary.daySummary, Modifier.fillMaxWidth().clip(tile).background(paper)
                         .clickable { onDetail(0) }.padding(18.dp), color = ink, fontSize = 16.sp, lineHeight = 23.sp)
                 }
@@ -243,12 +276,12 @@ internal fun DailyBriefFeed(state: BriefState, onRefresh: () -> Unit, onDetail: 
 }
 
 @Composable
-private fun Caption(start: String, emphasis: String = "", end: String = "") {
+private fun Caption(start: String, emphasis: String = "", end: String = "", color: Color = ink, emphasisColor: Color = accent) {
     Text(buildAnnotatedString {
         append(start)
-        withStyle(SpanStyle(color = accent)) { append(emphasis) }
+        withStyle(SpanStyle(color = emphasisColor)) { append(emphasis) }
         append(end)
-    }, Modifier.padding(start = 6.dp, end = 4.dp, bottom = 12.dp), color = ink,
+    }, Modifier.padding(start = 6.dp, end = 4.dp, bottom = 12.dp), color = color,
         fontSize = 17.5.sp, lineHeight = 22.sp)
 }
 
@@ -272,13 +305,14 @@ internal fun HourlyStrip(w: WeatherData, entrance: BriefEntrance = BriefEntrance
             Column(Modifier.weight(1f).then(entrance.detail(start + 100 + 40 * index)), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(h.time, color = soft, fontSize = 10.sp, maxLines = 1)
                 val symbol = when (h.code) {
-                    0, 1 -> if (h.daylight) Icons.Default.WbSunny else Icons.Default.NightsStay
-                    2, 3, 45, 48 -> Icons.Default.Cloud
-                    in 71..77, 85, 86 -> Icons.Default.AcUnit
-                    in 95..99 -> Icons.Default.Thunderstorm
-                    else -> Icons.Default.WaterDrop
+                    0, 1 -> if (h.daylight) R.drawable.ic_brief_sun else R.drawable.ic_brief_moon
+                    2, 3 -> R.drawable.ic_brief_cloud
+                    45, 48 -> R.drawable.ic_brief_fog
+                    in 71..77, 85, 86 -> R.drawable.ic_brief_snow
+                    in 95..99 -> R.drawable.ic_brief_storm
+                    else -> R.drawable.ic_brief_rain
                 }
-                Icon(symbol, null, Modifier.padding(vertical = 10.dp).size(21.dp),
+                Icon(painterResource(symbol), null, Modifier.padding(vertical = 10.dp).size(21.dp),
                     tint = if (h.daylight && h.code <= 1) Color(0xffffd253) else soft)
                 Text("${h.degrees}°", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Medium)
             }
@@ -510,7 +544,7 @@ private fun rememberAgenda(busy: Boolean): Agenda {
     }
 }
 
-private data class Agenda(
+internal data class Agenda(
     val now: Long, val date: LocalDate, val granted: Boolean, val denied: Boolean,
     val failed: Boolean, val events: List<TodayEvent>?, val tomorrow: List<TodayEvent>?,
     val retry: () -> Unit, val connect: () -> Unit
@@ -664,13 +698,16 @@ internal fun UpdatedAt(time: Long, color: Color = ink) {
 }
 
 @Composable
-private fun TomorrowPreview(agenda: Agenda, state: BriefState, preparation: String, entrance: BriefEntrance, start: Int) {
+private fun TomorrowPreview(agenda: Agenda, state: BriefState, preparation: String, entrance: BriefEntrance, start: Int, dark: Boolean = false) {
+    val ink = if (dark) MaterialTheme.colorScheme.onSurface else ink
+    val paper = if (dark) MaterialTheme.colorScheme.surfaceContainerHighest else paper
+    val accent = if (dark) MaterialTheme.colorScheme.primary else accent
     val forecast = state.weather.preview(agenda.date)
     val events = agenda.tomorrow
     if (forecast == null && events == null) return
     val date = agenda.date.plusDays(1).format(java.time.format.DateTimeFormatter.ofPattern("EEE, MMM d"))
     Spacer(Modifier.height(28.dp))
-    Column(entrance.detail(start - 80)) { Caption("Tomorrow", " · $date") }
+    Column(entrance.detail(start - 80)) { Caption("Tomorrow", " · $date", color = ink, emphasisColor = accent) }
     Column(entrance.card(start).fillMaxWidth().clip(tile).background(paper).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (forecast != null) {
@@ -678,10 +715,10 @@ private fun TomorrowPreview(agenda: Agenda, state: BriefState, preparation: Stri
                 fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = ink)
             Text(state.weather.cityName + (forecast.rain?.let { "  ·  $it% chance of rain" } ?: ""),
                 color = ink, fontSize = 14.sp)
-            UpdatedAt(state.weatherAt)
+            UpdatedAt(state.weatherAt, ink)
         }
         if (preparation.isNotBlank()) {
-            GeminiLabel("Get ready")
+            GeminiLabel("Get ready", accent)
             Text(preparation, color = ink, fontSize = 15.sp, lineHeight = 21.sp)
         }
         if (events != null) {
@@ -701,9 +738,8 @@ private fun TomorrowPreview(agenda: Agenda, state: BriefState, preparation: Stri
 }
 
 @Composable
-private fun GeminiLabel(label: String) {
-    Text("Gemini · $label", color = accent, fontSize = 14.sp, lineHeight = 19.sp,
-        fontWeight = FontWeight.SemiBold)
+private fun GeminiLabel(label: String, color: Color = accent) {
+    Text("Gemini · $label", color = color, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold)
 }
 
 @Composable

@@ -23,9 +23,14 @@ import com.kakao.taxi.data.repository.dataStore
 import com.kakao.taxi.ui.theme.BriefSwitch
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
-private val automatic = booleanPreferencesKey("updates.automatic")
-private val lastCheck = longPreferencesKey("updates.lastCheck")
+internal val automatic = booleanPreferencesKey("updates.automatic")
+private val lastCheck = longPreferencesKey("updates.lastSuccess")
+private val lastOffered = stringPreferencesKey("updates.lastOffered")
+private val offeredAt = longPreferencesKey("updates.offeredAt")
+private val checkLock = Mutex()
 private val skipped = stringPreferencesKey("updates.skipped")
 private val changes = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -42,33 +47,50 @@ private fun Context.persist(change: (MutablePreferences) -> Unit) {
     }
 }
 
-private suspend fun Context.checkLatest(manual: Boolean): Check = withContext(Dispatchers.IO) {
-    try {
-        // Reserve the daily check atomically across both entry points.
-        var allowed = manual
-        dataStore.edit {
-            val now = System.currentTimeMillis()
-            if (manual || due(it[automatic] ?: true, it[lastCheck], now)) {
-                allowed = true
-                it[lastCheck] = now
+internal suspend fun Context.checkLatest(manual: Boolean, background: Boolean = false): Check =
+    withContext(Dispatchers.IO) {
+        try {
+            checkLock.withLock {
+                val before = dataStore.data.first()
+                if (!manual && !due(before[automatic] ?: true, if (background) null else before[lastCheck],
+                        System.currentTimeMillis())) return@withLock Check()
+                val result = fetchRelease(BuildConfig.VERSION_NAME)
+                ensureActive()
+                val release = result.update
+                if (release == null) {
+                    if (!background && result.message == CURRENT) {
+                        dataStore.edit { it[lastCheck] = System.currentTimeMillis() }
+                    }
+                    return@withLock result
+                }
+                val prefs = dataStore.data.first()
+                if (!manual && prefs[automatic] == false) return@withLock Check()
+                val now = System.currentTimeMillis()
+                if (!shouldAlert(release.version, prefs[skipped], prefs[lastOffered], prefs[offeredAt],
+                        now, background, manual)) {
+                    if (!background) dataStore.edit { it[lastCheck] = now }
+                    return@withLock Check()
+                }
+                if (background) {
+                    if (postUpdate(release)) dataStore.edit {
+                        // Keep the in-app popup eligible even after a background alert.
+                        it[lastOffered] = release.version
+                        it.remove(offeredAt)
+                        it.remove(lastCheck)
+                    }
+                }
+                result
             }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            Check(RETRY)
         }
-        if (!allowed) return@withContext Check()
-        val result = fetchRelease(BuildConfig.VERSION_NAME)
-        val prefs = dataStore.data.first()
-        if (!manual && prefs[automatic] == false) return@withContext Check()
-        if (result.update != null && !shouldShow(result.update.version, prefs[skipped], manual)) Check()
-        else result
-    } catch (e: CancellationException) {
-        throw e
-    } catch (_: Exception) {
-        Check(RETRY)
     }
-}
 
-private fun Context.openPage(path: String) {
+private fun Context.openPage(url: String) {
     try {
-        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PROJECT + path)))
+        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
     } catch (_: android.content.ActivityNotFoundException) {
         Toast.makeText(this, "Open github.com/Gianeuz/brief-insight in a browser.", Toast.LENGTH_LONG).show()
     }
@@ -90,29 +112,36 @@ internal fun AutomaticUpdate() {
 @Composable
 internal fun UpdateDialog(release: Release, close: () -> Unit) {
     val context = LocalContext.current
+    LaunchedEffect(release.version) {
+        context.clearUpdateNotification()
+        context.persist {
+            it[lastOffered] = release.version
+            it[offeredAt] = System.currentTimeMillis()
+            it[lastCheck] = System.currentTimeMillis()
+        }
+    }
     fun later() {
-        context.persist { it[lastCheck] = System.currentTimeMillis() }
+        context.persist { it[offeredAt] = System.currentTimeMillis() }
         close()
     }
     AlertDialog(
         onDismissRequest = { later() },
-        title = { Text("Update available") },
+        title = { Text("Now Brief ${release.version} is available") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Now Brief " + release.version, style = MaterialTheme.typography.titleLarge)
                 Text("Installed · " + BuildConfig.VERSION_NAME)
                 if (release.highlights.isNotEmpty()) {
                     Text("What’s new", style = MaterialTheme.typography.titleMedium)
                     release.highlights.forEach { Text("•  $it") }
                 }
-                Text("Opens the official Brief Insight release on GitHub. You choose whether to install it.",
+                Text("Download the APK from GitHub, then open it to confirm installation.",
                     style = MaterialTheme.typography.bodySmall)
             }
         },
         confirmButton = {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Button({ close(); context.openPage("/releases/tag/" + release.version) },
-                    Modifier.fillMaxWidth()) { Text("Update now") }
+                Button({ close(); context.openPage(release.apkUrl) },
+                    Modifier.fillMaxWidth()) { Text("Download APK") }
                 TextButton({ later() }) { Text("Remind me later") }
                 TextButton({
                     context.persist { it[skipped] = release.version }
@@ -136,7 +165,7 @@ internal fun SoftwareUpdate() {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Automatic update checks")
-                Text("Check GitHub when you open Now Brief, at most once a day.",
+                Text("Check on open and periodically in the background. Allow notifications for release alerts.",
                     style = MaterialTheme.typography.bodySmall)
             }
             BriefSwitch(prefs[automatic] ?: true) { on -> context.persist { it[automatic] = on } }
@@ -150,8 +179,8 @@ internal fun SoftwareUpdate() {
         }, enabled = !busy) { Text(if (busy) "Checking…" else "Check for updates") }
         if (result.message.isNotBlank()) Text(result.message, style = MaterialTheme.typography.bodyMedium)
         FlowRow {
-            TextButton({ context.openPage("/releases") }) { Text("What’s new") }
-            TextButton({ context.openPage("") }) { Text("View on GitHub") }
+            TextButton({ context.openPage("$PROJECT/releases") }) { Text("What’s new") }
+            TextButton({ context.openPage(PROJECT) }) { Text("View on GitHub") }
         }
     }
     result.update?.let { UpdateDialog(it) { result = Check() } }

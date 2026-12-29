@@ -41,6 +41,7 @@ import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.*
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.*
@@ -184,19 +185,26 @@ fun NowBriefScreen(repo: NowBriefRepository, preferences: DataStoreRepository, i
         }
     }
     val saved = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+    val screen = updateTransition(details, label = "Brief details")
+    // Keep the opening populated through the entire swipe, including partially visible pages.
+    val summaryVisible by remember(pager) {
+        derivedStateOf { pager.currentPage == 0 || pager.layoutInfo.visiblePagesInfo.any { it.index == 0 } }
+    }
+    val content = if (!details || !screen.currentState || summaryVisible)
+        rememberBriefContent(state) else null
     SharedTransitionLayout {
-        AnimatedContent(details, transitionSpec = {
+        screen.AnimatedContent(transitionSpec = {
             if (motion) fadeIn(tween(210)) togetherWith fadeOut(tween(150))
             else EnterTransition.None togetherWith ExitTransition.None
-        }, label = "Brief details") { showDetails ->
+        }) { showDetails ->
             val forecast = if (motion) Modifier.sharedBounds(
                 rememberSharedContentState("forecast"), animatedVisibilityScope = this,
                 boundsTransform = { _, _ -> tween(280, easing = FastOutSlowInEasing) }
             ) else Modifier
             CompositionLocalProvider(LocalForecastBounds provides forecast) {
                 if (!showDetails) {
-                    saved.SaveableStateProvider("feed") {
-                        DailyBriefFeed(state, onRefresh = { scope.launch { repo.refreshAll() } },
+                    if (content != null) saved.SaveableStateProvider("feed") {
+                        DailyBriefFeed(state, content, onRefresh = { scope.launch { repo.refreshAll() } },
                             onDetail = { page ->
                                 pager.requestScrollToPage(page)
                                 details = true
@@ -219,13 +227,12 @@ fun NowBriefScreen(repo: NowBriefRepository, preferences: DataStoreRepository, i
                     Box(Modifier.fillMaxSize().background(sky)) {
                         MaterialTheme(colorScheme = detailPalette) {
                             Column(Modifier.fillMaxSize().systemBarsPadding().displayCutoutPadding()) {
-                                TopHeader(state.isLoading, state.weather.cityName, isNeo,
+                                TopHeader(state.isLoading, state.weather.cityName, appDark,
                                     onBack = { details = false },
                                     onRefresh = { scope.launch { repo.refreshAll() } },
-                                    onNeoToggle = { scope.launch { preferences.setNeoThemeEnabled(!isNeo) } }
+                                    onThemeToggle = { scope.launch { preferences.setDarkOverride(!appDark) } }
                                 )
                                 val updated = when (pager.currentPage) {
-                                    0 -> state.summaryAt
                                     1 -> state.weatherAt
                                     2 -> state.newsAt
                                     else -> 0L
@@ -235,7 +242,7 @@ fun NowBriefScreen(repo: NowBriefRepository, preferences: DataStoreRepository, i
                                 }
                                 HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth()) { page ->
                                     when (page) {
-                                        0 -> SummaryTab(state, onRefresh = { scope.launch { repo.refreshAll() } },
+                                        0 -> if (content != null) SummaryTab(state, content, appDark, onRefresh = { scope.launch { repo.refreshAll() } },
                                             onDetail = ::navigateTo)
                                         1 -> WeatherTab(state.weather, state.isLoading)
                                         2 -> NewsTab(state.news, state.isLoading,
@@ -375,8 +382,8 @@ fun ArticleViewer(url: String, title: String, isNeo: Boolean, onClose: () -> Uni
 
 // ─── TOP HEADER ───────────────────────────────────────────────────────
 @Composable
-private fun TopHeader(isLoading: Boolean, cityName: String, isNeo: Boolean, onBack: () -> Unit,
-                      onRefresh: () -> Unit, onNeoToggle: () -> Unit) {
+private fun TopHeader(isLoading: Boolean, cityName: String, isDark: Boolean, onBack: () -> Unit,
+                      onRefresh: () -> Unit, onThemeToggle: () -> Unit) {
     val now by produceState(Date()) {
         while (true) {
             value = Date()
@@ -400,8 +407,12 @@ private fun TopHeader(isLoading: Boolean, cityName: String, isNeo: Boolean, onBa
                     color = colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        IconToggleButton(checked = isNeo, onCheckedChange = { onNeoToggle() }) {
-            Icon(if (isNeo) Icons.Default.AutoAwesome else Icons.Default.AutoAwesomeMotion, "Neo theme", tint = if (isNeo) colors.primary else colors.onSurface)
+        IconButton(onClick = onThemeToggle) {
+            Icon(
+                painter = painterResource(if (isDark) R.drawable.ic_brief_sun else R.drawable.ic_brief_moon),
+                contentDescription = if (isDark) "Switch to light mode" else "Switch to dark mode",
+                tint = colors.onSurface
+            )
         }
         IconButton(onClick = onRefresh, enabled = !isLoading) {
             if (isLoading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
@@ -474,31 +485,26 @@ private fun BriefNavigation(tabs: List<String>, pager: PagerState, select: (Int)
 
 // ─── TAB 1: SUMMARY ───────────────────────────────────────────────────
 @Composable
-private fun SummaryTab(state: BriefState, onRefresh: () -> Unit, onDetail: (Int) -> Unit) {
+private fun SummaryTab(state: BriefState, content: BriefContent, dark: Boolean,
+                       onRefresh: () -> Unit, onDetail: (Int) -> Unit) {
     if (state.isLoading && state.lastUpdated == 0L) { WarmLoadingScreen("Crafting your brief..."); return }
     val colors = MaterialTheme.colorScheme
-    val edition = briefEdition()
     val summary = state.summary
-    val welcome = preferredGreeting(edition) ?: summary.greeting.ifBlank { "Hello" }
     LazyColumn(Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 21.dp, vertical = 16.dp),
+        contentPadding = PaddingValues(start = 22.dp, end = 22.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(27.dp)) {
         item {
-            Column(Modifier.padding(horizontal = 5.dp)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(edition.title, Modifier.weight(1f), fontSize = 33.sp, lineHeight = 38.sp,
-                        letterSpacing = (-0.7).sp, fontWeight = FontWeight.Bold, color = colors.onSurface)
-                    AudioBrief(listOf(welcome.trimEnd('.'), summary.daySummary, summary.weatherSummary,
-                        summary.newsSummary, summary.quote).filter { it.isNotBlank() }.joinToString(". "),
-                        tint = colors.onSurface)
+            Column { BriefOpening(state, content, BriefEntrance.Still, dark) }
+        }
+        if (summary.daySummary.isNotBlank()) item {
+            Column {
+                UpdatedAt(state.summaryAt, colors.onSurface)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (summary.generated != null) GeminiSparkle(colors.primary, 21.dp)
+                    SummaryCaption("Your ", "daily summary")
                 }
-                Text(welcome, Modifier.padding(top = 3.dp),
-                    fontSize = 20.sp, lineHeight = 26.sp, color = colors.onSurface)
-                if (summary.daySummary.isNotBlank()) {
-                    Spacer(Modifier.height(14.dp))
-                    if (summary.generated != null) Text("Generated by Gemini",
-                        style = MaterialTheme.typography.labelMedium, color = colors.primary)
-                    SummaryText(summary.daySummary)
+                BriefCard(Modifier.fillMaxWidth()) {
+                    Box(Modifier.padding(18.dp)) { SummaryText(summary.daySummary) }
                 }
             }
         }
