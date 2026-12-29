@@ -1,0 +1,144 @@
+// Modified by Gianeuz for Brief Insight (2026). See NOTICE.
+package com.kakao.taxi.service
+
+import android.app.KeyguardManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.graphics.PixelFormat
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import android.provider.Settings
+import android.util.Log
+import android.view.Gravity
+import android.view.WindowManager
+import android.widget.ImageView
+import androidx.core.content.ContextCompat
+import com.kakao.taxi.NowBriefActivity
+import com.kakao.taxi.BriefWidget
+import kotlin.math.roundToInt
+
+internal class BriefOverlay(private val context: Context) {
+    companion object {
+        fun enabled(context: Context) = context.getSharedPreferences("brief", Context.MODE_PRIVATE)
+            .getBoolean("overlay", true)
+
+        fun setEnabled(context: Context, enabled: Boolean) {
+            context.getSharedPreferences("brief", Context.MODE_PRIVATE).edit()
+                .putBoolean("overlay", enabled).apply()
+        }
+    }
+
+    private val windows = context.getSystemService(WindowManager::class.java)
+    private val keyguard = context.getSystemService(KeyguardManager::class.java)
+    private val power = context.getSystemService(PowerManager::class.java)
+    private val handler = Handler(Looper.getMainLooper())
+    private var pill: ImageView? = null
+    private var detail = false
+    private var art: BriefArt? = null
+    private val refresh = Runnable { update() }
+
+    // Some launchers finish unlocking before ACTION_USER_PRESENT arrives.
+    // Only check while the pill is attached and the display is awake.
+    private val checkLock = object : Runnable {
+        override fun run() {
+            if (!power.isInteractive || !keyguard.isKeyguardLocked) {
+                hide()
+            } else if (pill != null) {
+                handler.postDelayed(this, 250L)
+            }
+        }
+    }
+    private val receiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            when (intent.action) {
+                Intent.ACTION_SCREEN_OFF, Intent.ACTION_USER_PRESENT -> hide()
+                Intent.ACTION_SCREEN_ON -> {
+                    hide()
+                    handler.postDelayed(refresh, 200)
+                }
+                else -> update()
+            }
+        }
+    }
+
+    fun start() {
+        ContextCompat.registerReceiver(context, receiver, IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_USER_PRESENT)
+            addAction(Intent.ACTION_TIME_CHANGED)
+            addAction(Intent.ACTION_TIMEZONE_CHANGED)
+        }, ContextCompat.RECEIVER_NOT_EXPORTED)
+        update()
+    }
+
+    fun stop() {
+        context.unregisterReceiver(receiver)
+        hide()
+    }
+
+    private fun hide() {
+        handler.removeCallbacks(refresh)
+        handler.removeCallbacks(checkLock)
+        pill?.let { if (it.isAttachedToWindow) windows.removeViewImmediate(it) }
+        pill = null
+        detail = false
+    }
+
+    private fun update() {
+        handler.removeCallbacks(refresh)
+        if (!power.isInteractive || !keyguard.isKeyguardLocked || !Settings.canDrawOverlays(context)) {
+            hide()
+            return
+        }
+        val theme = BriefArt.current()
+        if (theme != art) {
+            art = theme
+            detail = false
+        }
+        val view = pill ?: ImageView(context).apply {
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setOnClickListener {
+                hide()
+                context.startActivity(Intent(context, NowBriefActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
+            }
+        }
+        val animate = BriefWidget.animationsEnabled(context) && android.animation.ValueAnimator.areAnimatorsEnabled()
+        view.setImageResource(theme.frame(detail, animate))
+        view.contentDescription = if (detail) "Now Brief. Get today’s highlight" else theme.title
+        if (pill == null) {
+            val density = context.resources.displayMetrics.density
+            val bounds = windows.currentWindowMetrics.bounds
+            val width = minOf(244f * density, bounds.width() * 0.76f)
+            @Suppress("DEPRECATION")
+            val params = WindowManager.LayoutParams(
+                width.roundToInt(), (width * 0.28f).roundToInt(),
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED,
+                PixelFormat.TRANSLUCENT
+            ).apply {
+                gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                y = (bounds.height() * 0.14f).roundToInt()
+                title = "NowBrief lock screen"
+            }
+            try {
+                windows.addView(view, params)
+                pill = view
+                handler.postDelayed(checkLock, 250L)
+            } catch (e: SecurityException) {
+                Log.w("BriefOverlay", "Overlay permission denied", e)
+                return
+            } catch (e: WindowManager.BadTokenException) {
+                Log.w("BriefOverlay", "Window unavailable", e)
+                return
+            }
+        }
+        detail = !detail
+        handler.postDelayed(refresh, 30_000L)
+    }
+}
