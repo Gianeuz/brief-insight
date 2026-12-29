@@ -22,5 +22,6 @@ class MainApplication : Application() {
         // On upgrade, retire the old meter channel and its group together.
         getSystemService(NotificationManager::class.java).deleteNotificationChannelGroup("nowbrief_live_channel")
         NowBriefService.createNotificationChannel(this)
+        com.kakao.taxi.updates.scheduleUpdates(this)
     }
 }

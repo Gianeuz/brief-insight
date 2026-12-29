@@ -330,16 +330,12 @@ class HealthConnectRepository(private val context: Context) {
             c.readRecords(ReadRecordsRequest(HeartRateRecord::class,
                 TimeRangeFilter.between(todayStart(), now()))).records
         } ?: return@withContext null
-        val samples = records.flatMap { it.samples }
-        if (samples.isEmpty()) return@withContext null
-        val bpms = samples.map { it.beatsPerMinute }.sorted()
-        HeartRateResult(
-            restingBpm = bpms[(bpms.size * 0.10).toInt().coerceAtLeast(0)].toInt(),
-            maxBpm     = bpms.last().toInt(),
-            minBpm     = bpms.first().toInt(),
-            latestBpm  = samples.last().beatsPerMinute.toInt(),
-            avgBpm     = (bpms.sum() / bpms.size).toInt()
-        )
+        val bpms = LongArray(records.sumOf { it.samples.size })
+        var index = 0
+        for (record in records) {
+            for (sample in record.samples) bpms[index++] = sample.beatsPerMinute
+        }
+        HeartRateStats.summarize(bpms)
     }
 
     // ── Native sensors ────────────────────────────────────────────────────────

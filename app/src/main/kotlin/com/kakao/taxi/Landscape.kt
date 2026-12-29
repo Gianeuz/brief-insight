@@ -61,6 +61,14 @@ internal fun solarHeight(now: Long, rise: Long, set: Long): Float? {
     return sin(PI * (now - rise).toDouble() / (set - rise)).toFloat().coerceIn(-.2f, 1f)
 }
 
+// Phase advances from 0 to 1 every eight seconds. Keep the still frame centered.
+internal fun moonLift(phase: Float) = 5f * sin(phase * 2 * PI).toFloat()
+
+internal fun starIntensity(phase: Float, index: Int): Float {
+    val turns = 2 + index % 3
+    return .5f + .5f * sin(phase * turns * 2 * PI + index).toFloat()
+}
+
 /** Shared vector landscape in a 400 x 160 viewport. Only the sky layers move. */
 internal class Landscape(
     private val period: BriefArt, private val sky: Sky, val colors: Horizon,
@@ -133,9 +141,11 @@ internal class Landscape(
         val fair = sky == Sky.Clear || (sky == Sky.Clouds && !overcast)
         if (fair && dark > 0f) {
             repeat(if (sky == Sky.Clear) 34 else 14) { i ->
-                val brightness = 170 + 75 * sin(phase * 2 * PI + i)
+                val intensity = starIntensity(phase, i)
+                val brightness = 45f + 210f * intensity
+                val radius = .5f + i % 3 * .35f + .7f * intensity
                 paint.color = Color.argb((brightness * dark).toInt(), 255, 255, 255)
-                c.drawCircle(175f + i * 83 % 221, 6f + i * 37 % 90, .6f + i % 3 * .35f, paint)
+                c.drawCircle(175f + i * 83 % 221, 6f + i * 37 % 90, radius, paint)
             }
         }
         if (!night) {
@@ -167,10 +177,11 @@ internal class Landscape(
         if (fair && dark > .62f) {
             val opacity = ((dark - .62f) / .38f).coerceIn(0f, 1f)
             c.save()
-            c.translate(if (night) 312f else 268f, 72f - 26f * opacity)
+            val lift = if (night) moonLift(phase) else 0f
+            c.translate(if (night) 312f else 268f, 72f - 26f * opacity - lift)
             c.scale(aspect, 1f)
             paint.shader = haze
-            paint.alpha = (70 * opacity).toInt()
+            paint.alpha = ((70f + 6f * lift) * opacity).toInt()
             c.drawRect(-100f, -100f, 100f, 100f, paint)
             paint.shader = null
             paint.color = Color.argb((255 * opacity).toInt(), 244, 247, 255)

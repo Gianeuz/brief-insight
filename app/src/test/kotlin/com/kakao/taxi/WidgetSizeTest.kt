@@ -5,6 +5,32 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class WidgetSizeTest {
+    @Test fun compactArtworkUsesDeviceDensity() {
+        val size = WidgetSize(164, 74)
+        for (density in listOf(1f, 2.625f, 4f)) {
+            assertEquals(density, size.renderScale(density, 2_000_000), 0f)
+        }
+    }
+
+    @Test fun slideResolutionFitsBothAxesWithoutStretching() {
+        assertEquals(4f, slideViewport.slideScale(4f, 2_000_000), 0f)
+        assertEquals(2f, WidgetSize(192, 180).slideScale(4f, 2_000_000), 0f)
+        assertEquals(2f, WidgetSize(384, 52).slideScale(4f, 2_000_000), 0f)
+    }
+
+    @Test fun rotatingLayersStayWithinSharedBudget() {
+        for (size in listOf(WidgetSize(900, 700), WidgetSize(384, 104), WidgetSize(100, 44))) {
+            for (count in 1..8) {
+                val budget = 720 * 1280
+                val scale = size.slideScale(4f, budget / (count + 1))
+                val text = slideViewport.pixelCount(scale) * count
+                val background = size.pixelCount(size.renderScale(4f, budget - text))
+                assertTrue(text > 0 && background > 0)
+                assertTrue(text + background <= budget)
+            }
+        }
+    }
+
     @Test fun lockPillFitsShortFramesAndHandlesMissingBounds() {
         assertEquals(61, lockPillHeight(NOW_BAR_HEIGHT, 99))
         assertEquals(36, lockPillHeight(NOW_BAR_HEIGHT, 36))

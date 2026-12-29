@@ -5,17 +5,33 @@ import android.appwidget.AppWidgetManager
 import android.os.Bundle
 import android.util.SizeF
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 internal data class WidgetSize(val width: Int, val height: Int) {
     val wide get() = width >= 210 && height < 105
     val roomy get() = height >= 130
-    val scale get() = minOf(3f, 1080f / width, 900f / height)
+
+    fun renderScale(density: Float, pixelBudget: Int): Float =
+        minOf(density, sqrt(pixelBudget.toFloat() / (width * height)))
+
+    fun slideScale(density: Float, pixelBudget: Int): Float =
+        slideViewport.renderScale(density * minOf(width / 384f, height / 104f), pixelBudget)
+
+    // Leave unused text pixels available to the larger, full-bleed background.
+    fun pixelCount(scale: Float) = (width * scale).toInt() * (height * scale).toInt()
+
     fun expanded(mode: String) = when (mode) {
         "Compact" -> false
         "Expanded" -> true
         else -> width >= 210 || roomy
     }
 }
+
+internal val slideViewport = WidgetSize(384, 104)
+
+// Reserve headroom for the widget host and cap allocations on tablets.
+internal fun android.util.DisplayMetrics.widgetPixels() =
+    (widthPixels * heightPixels).coerceIn(1, 2_000_000)
 
 @Suppress("DEPRECATION")
 internal fun Bundle.widgetSize(): WidgetSize {

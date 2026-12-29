@@ -6,12 +6,13 @@
 <p align="center">
   <img alt="Android 12 and newer" src="https://img.shields.io/badge/Android-12%2B-20765B">
   <img alt="Kotlin" src="https://img.shields.io/badge/Kotlin-Compose-6846B6">
-  <a href=".github/workflows/android.yml"><img alt="Android build" src="https://img.shields.io/badge/Android-build-2463A3"></a>
+  <a href="#build-from-source"><img alt="Android build" src="https://img.shields.io/badge/Android-build-2463A3"></a>
   <a href="LICENSE"><img alt="Apache 2.0" src="https://img.shields.io/badge/License-Apache%202.0-2865B4"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/Gianeuz/brief-insight/releases"><strong>Find an APK</strong></a> ·
+  <a href="https://github.com/Gianeuz/brief-insight/releases/latest"><strong>Latest APK</strong></a> ·
+  <a href="#update-now-brief">Update</a> ·
   <a href="#open-your-first-brief">First launch</a> ·
   <a href="#add-a-widget">Widgets</a> ·
   <a href="docs/troubleshooting.md">Troubleshooting</a> ·
@@ -26,6 +27,22 @@
 
 <p align="center"><em>Morning brief · Weather · Daily activity</em><br>Tap any screenshot to enlarge it. <a href="docs/README.md#screenshot-notes">About the examples</a></p>
 
+## What’s new in v1.3.3
+
+- **Release alerts.** See the installed and available versions, read the highlights and download the APK from the update dialog. Failed checks can retry the next time you open the app.
+- **Weather and widgets.** Watch the moon drift and stars twinkle on clear nights. Preview animated badges and resize widgets with artwork scaled to your display.
+- **Daily brief and Vitals.** Use the sun or moon button in the detail view to switch themes. The feed and Summary share calendar and activity data. New icons distinguish Vitals metrics and mark Gemini suggestions.
+
+## Update Now Brief
+
+Already using v1.3.1 or v1.3.2? Go to **Settings → Software update → Check for updates**. Those versions check automatically at most once a day when opened.
+
+1. Open the [latest release](https://github.com/Gianeuz/brief-insight/releases/latest) and download the **.apk** under **Assets**.
+2. Open the file and choose **Update** to keep your settings. If Android reports a conflict, [check the installed build](docs/installation.md#check-compatibility) before uninstalling anything.
+3. Open Now Brief once. Leave **Automatic update checks** on and allow **Notification Permission** under **Settings → General Settings** to receive background alerts for future releases.
+
+[How update checks, reminders and downloads work](docs/installation.md#update-through-github)
+
 ## Open your first brief
 
 1. **Install on Android 12 or newer.** Check [device and app compatibility](docs/installation.md#check-compatibility), then open [Releases](https://github.com/Gianeuz/brief-insight/releases). Under **Assets**, download the signed `.apk` and open it on your phone. If you see only source archives, [build a debug APK](#build-from-source).
@@ -34,7 +51,7 @@
 
 <p align="center">
   <a href="docs/screenshots/service.png"><img src="docs/screenshots/service.png" width="340" alt="Open NowBrief button below Lock-screen overlay, shown with the optional service active"></a>
-  <br><em>Open NowBrief opens the feed. Start and Stop control background updates.</em>
+  <br><em>Open NowBrief opens the feed. Start and Stop control the ongoing brief notification.</em>
 </p>
 
 ## Add a widget
@@ -57,7 +74,7 @@
 
 [Widget styles and sizing](docs/customization.md) · [LockStar walkthrough with pictures](docs/lockscreen.md) · [Card order and timing](docs/brief/smart-cards.md)
 
-## Turn on ongoing notifications
+## Show the ongoing brief notification
 
 1. Open **Settings → General Settings → Notification Permission** and allow notifications.
 2. Return to Now Brief. Leave **Lock-screen overlay** off for the standard notification. The optional floating chip requires permission to display over other apps.
@@ -71,7 +88,6 @@
 | Review your activity | Tap the daily activity card to open **Vitals**. If readings are missing, check [Health Connect access](docs/troubleshooting.md). |
 | Read local stories | Open [News](docs/screenshots/news.png) and tap a headline to read the publisher’s story. |
 | Get generated suggestions | [Connect a Gemini key](docs/api-configuration.md) and review [what gets shared](PRIVACY.md#personal-insights). |
-| Check for a newer APK | Go to **Settings → Software update → Check for updates**. [Install updates manually from GitHub](docs/installation.md#update-through-github). |
 
 ## Help and credits
 
@@ -97,5 +113,28 @@ To run unit tests and Android lint, use
 ```bash
 ./gradlew :app:testDebugUnitTest :app:lintDebug
 ```
+
+### Optional Rust heart-rate processing
+
+The default build uses Kotlin. Both implementations count heart-rate samples in a histogram to calculate the 10th percentile without sorting. Kotlin handles readings outside 0–255 BPM using the original sorting calculation. If the native library cannot load, the app uses Kotlin.
+
+For a hybrid APK, install Rust with rustup (tested with Rust 1.88.0), then run these commands from the project root with JDK 21 and the Android SDK tools on your PATH.
+
+```bash
+sdkmanager "ndk;28.2.13676358"
+rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android i686-linux-android
+./gradlew -PrustCore=true :app:assembleDebug
+```
+
+Gradle builds the four Android libraries with Cargo and the NDK. To enable this for Android Studio builds, set `rustCore=true` in your local Gradle properties.
+
+Run the Rust test and compare the host JNI and Kotlin implementations on synthetic samples with
+
+```bash
+cargo test --locked --manifest-path rust-core/Cargo.toml
+./gradlew -PtestRust=true :app:testDebugUnitTest --tests '*HeartRateStatsTest' --info
+```
+
+The timing test reports median nanoseconds after warmup. It measures aggregation on the development computer, excluding Health Connect reads, sample extraction and UI rendering. Profile on a phone before drawing conclusions about app speed.
 
 </details>

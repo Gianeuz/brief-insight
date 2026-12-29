@@ -6,7 +6,6 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -16,7 +15,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -31,7 +30,7 @@ internal fun vitalDuration(minutes: Long) = when {
 
 private data class Vital(
     val label: String, val value: String?, val goal: String,
-    val icon: ImageVector, val color: Color, val progress: Float,
+    @get:androidx.annotation.DrawableRes val icon: Int, val color: Color, val progress: Float,
     val action: (() -> Unit)? = null, val napProgress: Float? = null
 )
 
@@ -48,9 +47,9 @@ internal fun VitalsOverview(
     val sleepGoal = if (night <= 0f && nap > 0f) napGoal else nightGoal
     val items = listOf(
         Vital("Steps", steps?.let { "%,d".format(it) }, "8,000 goal",
-            Icons.AutoMirrored.Filled.DirectionsWalk, Color(0xff20ad7b), (steps ?: 0) / 8000f,
+            R.drawable.ic_brief_steps, Color(0xff20ad7b), (steps ?: 0) / 8000f,
             if (steps == null) enableSteps else null),
-        Vital("Screen time", screen?.let(::vitalDuration) ?: if (enableUsage == null) "…" else null, "2h limit", Icons.Default.PhoneAndroid,
+        Vital("Screen time", screen?.let(::vitalDuration) ?: if (enableUsage == null) "…" else null, "2h limit", R.drawable.ic_brief_screen,
             if ((screen ?: 0) > 120) Color(0xffef685f) else Color(0xff4087ec),
             (screen ?: 0) / 120f, if (screen == null) enableUsage else null),
         Vital(when {
@@ -58,7 +57,7 @@ internal fun VitalsOverview(
             night <= 0 && nap > 0 -> "Nap"
             else -> "Sleep"
         }, sleepTime.takeIf { it > 0 }?.let { vitalDuration((it * 60).roundToLong()) },
-            "${vitalDuration((sleepGoal * 60).roundToLong())} goal", Icons.Default.Bedtime,
+            "${vitalDuration((sleepGoal * 60).roundToLong())} goal", R.drawable.ic_brief_sleep,
             Color(0xff9370ee), sleepTime / sleepGoal.coerceAtLeast(.1f),
             napProgress = if (night > 0 && nap > 0) nap / napGoal.coerceAtLeast(.1f) else null)
     )
@@ -95,10 +94,10 @@ internal fun VitalsOverview(
 @Composable
 internal fun ActivityDetails(activity: DailyActivity) {
     val values = listOf(
-        Vital("Active time", activity.minutes?.toString(), "min", Icons.Default.Timer, Color(0xff3283de), 0f),
-        Vital("Calories", activity.calories?.toString(), "kcal", Icons.Default.LocalFireDepartment, Color(0xffeb7442), 0f),
+        Vital("Active time", activity.minutes?.toString(), "min", R.drawable.ic_brief_active, Color(0xff3283de), 0f),
+        Vital("Calories", activity.calories?.toString(), "kcal", R.drawable.ic_brief_calories, Color(0xffeb7442), 0f),
         Vital("Distance", activity.steps?.let { "%.2f".format(it * .00078) }, "km",
-            Icons.Default.Route, Color(0xff27a786), 0f)
+            R.drawable.ic_brief_distance, Color(0xff27a786), 0f)
     )
     BriefCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -181,6 +180,6 @@ private fun VitalIcon(item: Vital, rings: Boolean, diameter: Dp) {
                     style = Stroke(width * .6f, cap = StrokeCap.Round))
             }
         }
-        Icon(item.icon, null, Modifier.size(if (rings) diameter * .4f else 24.dp), tint = item.color)
+        Icon(painterResource(item.icon), null, Modifier.size(if (rings) diameter * .4f else 24.dp), tint = item.color)
     }
 }

@@ -25,8 +25,8 @@ android {
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
         // Keep the version code increasing for Android updates.
-        versionCode = 69
-        versionName = "1.3.2"
+        versionCode = 70
+        versionName = "1.3.3"
     }
     packaging {
         resources {
@@ -99,3 +99,59 @@ dependencies {
 }
 
 apply(from = rootProject.file("signing.gradle"))
+
+// Keep Cargo optional for Android-only builds. Cargo handles incremental compilation.
+val core = rootProject.file("rust-core")
+fun Exec.cargoBuild(vararg extra: String) {
+    val home = System.getenv("CARGO_HOME") ?: "${System.getProperty("user.home")}/.cargo"
+    val cargo = File(home, if (System.getProperty("os.name").startsWith("Windows")) "bin/cargo.exe" else "bin/cargo")
+    workingDir(core)
+    executable = if (cargo.isFile) cargo.absolutePath else "cargo"
+    args("build", "--locked", "--release", "--target-dir", core.resolve("target"), *extra)
+}
+
+if (providers.gradleProperty("rustCore").orNull == "true") {
+    val ndk = androidComponents.sdkComponents.sdkDirectory.get().asFile.resolve("ndk/28.2.13676358")
+    val host = when {
+        System.getProperty("os.name").startsWith("Mac") -> "darwin-x86_64"
+        System.getProperty("os.name").startsWith("Windows") -> "windows-x86_64"
+        else -> "linux-x86_64"
+    }
+    val bin = ndk.resolve("toolchains/llvm/prebuilt/$host/bin")
+    val api = android.defaultConfig.minSdk
+    val generated = layout.buildDirectory.dir("generated/rustJni")
+    val targets = mapOf(
+        "arm64-v8a" to "aarch64-linux-android",
+        "armeabi-v7a" to "armv7-linux-androideabi",
+        "x86_64" to "x86_64-linux-android",
+        "x86" to "i686-linux-android"
+    )
+    val packageRust = tasks.register<Sync>("packageRust") {
+        into(generated)
+    }
+    for ((abi, target) in targets) {
+        val triple = target.replace("armv7-", "armv7a-")
+        val suffix = if (host.startsWith("windows")) ".cmd" else ""
+        val linker = bin.resolve("$triple$api-clang$suffix")
+        val compile = tasks.register<Exec>("cargoBuild_$abi") {
+            environment("CARGO_TARGET_${target.uppercase().replace('-', '_')}_LINKER", linker)
+            cargoBuild("--target", target)
+        }
+        packageRust.configure {
+            dependsOn(compile)
+            from(core.resolve("target/$target/release/libbrief_core.so")) { into(abi) }
+        }
+    }
+    android.sourceSets["main"].jniLibs.srcDir(generated)
+    tasks.named("preBuild") { dependsOn(packageRust) }
+}
+
+if (providers.gradleProperty("testRust").orNull == "true") {
+    val hostBuild = tasks.register<Exec>("cargoHostBuild") { cargoBuild() }
+    tasks.withType<Test>().configureEach {
+        dependsOn(hostBuild)
+        systemProperty("java.library.path", core.resolve("target/release").absolutePath)
+        systemProperty("brief.testNative", "true")
+        testLogging.showStandardStreams = true
+    }
+}

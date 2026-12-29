@@ -25,7 +25,7 @@
 
 <img src="screenshots/appearance.png" width="300" alt="System, Light, Dark, OLED, wallpaper colors and reduced motion">
 
-Open **Settings → General Settings**. Choose **System**, **Light** or **Dark**. Turn on **OLED Theme** for deeper blacks in dark mode. **Reduce motion** simplifies the animations. Android Battery Saver can also limit motion.
+Open **Settings → General Settings**. Choose **System**, **Light** or **Dark**. The sun or moon button in the detail view switches directly between light and dark. Turn on **OLED Theme** for deeper blacks in dark mode. **Reduce motion** simplifies the animations. Android Battery Saver can also limit motion.
 
 Cards fade and rise into place the first time you view each morning, midday, evening or late-night brief. Refreshing or reopening the same edition skips the entrance. The late-night recap runs from 9 PM until 4 AM and stays the same edition across midnight. **Reduce motion** and Battery Saver skip the entrance.
 

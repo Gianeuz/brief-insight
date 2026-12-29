@@ -6,6 +6,17 @@ import com.kakao.taxi.service.BriefArt
 import org.junit.Test
 
 class LandscapeTest {
+    @Test fun clearNightMovesAndLoopsWithoutJumping() {
+        assertEquals(0f, moonLift(0f), .001f)
+        assertTrue(moonLift(.125f) > 3f)
+        assertTrue(moonLift(.75f) < -3f)
+        assertEquals(moonLift(0f), moonLift(1f), .001f)
+        assertTrue(starIntensity(.125f, 0) > starIntensity(0f, 0))
+        repeat(34) { i ->
+            assertEquals(starIntensity(0f, i), starIntensity(1f, i), .001f)
+        }
+    }
+
     @Test fun weatherLayersMatchForecastCodes() {
         assertEquals(Sky.Clear, skyFor(null))
         assertEquals(Sky.Clouds, skyFor(3))
