@@ -1,0 +1,15 @@
+Brief Insight (installed as Now Brief)
+Modified by Gianeuz, 2026
+
+Derived from NowBrief by MukulBolt9 (https://github.com/MukulBolt9/xz)
+and Pixel Meter by Mystery00 (https://github.com/Mystery00/PixelMeter).
+Includes glass effects using Kyant0's AndroidLiquidGlass library.
+See LICENSE for Apache License 2.0. Original notices are retained.
+
+Changes include new artwork and widgets, daily brief and weather views,
+routines, optional encrypted Gemini key storage and GitHub release checks.
+Widget lettering uses outlines from Lato by Łukasz Dziedzic. See the Lato
+copyright and license in app/src/main/assets/licenses/Lato-OFL.txt.
+
+This is an independent project. References to third parties do not imply
+affiliation, authorization or endorsement.
