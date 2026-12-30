@@ -28,8 +28,6 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
-internal val LocalForecastBounds = compositionLocalOf<Modifier> { Modifier }
-
 @Composable
 internal fun rememberLandscape(weather: WeatherData): Landscape {
     val context = LocalContext.current
@@ -70,14 +68,14 @@ internal fun feedColors(edition: Edition, scene: Landscape): List<Color> {
 @Composable
 internal fun ForecastScene(
     w: WeatherData, scene: Landscape, entrance: BriefEntrance = BriefEntrance.Still,
-    start: Int = 0, open: (() -> Unit)? = null
+    start: Int = 0, compact: Boolean = false, open: (() -> Unit)? = null
 ) {
     val motion = LocalBriefMotion.current
     var expanded by rememberSaveable { mutableStateOf(false) }
     val soft = Color.White.copy(alpha = .94f)
     val ridge by animateColorAsState(Color(scene.colors.ridge), if (motion) tween(280) else snap(),
         label = "Forecast surface")
-    Column(LocalForecastBounds.current.fillMaxWidth().background(ridge, RoundedCornerShape(22.dp))
+    Column(Modifier.fillMaxWidth().background(ridge, RoundedCornerShape(22.dp))
         .clip(RoundedCornerShape(22.dp))) {
         Box(Modifier.fillMaxWidth().then(if (open != null) Modifier.clickable(
             onClickLabel = "Open weather details", onClick = open) else Modifier)) {
@@ -97,7 +95,7 @@ internal fun ForecastScene(
             if (open != null) Icon(Icons.AutoMirrored.Filled.OpenInNew, null, tint = Color.White,
                 modifier = Modifier.align(Alignment.TopEnd).padding(15.dp).size(18.dp))
         }
-        Box(Modifier.padding(vertical = 10.dp)) { HourlyStrip(w, entrance, start) }
+        if (!compact) Box(Modifier.padding(vertical = 10.dp)) { HourlyStrip(w, entrance, start) }
         if (open != null) {
             HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = Color.White.copy(.18f))
             Row(Modifier.fillMaxWidth().clickable(

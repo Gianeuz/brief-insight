@@ -19,22 +19,20 @@
   <a href="PRIVACY.md">Privacy</a>
 </p>
 
-## What’s new in [v1.3.10](https://github.com/Gianeuz/brief-insight/releases/tag/v1.3.10)
+## What’s new in [v1.4.0](https://github.com/Gianeuz/brief-insight/releases/tag/v1.4.0)
 
-- Choose a city without granting location permission, or use approximate device location. The app asks only when you choose the device option.
-- Change the forecast location from the feed or Weather tab. The widgets use the same selection.
-- The opening feed follows your light, dark and OLED settings.
-- Weather and news load independently. If just one refreshes, the local summary uses the available data.
+- Now Brief opens directly on **Today**. Swipe or tap to reach **Weather**, **News**, **Vitals** and **More**.
+- Pull down from the top of Today to refresh. Tap the sliders beside the date to personalize your feed.
+- Pin, reorder or hide cards. Choose **Compact** for shorter previews or **Expanded** for more detail.
+- Save separate layouts for morning, midday, evening and late night, or apply one layout to every edition.
 
-Tap **Choose location** in the brief, or **Change** under an existing forecast. The app no longer defaults to Howrah when it can’t find your location.
-
-[Weather setup](docs/installation.md#start-with-the-feed) · [Privacy guide](PRIVACY.md) · [Phone test checklist](docs/testing-1.3.10.md)
+[Customize Today](docs/customization.md#today-feed) · [Weather setup](docs/installation.md#start-with-the-feed) · [Privacy guide](PRIVACY.md)
 
 ## Update Now Brief
 
 **Already installed?** Keep Now Brief installed and choose **Update** when Android opens the signed APK. This preserves your settings and routines.
 
-Open **Settings → Software update → Check for updates**. On v1.3.3 or later, choose **Download APK**. On v1.3.1 or v1.3.2, choose **Update now** to open GitHub.
+Open **Settings → Software update → Check for updates**. In v1.4.0, find **Settings** under **More**. On v1.3.3 or later, choose **Download APK**. On v1.3.1 or v1.3.2, choose **Update now** to open GitHub.
 
 You can also download the signed APK from the [latest release](https://github.com/Gianeuz/brief-insight/releases/latest). If Android reports a conflict, [check compatibility](docs/installation.md#check-compatibility) before uninstalling anything.
 
@@ -43,20 +41,20 @@ For background alerts on v1.3.3 or later, open Now Brief once, leave **Automatic
 ## Open your first brief
 
 1. **Install on Android 12 or newer.** Check [device and app compatibility](docs/installation.md#check-compatibility), then open [Releases](https://github.com/Gianeuz/brief-insight/releases). Under **Assets**, download the signed `.apk` and open it on your phone. If you see only source archives, [build a debug APK](#build-from-source).
-2. **Find the feed.** Launch **Now Brief**, scroll past **Home widget** and **Lock screen**, then tap **Open NowBrief**. You can leave the service inactive and use local summaries without a Gemini key.
-3. **Get a local forecast.** Tap **Choose location**. Search for a city or choose **Use device location**. Tap the landscape to see hourly conditions, or scroll to **Full summary** to switch between **Summary**, **Weather**, **News** and **Vitals**.
+2. **Find the feed.** In v1.4.0, launch **Now Brief** to see **Today**. On v1.3.10, scroll past the widget previews and tap **Open NowBrief**. You can leave the service inactive and use local summaries without a Gemini key.
+3. **Get a local forecast.** Tap **Choose location**. Search for a city or choose **Use device location**. Tap the landscape to see hourly conditions, or scroll to **Full summary** for a detailed briefing.
 
 ## Add a widget
 
 ### Home screen
 
-1. In **Now Brief → Home widget**, choose **Original** for a compact greeting or **Landscape** for an illustrated forecast. Tap **Preview widget**.
+1. In **More → Home widget**, choose **Original** for a compact greeting or **Landscape** for an illustrated forecast. Tap **Preview widget**.
 2. Long-press an empty spot on your home screen. Open **Widgets → Now Brief** and add **Home · Original or Landscape**.
 3. Drag the edges to resize it. With **Landscape → Auto**, the artwork adapts to the available space.
 
 ### Samsung lock screen
 
-1. Under **Lock screen**, tap **Customize**. Enable at least two cards, choose how long each stays visible and tap **Done**. Use **Next card** to check what others can see while your phone is locked.
+1. Under **More → Lock screen**, tap **Customize**. Enable at least two cards, choose how long each stays visible and tap **Done**. Use **Next card** to check what others can see while your phone is locked.
 2. On a supported Galaxy device, enable **LockStar** in **Good Lock**. Open the lock-screen editor and choose **LockStar → App Widgets → Now Brief**.
 3. Select **Rotating highlights** and tap **Add widget**. Older versions call the wide greeting pill **Now Brief Gradient**. Drag it into place, save the layout and wake your phone to check it.
 
@@ -65,7 +63,7 @@ For background alerts on v1.3.3 or later, open Now Brief once, leave **Automatic
 ## Show the ongoing brief notification
 
 1. Open **Settings → General → Notifications** and allow notifications.
-2. Return to Now Brief. Leave **Lock-screen overlay** off for the standard notification. The optional floating chip requires permission to display over other apps.
+2. Open **More**. Leave **Lock-screen overlay** off for the standard notification. The optional floating chip requires permission to display over other apps.
 3. Tap **Start**. If Android opens permission settings, return and tap **Start** again. Look for **Active** and a **Stop** button. Stopping the service leaves your LockStar widget in place.
 
 ## Personalize your brief

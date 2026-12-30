@@ -2,16 +2,36 @@
 
 [All guides](README.md) · [LockStar setup](lockscreen.md)
 
+## Today feed
+
+In v1.4.0, open **Today** and tap the sliders beside the date, or go to **More → Edit Today feed**. Choose the edition at the top. Changes save on this device.
+
+- Drag a handle to change the order. With TalkBack, use the handle’s **Move up** and **Move down** actions.
+- Tap the pin to keep a card above unpinned cards. Drag within either group to reorder it.
+- Hide a card with the crossed-out eye. Restore it under **Hidden**. Cards such as departures only appear when there’s something to show.
+- **Compact** shortens calendar, headline and summary previews and removes the hourly strip and activity rings from Today. **Expanded** restores the details.
+- **Reset this edition** restores one default layout. **Apply to all editions** replaces all four layouts after confirmation.
+
+The greeting, highlights and shortcuts remain available. Hiding a card changes the feed only. Use **More → Settings** for permissions and Gemini sharing. Home and lock screen widgets have separate controls.
+
+## Phone checks for v1.4.0
+
+1. Open the launcher, swipe through the five tabs and press Back from More. Check that Today returns and the widget settings are still under More.
+2. Drag a card, pin another, hide a third, select Compact and reopen the app. Confirm the order, visibility and size persisted.
+3. Switch editions in the editor and verify that changes stay separate. Test applying to all editions and resetting one.
+4. Pull down from the top of Today, then try offline. Check the retry message, saved content and the detailed tabs.
+5. Try large text, dark mode, landscape and the Quick Settings tile. Check the home and lock screen widgets on a supported phone.
+
 ## Home screen
 
-1. Open **Now Brief → Home widget**. The **Original** pill is the default. Choose **Landscape** for an illustrated forecast.
+1. Open **More → Home widget**. The **Original** pill is the default. Choose **Landscape** for an illustrated forecast.
 2. Pick **Auto**, **Compact** or **Expanded** where available. Try **Preview widget** before placing it.
 3. Long-press an empty part of your home screen, choose **Widgets** and expand **Now Brief**. Add **Home · Original or Landscape**. The dedicated weather and daily overview widgets are separate choices.
 4. Resize the widget on your launcher. Auto adapts to the available space. Weather requires recent forecast data.
 
 ## Lock screen
 
-1. On the main screen find **Lock screen** and tap **Customize**. Adjust **Pill height** to leave room for the clock and media controls.
+1. In **More** find **Lock screen** and tap **Customize**. Adjust **Pill height** to leave room for the clock and media controls.
 2. Select **Classic**, **Landscape**, **Glass** or **Minimal**. Adjust opacity and wallpaper colors to taste.
 3. Under **Available cards**, enable what you need. In **Card rotation**, drag the handles or use the arrows. Tap a timer to change how long a card stays visible.
 4. Turn **Smart rotation** off to keep manual ordering. Use **Next card** to preview, then **Done**. Changes apply to all copies of the rotating widget.
