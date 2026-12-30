@@ -95,6 +95,7 @@ internal object Gemini {
             remove("aiCalendar")
             remove("aiBattery")
             remove("aiActivity")
+            Insight.entries.forEach { remove(it.key) }
         }
         check(!file(c).baseFile.exists())
     }

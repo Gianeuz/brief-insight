@@ -91,6 +91,12 @@ Thumbs.db
 /docs/videos/
 /previews/
 /preview/
+**/*-preview/
+**/*-previews/
+**/*-preview.png
+**/*-preview.jpg
+**/*-preview.webp
+!/app/src/**/res/**/*-preview.*
 /screenshots/
 /recordings/
 /videos/

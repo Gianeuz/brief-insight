@@ -18,7 +18,7 @@ Now Brief uses local Android storage for settings, routines, cached content and 
 
 - Calendar can supply event titles, times and places for cards and reminders. Home Wi-Fi routines may use the network name. Usage access supports local screen-time and sleep estimates.
 - Health Connect and activity recognition support steps, sleep, heart rate, exercise duration, activity calories, distance and oxygen readings where available. The app reads Health Connect records. It does not write records back. General Gemini summaries exclude health, calendar, battery and Wi-Fi data.
-- Notifications and the foreground service support the ongoing brief and reminders. Optional overlay access displays a floating chip. This build has no notification listener. Battery optimization settings can affect background refreshes.
+- Notifications and the foreground service support the ongoing brief and reminders. Optional overlay access displays a floating chip. An optional notification listener supports counts. Android grants broad access to notifications, including their contents. The app counts dismissible entries without reading message text or saving notifications. You can revoke notification access in Android settings. Battery optimization settings can affect background refreshes.
 - Stealth mode changes launcher visibility and may request a launcher refresh. Keep a way to reopen Now Brief before hiding its icon.
 - Lock-screen content is visible to people near the device. Disable sensitive cards before sharing your screen or screenshots.
 
@@ -30,7 +30,15 @@ Each switch in **Settings → AI & personalization** starts off. When enabled, a
 - **Calendar** shares the number of upcoming timed events today, tomorrow’s event count and the next start times. Titles, places and notes stay on the device.
 - **Battery** shares the current percentage and charging status.
 
-These choices are separate from Android permissions. Personal insights are excluded from the saved brief, notifications, widgets and read-aloud text. The app can reuse replies in memory for 30 minutes. Changing a sharing switch, pausing Gemini or removing the key clears that memory cache. Removing the key also turns off all three sharing options. Daily usage counters store totals on this device.
+- **Sleep** shares the longest recorded overnight session’s start, end and sleep minutes. **Health** shares available daily averages for heart rate and resting heart rate. **Daily trends** shares today’s step count and the average and number of recorded days in the preceding six days. Each uses its own switch.
+- **Screen time** shares screen-on minutes, unlock count and the average and number of recorded days in the previous three days. App names stay private. **Alarms** shares the next alarm date, time and minutes remaining without labels.
+- **Media** shares playback status and minutes observed while the brief is open today. The timer lives in memory and resets when the app process ends. **Notifications** shares the count of active dismissible notifications excluding group summaries. Android does not indicate whether each was read.
+- **Tasks & reminders** shares separate pending, overdue and completed counts. Task titles and due dates stay local. **Personal goals** shares goal names, daily targets and progress.
+- **Commute** shares the schedule and estimated duration you enter. **About me** shares nonempty occupation, sleep schedule, work schedule, interests and custom instructions. Your preferred greeting name remains local. Avoid putting sensitive information in shared fields.
+
+Profile, commute, checklist and goal entries are saved in app-private preferences. Turn sharing off to keep entries locally. Clear fields or remove list items and save to delete them. **Preview shared data** builds the current personal prompt locally, without contacting Google. Readings can change before the next request.
+
+These choices are separate from Android permissions. Personal insights are excluded from the saved brief, notifications, widgets and read-aloud text. The app can reuse replies in memory for 30 minutes. Changing a sharing switch, pausing Gemini or removing the key clears that memory cache. Removing the key also turns off all personal sharing options. Daily usage counters store totals on this device.
 
 ## Controls and deletion
 

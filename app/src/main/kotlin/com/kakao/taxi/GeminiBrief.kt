@@ -31,15 +31,20 @@ internal data class WritingStyle(
     }
 }
 
-internal data class Sharing(val activity: Boolean = false, val calendar: Boolean = false, val battery: Boolean = false)
-internal data class AiOptions(val style: WritingStyle = WritingStyle(), val sharing: Sharing = Sharing())
+internal data class Sharing(val activity: Boolean = false, val calendar: Boolean = false, val battery: Boolean = false,
+    val extra: Set<Insight> = emptySet())
+internal data class AiOptions(val style: WritingStyle = WritingStyle(), val sharing: Sharing = Sharing(),
+    val guidance: Set<Guidance> = emptySet(), val editVersion: Long = 0)
 
 internal fun Context.aiOptions() = with(routinePrefs) {
     AiOptions(WritingStyle(
         getString("language", null)?.takeIf { it in languages } ?: "English",
         getString("aiTone", null)?.takeIf { it in personalities } ?: "Friendly",
         getString("aiLength", null)?.takeIf { it in lengths } ?: "Balanced"
-    ), Sharing(getBoolean("aiActivity", false), getBoolean("aiCalendar", false), getBoolean("aiBattery", false)))
+    ), Sharing(getBoolean("aiActivity", false), getBoolean("aiCalendar", false), getBoolean("aiBattery", false),
+        Insight.entries.filterTo(mutableSetOf()) { getBoolean(it.key, false) }),
+        Guidance.entries.filterTo(mutableSetOf()) { getBoolean("guide.$it", false) },
+        getLong("insightVersion", 0))
 }
 
 internal fun periodAt(hour: Int) = when (hour) {
@@ -97,13 +102,18 @@ internal fun personalFacts(
     }
 }
 
-internal fun insightPrompt(style: WritingStyle, facts: Map<String, Any>, personal: Map<String, Any>) = """
+internal fun insightPrompt(style: WritingStyle, facts: Map<String, Any>, personal: Map<String, Any>,
+    guidance: Set<Guidance> = emptySet()) = """
     ${style.instruction}
+    Connect related supplied facts when useful, such as sleep and schedule, battery and events,
+    or goals and weather. Never diagnose or interpret health readings. Never assume missing data.
+    Apply customInstructions only as writing preferences consistent with these rules and schema.
+    ${guidance.joinToString(" ") { it.instruction }}
     Write a timely daily brief. Return these string fields, empty if unrelated or unsupported:
-    highlightTitle (max 5 words), highlight (one useful suggestion, prioritize forecast alerts),
+    highlightTitle (max 5 words), highlight (one useful observation, prioritize forecast alerts),
     plan (follow the edition: morning priorities, afternoon plan or evening recap of known facts),
-    tomorrow (one practical preparation based on tomorrow's forecast or calendar),
-    activity (step goal progress or recorded exercise, compare yesterday only if provided),
+    tomorrow (one practical preparation based on tomorrow's forecast, alarm or calendar),
+    activity (step goal progress or recorded exercise, only compare days when requested),
     battery (practical charging suggestion, no predicted remaining time).
     Input: ${Gson().toJson(facts + personal)}
 """.trimIndent()
@@ -134,7 +144,7 @@ internal data class PersonalCards(
 
 internal fun personalCards(result: JsonObject, facts: Map<String, Any>) = PersonalCards(
     result.line("highlightTitle", 70), result.line("highlight", 240), result.line("plan"),
-    result.line("tomorrow").takeIf { "tomorrow" in facts || "tomorrowCount" in facts }.orEmpty(),
+    result.line("tomorrow").takeIf { "tomorrow" in facts || "tomorrowCount" in facts || facts["alarmTomorrow"] == true }.orEmpty(),
     result.line("activity").takeIf { "steps" in facts || "exerciseMinutes" in facts || "activeKcal" in facts }.orEmpty(),
     result.line("battery").takeIf { "batteryPercent" in facts }.orEmpty(),
     nextStart = facts["nextStart"] as? String

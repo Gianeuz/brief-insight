@@ -15,11 +15,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.kakao.taxi.data.model.NewsArticle
 import com.kakao.taxi.data.model.WeatherData
-import com.kakao.taxi.data.repository.HealthConnectRepository
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
-import org.koin.core.context.GlobalContext
-import java.time.LocalDateTime
 
 // Re-read consent when returning from Settings. No automatic sharing outside the visible feed.
 @Composable
@@ -49,6 +46,7 @@ internal fun rememberPersonalCards(
     if (options == null || options.sharing == Sharing()) return null
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    if (Insight.Media in options.sharing.extra) ObservePlayback()
     val latestActivity by rememberUpdatedState(daily)
     val latestSignals by rememberUpdatedState(signals)
     val latestToday by rememberUpdatedState(today)
@@ -63,22 +61,14 @@ internal fun rememberPersonalCards(
                     withTimeoutOrNull(4000) {
                         snapshotFlow {
                             (!calendar || latestToday != null && latestTomorrow != null) &&
-                                (!sharing.activity || latestActivity != DailyActivity())
+                                (!(sharing.activity || Insight.Trends in sharing.extra) || latestActivity != DailyActivity())
                         }.first { it }
                     }
-                    val time = LocalDateTime.now()
-                    val yesterday = if (sharing.activity && latestActivity.steps != null) {
-                        GlobalContext.get().get<HealthConnectRepository>().weekEnding(time.toLocalDate())
-                            .get(time.toLocalDate().minusDays(1))?.first
-                    } else null
-                    val allowed = sharing.copy(calendar = calendar && context.allowed(Manifest.permission.READ_CALENDAR))
-                    val personal = personalFacts(allowed, latestActivity, yesterday, latestSignals,
-                        latestToday, latestTomorrow, System.currentTimeMillis())
-                    if (personal.isEmpty()) return@repeatOnLifecycle
-                    val general = weatherFacts(weather, time)
-                    val prompt = insightPrompt(options.style, general, personal)
-                    val result = Gemini.answer(context, Gemini.Request.Personal, prompt, options)
-                    if (result != null) value = personalCards(result, general + personal)
+                    val snapshot = context.insightSnapshot(options, weather, latestActivity, latestSignals,
+                        latestToday, latestTomorrow)
+                    if (snapshot.personal.isEmpty()) return@repeatOnLifecycle
+                    val result = Gemini.answer(context, Gemini.Request.Personal, snapshot.prompt(options), options)
+                    if (result != null) value = personalCards(result, snapshot.general + snapshot.personal)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {

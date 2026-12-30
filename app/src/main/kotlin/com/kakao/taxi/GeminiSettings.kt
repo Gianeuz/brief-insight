@@ -199,6 +199,10 @@ private fun GeminiPreferences(mode: GeminiMode?) {
     SharingOption("aiCalendar", "Calendar", "Event counts and next start times for today and tomorrow. Titles and places stay private.",
         options.sharing.calendar)
     SharingOption("aiBattery", "Battery", "Current percentage and charging status.", options.sharing.battery)
+    InsightSettings(options, mode == GeminiMode.Enabled) {
+        options = context.aiOptions()
+        Gemini.invalidate()
+    }
     Column(Modifier.padding(horizontal = 18.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Requires Gemini and available readings. Manage activity and calendar permissions separately.",
             style = MaterialTheme.typography.bodySmall)

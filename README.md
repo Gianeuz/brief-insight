@@ -19,14 +19,16 @@
   <a href="PRIVACY.md">Privacy</a>
 </p>
 
-## What’s new in [v1.3.6](https://github.com/Gianeuz/brief-insight/releases/tag/v1.3.6)
+## What’s new in [v1.3.7](https://github.com/Gianeuz/brief-insight/releases/tag/v1.3.7)
 
-- See events, Smart highlight, your plan and battery advice in one card. The planner shows calendar titles at the next start time.
-- Jump to any Settings section from the new menu. Controls and widget previews adapt to larger text.
-- Smart highlight stays in the lock-screen rotation with “Get today’s highlight” when there’s no live suggestion.
-- Switch tabs without the gray tap flash. The blue selection indicator still follows your taps and swipes.
+- Personalize your brief with sleep, heart rate, step trends, screen time, alarms, media and notification counts.
+- Manage tasks with due dates, track daily habits and set a commute estimate. Add your work schedule and interests in About me.
+- Choose whether Gemini should suggest next steps, compare days, flag changes, celebrate progress or vary its advice.
+- Preview the personal request on your device and choose what to share. All new sharing switches start off.
 
-The planner matches the start time to your calendar on your phone. If several events start together, it lists each title. Calendar titles and locations stay out of Gemini requests.
+Open **Settings → AI & personalization → Personal insights** to get started. Tasks and goals work locally without a Gemini key. With Gemini enabled, your Smart highlight and planner can use the readings you select. For example, your planner can suggest when to finish a task before your usual commute.
+
+[Set up personal insights](docs/api-configuration.md) · [See what each switch shares](PRIVACY.md#personal-insights)
 
 ## Update Now Brief
 
@@ -68,11 +70,12 @@ For background alerts on v1.3.3 or later, open Now Brief once, leave **Automatic
 
 ## Personalize your brief
 
-Tap the list icon at the top of **Settings** to jump to a section. For event names in a personalized plan, connect your calendar and enable **AI & personalization → Personal insights → Calendar** with Gemini set up.
+Tap the list icon at the top of **Settings** to jump to a section. With Gemini set up, connect your calendar and enable **AI & personalization → Personal insights → Calendar**. The planner matches event times on your phone so titles and locations stay private.
 
 | What you want | Where to go |
 | --- | --- |
 | Change your greeting or language | In [AI & personalization](docs/customization.md#routines-and-language), set a preferred name and choose English, Filipino or Taglish. Refresh the brief. |
+| Track a task or daily habit | Expand **Tasks, goals, commute & profile** under **Personal insights**. Choose **Manage tasks** or **Track daily goals**. Due dates flag overdue items without scheduling alerts. |
 | Review your activity | Tap the daily activity card to open **Vitals**. If readings are missing, check [Health Connect access](docs/troubleshooting.md). |
 | Read local stories | Open **News** and tap a headline to read the publisher’s story. |
 | Get generated suggestions | [Connect a Gemini key](docs/api-configuration.md) and review [what gets shared](PRIVACY.md#personal-insights). |
