@@ -11,12 +11,6 @@
 
 See [Privacy](../PRIVACY.md) for feature-level data use and [Security](../SECURITY.md) for reporting guidance.
 
-## Screenshot notes
-
-The launcher, settings and customization images show Now Brief on a Samsung Galaxy phone. The dark launcher, news, daily feed, and forecast were captured from a separate offline demonstration on the phone with sample data. The news stories are fictional. The update popup was captured on an Android emulator with a test build reporting v1.3.1 and the public v1.3.2 release.
-
-The LockStar walkthrough reuses earlier Galaxy editor captures. The picker can show a different name depending on the installed build and One UI version. No lock-screen layout was saved for the examples.
-
 ## Artwork
 
-The [brief artwork](brief/) includes source SVGs and widget previews. The generation utilities live in [tools](../tools). Run the vector utility before the motion utility. Each script lists its system dependencies.
+The [brief artwork](brief/) includes source SVGs. The generation utilities live in [tools](../tools). Run the vector utility before the motion utility. Each script lists its system dependencies.

@@ -20,7 +20,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.kakao.taxi.BuildConfig
 import com.kakao.taxi.data.repository.dataStore
-import com.kakao.taxi.ui.theme.BriefSwitch
+import com.kakao.taxi.ui.settings.SettingSwitch
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.Mutex
@@ -159,17 +159,15 @@ internal fun SoftwareUpdate() {
     val prefs by context.dataStore.data.collectAsState(initial = emptyPreferences())
     var busy by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf(Check()) }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp),
+    SettingSwitch(
+        value = prefs[automatic] ?: true,
+        title = { Text("Automatic update checks") },
+        summary = { Text("Check on open and periodically in the background. Allow notifications for release alerts.") },
+        onValueChange = { on -> context.persist { it[automatic] = on } }
+    )
+    Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Current version · " + BuildConfig.VERSION_NAME, style = MaterialTheme.typography.titleMedium)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Automatic update checks")
-                Text("Check on open and periodically in the background. Allow notifications for release alerts.",
-                    style = MaterialTheme.typography.bodySmall)
-            }
-            BriefSwitch(prefs[automatic] ?: true) { on -> context.persist { it[automatic] = on } }
-        }
+        Text("Current version · " + BuildConfig.VERSION_NAME, style = MaterialTheme.typography.bodyMedium)
         OutlinedButton({
             busy = true
             result = Check()

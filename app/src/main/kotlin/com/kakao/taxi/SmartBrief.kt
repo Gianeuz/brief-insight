@@ -57,6 +57,9 @@ internal data class Signals(
     }.sortedByDescending { it.priority }
 }
 
+internal fun widgetHighlight(highlights: List<Highlight>): Slide =
+    highlights.firstOrNull()?.slide ?: Slide("Now Brief", "Get today’s highlight")
+
 internal fun rotateCards(
     slides: List<Pair<SlideKind, Slide>>, highlights: List<Highlight>, smart: Boolean,
     useRust: Boolean = smart && RustCore.available

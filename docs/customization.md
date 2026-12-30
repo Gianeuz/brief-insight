@@ -4,28 +4,22 @@
 
 ## Home screen
 
-<img src="screenshots/launcher.png" width="300" alt="Original and Landscape widget choices above the Lock screen card">
-
 1. Open **Now Brief → Home widget**. The **Original** pill is the default. Choose **Landscape** for an illustrated forecast.
-2. Pick **Auto**, **Compact** or **Expanded** where available. Try **Preview** before placing it.
+2. Pick **Auto**, **Compact** or **Expanded** where available. Try **Preview widget** before placing it.
 3. Long-press an empty part of your home screen, choose **Widgets** and expand **Now Brief**. Add **Home · Original or Landscape**. The dedicated weather and daily overview widgets are separate choices.
 4. Resize the widget on your launcher. Auto adapts to the available space. Weather requires recent forecast data.
 
 ## Lock screen
 
-<img src="screenshots/rotation.png" width="300" alt="Height, greeting, visual style, opacity and timing controls">
-
 1. On the main screen find **Lock screen** and tap **Customize**. Adjust **Pill height** to leave room for the clock and media controls.
-2. Leave the greeting name blank for privacy. Select **Classic**, **Landscape**, **Glass** or **Minimal**. Adjust opacity and wallpaper colors to taste.
+2. Select **Classic**, **Landscape**, **Glass** or **Minimal**. Adjust opacity and wallpaper colors to taste.
 3. Under **Available cards**, enable what you need. In **Card rotation**, drag the handles or use the arrows. Tap a timer to change how long a card stays visible.
 4. Turn **Smart rotation** off to keep manual ordering. Use **Next card** to preview, then **Done**. Changes apply to all copies of the rotating widget.
 5. Follow [Add the widget to LockStar](lockscreen.md). See [card timing and permissions](brief/smart-cards.md) for details.
 
 ## Appearance
 
-<img src="screenshots/appearance.png" width="300" alt="System, Light, Dark, OLED, wallpaper colors and reduced motion">
-
-Open **Settings → General Settings**. Choose **System**, **Light** or **Dark**. The sun or moon button in the detail view switches directly between light and dark. Turn on **OLED Theme** for deeper blacks in dark mode. **Reduce motion** simplifies the animations. Android Battery Saver can also limit motion.
+Open **Settings → General**. Choose **System**, **Light** or **Dark**. The sun or moon button in the detail view switches directly between light and dark. Turn on **OLED theme** for deeper blacks in dark mode. **Reduce motion** simplifies the animations. Android Battery Saver can also limit motion.
 
 Cards fade and rise in sequence each time you open the brief, even if you already viewed that edition. Tap **Full summary** to see the opening cards animate there too. Refreshing the open brief keeps the cards in place. The late-night recap runs from 9 PM until 4 AM and stays the same edition across midnight. **Reduce motion** and Battery Saver skip the entrance.
 
@@ -34,8 +28,6 @@ The forecast card plays a short sunrise or sunset when it comes into view. The s
 ## Routines and language
 
 Use **Settings → Routines & commute** to add a reminder, choose a trigger and set the travel allowance. Start the service to run routines. Android can delay background work. Travel time uses your allowance, without live traffic estimates.
-
-<a href="screenshots/ai-personalization.png"><img src="screenshots/ai-personalization.png" width="300" alt="Preferred name, brief language and optional Gemini controls with Gemini off"></a>
 
 Enter a name, nickname or title in **Settings → AI & personalization → Preferred name**. The greeting preview updates as you type. Clear the field to restore automatic greetings. The brief and read-aloud greeting use this name independently of the lock screen. It works without a Gemini key.
 

@@ -19,28 +19,24 @@
   <a href="PRIVACY.md">Privacy</a>
 </p>
 
-<p align="center">
-  <a href="docs/screenshots/daily.png"><img src="docs/screenshots/daily.png" width="30%" alt="Morning brief with a rain alert, hourly forecast and calendar shortcut"></a>
-  <a href="docs/screenshots/weather.png"><img src="docs/screenshots/weather.png" width="30%" alt="Weather in detail with hourly temperatures, humidity and wind speed"></a>
-  <a href="docs/screenshots/daily-activity.png"><img src="docs/screenshots/daily-activity.png" width="30%" alt="Daily activity showing progress toward step, active time and calorie goals"></a>
-</p>
+## What’s new in [v1.3.6](https://github.com/Gianeuz/brief-insight/releases/tag/v1.3.6)
 
-<p align="center"><em>Morning brief · Weather · Daily activity</em><br>Tap any screenshot to enlarge it. <a href="docs/README.md#screenshot-notes">About the examples</a></p>
+- See events, Smart highlight, your plan and battery advice in one card. The planner shows calendar titles at the next start time.
+- Jump to any Settings section from the new menu. Controls and widget previews adapt to larger text.
+- Smart highlight stays in the lock-screen rotation with “Get today’s highlight” when there’s no live suggestion.
+- Switch tabs without the gray tap flash. The blue selection indicator still follows your taps and swipes.
 
-## What’s new in v1.3.5
-
-- **Navigation** — A translucent slider follows your taps and swipes between Summary, Weather, News and Vitals. It adapts to light and dark themes.
-- **Vitals** — Filled and outlined drops show how many glasses you’ve logged. Health tips appear on separate lines, and Health Connect shows a short explanation until you connect.
-- **Icons** — Scalable vector icons replace emoji in the app’s controls, health permissions and sleep setup. Your saved sleep routines carry over.
-- **Lock screen preview** — The animated badge stays behind the sun in the app preview. The widget on your lock screen is unchanged.
+The planner matches the start time to your calendar on your phone. If several events start together, it lists each title. Calendar titles and locations stay out of Gemini requests.
 
 ## Update Now Brief
 
+**Already installed?** Keep Now Brief installed and choose **Update** when Android opens the signed APK. This preserves your settings and routines.
+
 Open **Settings → Software update → Check for updates**. On v1.3.3 or later, choose **Download APK**. On v1.3.1 or v1.3.2, choose **Update now** to open GitHub.
 
-You can also download the signed APK from the [latest release](https://github.com/Gianeuz/brief-insight/releases/latest). Open the file and choose **Update** to keep your settings. If Android reports a conflict, [check compatibility](docs/installation.md#check-compatibility) before uninstalling anything.
+You can also download the signed APK from the [latest release](https://github.com/Gianeuz/brief-insight/releases/latest). If Android reports a conflict, [check compatibility](docs/installation.md#check-compatibility) before uninstalling anything.
 
-For background alerts on v1.3.3 or later, open Now Brief once, leave **Automatic update checks** on and allow notifications under **Settings → General Settings**. Android schedules checks about every six hours when connected and may delay them to save power. [How update reminders work](docs/installation.md#update-through-github)
+For background alerts on v1.3.3 or later, open Now Brief once, leave **Automatic update checks** on and allow notifications under **Settings → General**. Android schedules checks about every six hours when connected and may delay them to save power. [How update reminders work](docs/installation.md#update-through-github)
 
 ## Open your first brief
 
@@ -48,16 +44,11 @@ For background alerts on v1.3.3 or later, open Now Brief once, leave **Automatic
 2. **Find the feed.** Launch **Now Brief**, scroll past **Home widget** and **Lock screen**, then tap **Open NowBrief**. You can leave the service inactive and use local summaries without a Gemini key.
 3. **Get a local forecast.** Allow location when prompted. Tap the landscape to see hourly conditions, or scroll to **Full summary** to switch between **Summary**, **Weather**, **News** and **Vitals**.
 
-<p align="center">
-  <a href="docs/screenshots/service.png"><img src="docs/screenshots/service.png" width="340" alt="Open NowBrief button below Lock-screen overlay, shown with the optional service active"></a>
-  <br><em>Open NowBrief opens the feed. Start and Stop control the ongoing brief notification.</em>
-</p>
-
 ## Add a widget
 
 ### Home screen
 
-1. In **Now Brief → Home widget**, choose **Original** for a compact greeting or **Landscape** for an illustrated forecast. Tap **Preview**.
+1. In **Now Brief → Home widget**, choose **Original** for a compact greeting or **Landscape** for an illustrated forecast. Tap **Preview widget**.
 2. Long-press an empty spot on your home screen. Open **Widgets → Now Brief** and add **Home · Original or Landscape**.
 3. Drag the edges to resize it. With **Landscape → Auto**, the artwork adapts to the available space.
 
@@ -67,25 +58,23 @@ For background alerts on v1.3.3 or later, open Now Brief once, leave **Automatic
 2. On a supported Galaxy device, enable **LockStar** in **Good Lock**. Open the lock-screen editor and choose **LockStar → App Widgets → Now Brief**.
 3. Select **Rotating highlights** and tap **Add widget**. Older versions call the wide greeting pill **Now Brief Gradient**. Drag it into place, save the layout and wake your phone to check it.
 
-| Choose a widget | Set the card order | Place it in LockStar |
-| :---: | :---: | :---: |
-| <a href="docs/screenshots/launcher.png"><img src="docs/screenshots/launcher.png" width="260" alt="Choose Landscape at the top or tap Customize under Lock screen"></a> | <a href="docs/screenshots/rotation.png"><img src="docs/screenshots/rotation.png" width="260" alt="Adjust pill height, style and timing for individual cards"></a> | <a href="docs/screenshots/lockstar.png"><img src="docs/screenshots/lockstar.png" width="260" alt="Select App Widgets in the LockStar menu"></a><br><a href="docs/screenshots/add-widget.png"><img src="docs/screenshots/add-widget.png" width="260" alt="Tap Add widget on the greeting pill"></a><br><a href="docs/screenshots/resize.png"><img src="docs/screenshots/resize.png" width="260" alt="Drag the corner handles to resize the widget"></a> |
-
-[Widget styles and sizing](docs/customization.md) · [LockStar walkthrough with pictures](docs/lockscreen.md) · [Card order and timing](docs/brief/smart-cards.md)
+[Widget styles and sizing](docs/customization.md) · [LockStar walkthrough](docs/lockscreen.md) · [Card order and timing](docs/brief/smart-cards.md)
 
 ## Show the ongoing brief notification
 
-1. Open **Settings → General Settings → Notification Permission** and allow notifications.
+1. Open **Settings → General → Notifications** and allow notifications.
 2. Return to Now Brief. Leave **Lock-screen overlay** off for the standard notification. The optional floating chip requires permission to display over other apps.
 3. Tap **Start**. If Android opens permission settings, return and tap **Start** again. Look for **Active** and a **Stop** button. Stopping the service leaves your LockStar widget in place.
 
 ## Personalize your brief
 
+Tap the list icon at the top of **Settings** to jump to a section. For event names in a personalized plan, connect your calendar and enable **AI & personalization → Personal insights → Calendar** with Gemini set up.
+
 | What you want | Where to go |
 | --- | --- |
 | Change your greeting or language | In [AI & personalization](docs/customization.md#routines-and-language), set a preferred name and choose English, Filipino or Taglish. Refresh the brief. |
 | Review your activity | Tap the daily activity card to open **Vitals**. If readings are missing, check [Health Connect access](docs/troubleshooting.md). |
-| Read local stories | Open [News](docs/screenshots/news.png) and tap a headline to read the publisher’s story. |
+| Read local stories | Open **News** and tap a headline to read the publisher’s story. |
 | Get generated suggestions | [Connect a Gemini key](docs/api-configuration.md) and review [what gets shared](PRIVACY.md#personal-insights). |
 
 ## Help and credits

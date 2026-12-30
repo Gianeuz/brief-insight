@@ -4,8 +4,6 @@
 
 Now Brief starts with local summaries. You can leave Gemini off and still use the feed and widgets. Weather and news need internet access to refresh.
 
-<img src="screenshots/gemini.png" width="320" alt="Gemini settings after setup, with connection test, removal and language choices">
-
 1. Open **Settings → AI & personalization → Add API key**. You can also use the Gemini switch to begin setup.
 2. Create a key in [Google AI Studio](https://aistudio.google.com/apikey). Check the project’s quota and billing settings. Keep the key private.
 3. Paste it in the masked field and select **Test & enable**. A short sample request goes to Google. A successful test saves the key encrypted on this device and turns on Gemini.

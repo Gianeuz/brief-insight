@@ -144,32 +144,51 @@ internal fun BriefOpening(state: BriefState, content: BriefContent, entrance: Br
     // Keep urgent local facts visible even when a generated suggestion is available.
     val rainTip = lead?.source == SlideKind.Alert && !signals.outlook.startsWith("Storm") && aiHighlight.isNotBlank()
     val keepLocal = lead != null && !rainTip && (lead.source != SlideKind.Weather || aiHighlight.isBlank())
-    if (highlight != null || aiHighlight.isNotBlank()) {
-        Column(entrance.card(120).fillMaxWidth().padding(top = 12.dp).clip(tile).background(paper).padding(16.dp)) {
+    val battery = personal?.battery.orEmpty()
+    if (keepLocal || aiHighlight.isNotBlank() || plan.isNotBlank() || battery.isNotBlank()) {
+        Column(
+            entrance.card(120).fillMaxWidth().padding(top = 12.dp).clip(tile).background(paper).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
             if (keepLocal && highlight != null) {
-                Text(highlight.title, color = ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                Text(highlight.subtitle, color = ink, fontSize = 15.sp)
-            }
-            if (aiHighlight.isNotBlank()) {
-                if (keepLocal) Spacer(Modifier.height(8.dp))
-                GeminiLabel(if (keepLocal) "Smart highlight" else aiTitle.ifBlank { "Smart highlight" }, accent)
-                Text(aiHighlight, color = ink, fontSize = 15.sp, lineHeight = 21.sp)
-                if (rainTip && highlight != null) {
-                    Text(highlight.subtitle, color = accent, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                Column {
+                    Text(highlight.title, color = ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                    Text(highlight.subtitle, color = ink, fontSize = 15.sp)
                 }
             }
-        }
-    }
-    if (plan.isNotBlank() || !personal?.battery.isNullOrBlank()) {
-        Column(entrance.arrivingCard(210).fillMaxWidth().padding(top = 12.dp).clip(tile).background(paper).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (plan.isNotBlank()) {
-                GeminiLabel(period, accent)
-                Text(plan, color = ink, fontSize = 16.sp, lineHeight = 22.sp)
+            if (aiHighlight.isNotBlank()) {
+                Column {
+                    GeminiLabel(if (keepLocal) "Smart highlight" else aiTitle.ifBlank { "Smart highlight" }, accent)
+                    Text(aiHighlight, color = ink, fontSize = 15.sp, lineHeight = 21.sp)
+                    if (rainTip && highlight != null) {
+                        Text(highlight.subtitle, color = accent, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    }
+                }
             }
-            personal?.battery?.takeIf { it.isNotBlank() }?.let {
-                GeminiLabel("Battery", accent)
-                Text(it, color = ink, fontSize = 15.sp, lineHeight = 21.sp)
+            if (plan.isNotBlank()) {
+                Column {
+                    GeminiLabel(period, accent)
+                    Text(plan, color = ink, fontSize = 16.sp, lineHeight = 22.sp)
+                    if (agenda.granted) {
+                        personal?.plannedEvents(agenda.events, agenda.now)?.forEach { event ->
+                            Row(
+                                Modifier.fillMaxWidth().padding(top = 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text(event.time.orEmpty(), Modifier.alignByBaseline(), color = accent,
+                                    fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                Text(event.title, Modifier.weight(1f).alignByBaseline(), color = ink,
+                                    fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium)
+                            }
+                        }
+                    }
+                }
+            }
+            if (battery.isNotBlank()) {
+                Column {
+                    GeminiLabel("Battery", accent)
+                    Text(battery, color = ink, fontSize = 15.sp, lineHeight = 21.sp)
+                }
             }
         }
     }
