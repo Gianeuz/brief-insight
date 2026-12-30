@@ -20,11 +20,30 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.Lifecycle
 import com.kakao.taxi.service.BriefArt
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import androidx.compose.ui.res.colorResource
+import com.kakao.taxi.R
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
+
+// A null override means "follow the system", so track loading separately.
+// Keep the splash color until both persisted preferences have arrived.
+@Composable
+internal fun rememberBriefTheme(darkOverride: Flow<Boolean?>, oledEnabled: Flow<Boolean>): Pair<Boolean, Boolean>? {
+    val persisted by remember(darkOverride, oledEnabled) {
+        combine(darkOverride, oledEnabled) { dark, oled -> dark to oled }
+    }.collectAsState(initial = null)
+    val theme = persisted
+    if (theme == null) {
+        Box(Modifier.fillMaxSize().background(colorResource(R.color.ic_launcher_background)))
+        return null
+    }
+    return (theme.first ?: androidx.compose.foundation.isSystemInDarkTheme()) to theme.second
+}
 
 @Composable
 internal fun ComponentActivity.BriefTheme(

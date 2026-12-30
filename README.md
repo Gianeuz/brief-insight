@@ -19,16 +19,16 @@
   <a href="PRIVACY.md">Privacy</a>
 </p>
 
-## What’s new in [v1.3.9](https://github.com/Gianeuz/brief-insight/releases/tag/v1.3.9)
+## What’s new in [v1.3.10](https://github.com/Gianeuz/brief-insight/releases/tag/v1.3.10)
 
-- Gemini personal insights can appear while weather, headlines and the general summary are still loading.
-- The brief reads selected health and screen time data in parallel and skips a four-second wait when activity records are empty.
-- Highlights, plans, recaps and battery tips fade in and rise gently as they arrive. Activity and preparation tips animate too.
-- Turn on **Settings → General → Reduce motion** or Android Battery Saver to skip these animations.
+- Choose a city without granting location permission, or use approximate device location. The app asks only when you choose the device option.
+- Change the forecast location from the feed or Weather tab. The widgets use the same selection.
+- The opening feed follows your light, dark and OLED settings.
+- Weather and news load independently. If just one refreshes, the local summary uses the available data.
 
-Enable Gemini and choose sources under **Settings → AI & personalization → Personal insights**. Use **Preview shared data** to check which readings are available. Tasks and goals still work locally without a Gemini key.
+Tap **Choose location** in the brief, or **Change** under an existing forecast. The app no longer defaults to Howrah when it can’t find your location.
 
-[Set up personal insights](docs/api-configuration.md) · [See what each switch shares](PRIVACY.md#personal-insights)
+[Weather setup](docs/installation.md#start-with-the-feed) · [Privacy guide](PRIVACY.md) · [Phone test checklist](docs/testing-1.3.10.md)
 
 ## Update Now Brief
 
@@ -44,7 +44,7 @@ For background alerts on v1.3.3 or later, open Now Brief once, leave **Automatic
 
 1. **Install on Android 12 or newer.** Check [device and app compatibility](docs/installation.md#check-compatibility), then open [Releases](https://github.com/Gianeuz/brief-insight/releases). Under **Assets**, download the signed `.apk` and open it on your phone. If you see only source archives, [build a debug APK](#build-from-source).
 2. **Find the feed.** Launch **Now Brief**, scroll past **Home widget** and **Lock screen**, then tap **Open NowBrief**. You can leave the service inactive and use local summaries without a Gemini key.
-3. **Get a local forecast.** Allow location when prompted. Tap the landscape to see hourly conditions, or scroll to **Full summary** to switch between **Summary**, **Weather**, **News** and **Vitals**.
+3. **Get a local forecast.** Tap **Choose location**. Search for a city or choose **Use device location**. Tap the landscape to see hourly conditions, or scroll to **Full summary** to switch between **Summary**, **Weather**, **News** and **Vitals**.
 
 ## Add a widget
 

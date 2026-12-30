@@ -12,7 +12,7 @@
 
 1. Visit [Brief Insight releases](https://github.com/Gianeuz/brief-insight/releases). Choose a stable release with a signed APK. The source ZIP cannot be installed as an Android app.
 2. Compare its SHA-256 checksum with the release checksum when provided. Open the APK and follow Android’s prompts. Keep Play Protect enabled. Stop if you see a security warning.
-3. Launch **Now Brief**. Tap **Open NowBrief** below the controls. Allow location for a local forecast or leave it off. The app may reuse a previously saved city or show Howrah as its fallback.
+3. Launch **Now Brief**. Tap **Open NowBrief** below the controls. In v1.3.10, tap **Choose location** to search for a city or use approximate device location. You can skip this and still read the news. Tap **Change** below the forecast to switch later.
 4. Tap the forecast for **Weather** or a news heading for **News**. Use the bottom tabs in the detailed view to explore **Summary**, **Weather**, **News** and **Vitals**.
 
 ## Turn on ongoing updates

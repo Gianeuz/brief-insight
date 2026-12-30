@@ -1,6 +1,7 @@
 // Modified by Gianeuz for Brief Insight (2026). See NOTICE.
 package com.kakao.taxi
 
+import com.kakao.taxi.ui.theme.rememberBriefTheme
 import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
@@ -56,6 +57,9 @@ import androidx.compose.ui.unit.*
 import androidx.core.content.ContextCompat
 import com.kakao.taxi.data.model.*
 import com.kakao.taxi.data.repository.NowBriefRepository
+import com.kakao.taxi.data.repository.manualCity
+import com.kakao.taxi.data.repository.canShowForecast
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.kakao.taxi.ui.theme.PixelPulseTheme
 import kotlinx.coroutines.launch
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -106,9 +110,9 @@ class NowBriefActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         setContent {
-            val overrideDark by preferences.darkOverride.collectAsState(initial = null)
-            val isDark = overrideDark ?: androidx.compose.foundation.isSystemInDarkTheme()
-            val isOled by preferences.isOledThemeEnabled.collectAsState(initial = false)
+            val (isDark, isOled) = rememberBriefTheme(
+                preferences.darkOverride, preferences.isOledThemeEnabled
+            ) ?: return@setContent
             val isNeo  by preferences.isNeoThemeEnabled.collectAsState(initial = false)
             PixelPulseTheme(darkTheme = isDark, isOledTheme = isOled, isNeoTheme = isNeo) {
                 BriefAppearance { NowBriefScreen(briefRepository, preferences, isOled, isDark) }
@@ -154,26 +158,40 @@ fun NowBriefScreen(repo: NowBriefRepository, preferences: DataStoreRepository, i
         scope.launch { repo.refreshAll() }
     }
 
-    val locationLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
-    ) { results ->
-        if (results[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
-            results[Manifest.permission.ACCESS_COARSE_LOCATION] == true) {
-            repo.clearLocationCache()
+    var locationPicker by rememberSaveable { mutableStateOf(false) }
+    var selectedCity by remember { mutableStateOf(context.manualCity()) }
+    var weatherEnabled by remember { mutableStateOf(context.canShowForecast()) }
+    if (locationPicker) {
+        MaterialTheme(colorScheme = briefColors(appDark, isOled)) {
+            WeatherLocationPicker(selectedCity, close = { locationPicker = false }) { city ->
+                repo.chooseCity(city)
+                selectedCity = city
+                weatherEnabled = context.canShowForecast()
+                locationPicker = false
+                personalRefresh++
+                scope.launch { repo.refreshAll() }
+            }
         }
-        scope.launch { repo.refreshAll() }
     }
-
-    LaunchedEffect(Unit) {
-        val hasFine   = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION)   == PackageManager.PERMISSION_GRANTED
-        val hasCoarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-        if (!hasFine && !hasCoarse) {
-            locationLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
-        } else {
-            val stale = 15 * 60 * 1000L
-            if (state.error != null || state.lastUpdated == 0L || (System.currentTimeMillis() - state.lastUpdated) > stale)
-                repo.refreshAll()
+    // Never prompt on launch or on return from Settings. Only the explicit device button requests access.
+    LifecycleResumeEffect(repo) {
+        val enabled = context.canShowForecast()
+        val changed = enabled != weatherEnabled
+        weatherEnabled = enabled
+        val current = repo.briefState.value
+        val stale = System.currentTimeMillis() - current.lastUpdated !in 0L until 15 * 60_000L
+        val missingOrRevoked = enabled != (current.weatherAt > 0)
+        val refresh = current.error != null || stale || missingOrRevoked
+        if (changed || (!current.isLoading && refresh && (!locationPicker || current.lastUpdated == 0L))) {
+            scope.launch { repo.refreshAll() }
         }
+        onPauseOrDispose {}
+    }
+    val locationLabel = selectedCity?.name ?: when {
+        !weatherEnabled -> "Choose location"
+        state.weather.forecast.isEmpty() -> "Device location"
+        state.weather.lastKnown -> "Last known · ${state.weather.cityName}"
+        else -> state.weather.cityName
     }
     LaunchedEffect(Unit) {
         while (true) { kotlinx.coroutines.delay(5 * 60 * 1000L); repo.refreshQuoteAndMusic() }
@@ -185,8 +203,8 @@ fun NowBriefScreen(repo: NowBriefRepository, preferences: DataStoreRepository, i
     SideEffect {
         val window = (view.context as android.app.Activity).window
         androidx.core.view.WindowCompat.getInsetsController(window, view).apply {
-            isAppearanceLightStatusBars = !details || !appDark
-            isAppearanceLightNavigationBars = !details || !appDark
+            isAppearanceLightStatusBars = !appDark
+            isAppearanceLightNavigationBars = !appDark
         }
     }
     val motion = LocalBriefMotion.current
@@ -213,10 +231,13 @@ fun NowBriefScreen(repo: NowBriefRepository, preferences: DataStoreRepository, i
                 rememberSharedContentState("forecast"), animatedVisibilityScope = this,
                 boundsTransform = { _, _ -> tween(280, easing = FastOutSlowInEasing) }
             ) else Modifier
-            CompositionLocalProvider(LocalForecastBounds provides forecast) {
+            CompositionLocalProvider(LocalForecastBounds provides forecast,
+                LocalContentColor provides briefColors(appDark, isOled).onSurface) {
                 if (!showDetails) {
                     if (content != null) saved.SaveableStateProvider("feed") {
                         DailyBriefFeed(state, content, onRefresh = ::refreshBrief,
+                            dark = appDark, oled = isOled, weatherEnabled = weatherEnabled,
+                            locationLabel = locationLabel, chooseLocation = { locationPicker = true },
                             onDetail = { page ->
                                 pager.requestScrollToPage(page)
                                 details = true
@@ -227,7 +248,7 @@ fun NowBriefScreen(repo: NowBriefRepository, preferences: DataStoreRepository, i
                     }
                 } else {
                     val detailPalette = briefColors(appDark, isOled).let { colors ->
-                        if (appDark) colors.copy(surfaceContainerHighest = Color(0xE5242C39))
+                        if (appDark) colors
                         else colors.copy(surfaceContainerHighest = Color(0xD9FFFFFF), primary = Color(0xFF2262AB))
                     }
                     val edition = briefEdition()
@@ -239,7 +260,8 @@ fun NowBriefScreen(repo: NowBriefRepository, preferences: DataStoreRepository, i
                     Box(Modifier.fillMaxSize().background(sky)) {
                         MaterialTheme(colorScheme = detailPalette) {
                             Column(Modifier.fillMaxSize().systemBarsPadding().displayCutoutPadding()) {
-                                TopHeader(state.isLoading, state.weather.cityName, appDark,
+                                TopHeader(state.isLoading, locationLabel, appDark,
+                                    chooseLocation = { locationPicker = true },
                                     onBack = { details = false },
                                     onRefresh = ::refreshBrief,
                                     onThemeToggle = { scope.launch { preferences.setDarkOverride(!appDark) } }
@@ -254,9 +276,9 @@ fun NowBriefScreen(repo: NowBriefRepository, preferences: DataStoreRepository, i
                                 }
                                 HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth()) { page ->
                                     when (page) {
-                                        0 -> if (content != null) SummaryTab(state, content, appDark, onRefresh = ::refreshBrief,
+                                        0 -> if (content != null) SummaryTab(state, content, onRefresh = ::refreshBrief,
                                             onDetail = ::navigateTo)
-                                        1 -> WeatherTab(state.weather, state.isLoading)
+                                        1 -> WeatherTab(state.weather, state.isLoading && weatherEnabled, weatherEnabled) { locationPicker = true }
                                         2 -> NewsTab(state.news, state.isLoading,
                                             onRefresh = ::refreshBrief,
                                             onArticleClick = { url ->
@@ -394,7 +416,7 @@ fun ArticleViewer(url: String, title: String, isNeo: Boolean, onClose: () -> Uni
 
 // ─── TOP HEADER ───────────────────────────────────────────────────────
 @Composable
-private fun TopHeader(isLoading: Boolean, cityName: String, isDark: Boolean, onBack: () -> Unit,
+private fun TopHeader(isLoading: Boolean, cityName: String, isDark: Boolean, chooseLocation: () -> Unit, onBack: () -> Unit,
                       onRefresh: () -> Unit, onThemeToggle: () -> Unit) {
     val now by produceState(Date()) {
         while (true) {
@@ -409,7 +431,7 @@ private fun TopHeader(isLoading: Boolean, cityName: String, isDark: Boolean, onB
         IconButton(onClick = onBack) {
             Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back to brief", tint = colors.onSurface)
         }
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f).clickable(onClickLabel = "Change weather location", onClick = chooseLocation)) {
             Text(SimpleDateFormat("EEE, MMM d  ·  h:mm a", locale).format(now),
                 style = MaterialTheme.typography.titleSmall, color = colors.onSurface)
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -493,7 +515,7 @@ private fun BriefNavigation(tabs: List<String>, pager: PagerState, select: (Int)
 
 // ─── TAB 1: SUMMARY ───────────────────────────────────────────────────
 @Composable
-private fun SummaryTab(state: BriefState, content: BriefContent, dark: Boolean,
+private fun SummaryTab(state: BriefState, content: BriefContent,
                        onRefresh: () -> Unit, onDetail: (Int) -> Unit) {
     if (state.isLoading && state.lastUpdated == 0L && content.personal == null) {
         WarmLoadingScreen("Crafting your brief...")
@@ -506,7 +528,7 @@ private fun SummaryTab(state: BriefState, content: BriefContent, dark: Boolean,
         contentPadding = PaddingValues(start = 22.dp, end = 22.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(27.dp)) {
         item {
-            Column { BriefOpening(state, content, entrance, dark) }
+            Column { BriefOpening(state, content, entrance) }
         }
         if (summary.daySummary.isNotBlank()) item {
             Column(entrance.card(360)) {
@@ -1270,24 +1292,19 @@ private fun AirQualityDot(label: String) {
 }
 
 @Composable
-fun WeatherTab(weather: WeatherData, isLoading: Boolean) {
+fun WeatherTab(weather: WeatherData, isLoading: Boolean, enabled: Boolean, chooseLocation: () -> Unit) {
     val hasData = weather.forecast.isNotEmpty()
     if (!hasData) {
         if (isLoading) { WarmLoadingScreen("Fetching weather..."); return }
         Box(Modifier.fillMaxSize(), Alignment.Center) {
-            val context = LocalContext.current
             Column(horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.padding(32.dp)) {
                 Icon(painterResource(R.drawable.ic_brief_cloud), null, Modifier.size(56.dp), tint = MaterialTheme.colorScheme.primary)
-                Text("Weather Unavailable", fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface)
-                Text("Check your connection and location access, then refresh.",
-                    fontSize = 13.sp, textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, lineHeight = 19.sp)
-                Button(onClick = {
-                    try { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                        android.net.Uri.fromParts("package", context.packageName, null))) } catch (_: Exception) {}
-                }) { Text("Open Settings") }
+                Text(if (enabled) "Weather unavailable" else "Set up your forecast",
+                    style = MaterialTheme.typography.titleLarge)
+                Text(if (enabled) "Check your connection and refresh, or choose another location."
+                    else "Choose a city or use your approximate location.", textAlign = TextAlign.Center)
+                Button(onClick = chooseLocation) { Text("Choose location") }
             }
         }
         return
@@ -1295,7 +1312,10 @@ fun WeatherTab(weather: WeatherData, isLoading: Boolean) {
     LazyColumn(Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 21.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        item { DetailTitle("Weather", weather.cityName) }
+        item {
+            DetailTitle("Weather", weather.cityName)
+            TextButton(onClick = chooseLocation) { Text("Change location") }
+        }
         item { ForecastScene(weather, rememberLandscape(weather)) }
         item {
             val insight by produceState("", weather) {

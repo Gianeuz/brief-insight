@@ -7,12 +7,13 @@ import android.graphics.*
 import android.text.TextPaint
 import android.text.TextUtils
 import com.kakao.taxi.service.BriefArt
+import com.kakao.taxi.data.repository.widgetForecastAllowed
 
 internal data class WidgetSky(val code: Int? = null, val report: String = "", val sun: String = "")
 
 internal fun Context.widgetSky(options: SlideOptions): WidgetSky {
     val prefs = getSharedPreferences("brief", 0)
-    if (SlideKind.Weather !in options.cards || !allowed(Manifest.permission.ACCESS_COARSE_LOCATION) ||
+    if (SlideKind.Weather !in options.cards || !widgetForecastAllowed() ||
         System.currentTimeMillis() - prefs.getLong("forecastTime", 0L) !in 0L..5_400_000L) return WidgetSky()
     return WidgetSky(prefs.getInt("skyCode", 0), prefs.getString("weather", "").orEmpty(),
         prefs.getString("sun", "").orEmpty())
