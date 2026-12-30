@@ -42,11 +42,13 @@ import com.kakao.taxi.data.model.*
 import kotlinx.coroutines.*
 import java.time.LocalDate
 
-private val ink = Color(0xff101823)
+private val ink: Color
+    @Composable get() = MaterialTheme.colorScheme.onSurface
 private val accent: Color
-    @Composable get() = if (LocalWallpaper.current) MaterialTheme.colorScheme.primary else Color(0xff265d97)
+    @Composable get() = MaterialTheme.colorScheme.primary
 private val tile = RoundedCornerShape(22.dp)
-private val paper = Color.White.copy(alpha = .78f)
+private val paper: Color
+    @Composable get() = MaterialTheme.colorScheme.surfaceContainerHighest
 
 internal enum class Edition(val title: String, val intro: String, val top: Color, val bottom: Color) {
     Morning("Morning brief", "Start your day with this briefing.", Color(0xffbbdfff), Color(0xffd9f5ff)),
@@ -106,7 +108,7 @@ internal fun rememberBriefContent(state: BriefState, personalRefresh: Int): Brie
     }
     val request = personalRequest(ai, agenda.date, period, personalRefresh)
     val insights = rememberPersonalCards(request, state, signals, reading, agenda)
-    val weather = if (w.forecast.isEmpty()) "" else
+    val weather = if (!fresh || w.forecast.isEmpty()) "" else
         "${w.condition}. High ${w.high}°C, low ${w.low}°C."
     val news = remember(state.news) {
         state.news.filter { it.url.startsWith("https://") || it.url.startsWith("http://") }
@@ -116,7 +118,7 @@ internal fun rememberBriefContent(state: BriefState, personalRefresh: Int): Brie
     val ready = !busy || weather.isNotBlank() || news.isNotEmpty() || insights.cards != null
     val speech = listOf(edition.title, welcome.orEmpty().trimEnd('.'),
         highlight?.let { "${it.title}. ${it.subtitle}" } ?: if (welcome == null) edition.intro else "",
-        state.error?.substringBefore(".").orEmpty(), if (weather.isBlank()) "" else "Weather in ${w.cityName}. $weather", w.nextSunEvent,
+        state.error?.substringBefore(".").orEmpty(), if (weather.isBlank()) "" else "Weather in ${w.cityName}. $weather. ${w.nextSunEvent}",
         news.take(3).joinToString(". ") { it.title }, state.summary.daySummary)
         .filter { it.isNotBlank() }.joinToString(". ")
     return BriefContent(agenda, hour, edition, welcome, daily, fresh, signals, lead,
@@ -124,10 +126,7 @@ internal fun rememberBriefContent(state: BriefState, personalRefresh: Int): Brie
 }
 
 @Composable
-internal fun BriefOpening(state: BriefState, content: BriefContent, entrance: BriefEntrance, dark: Boolean = false) = with(content) {
-    val ink = if (dark) MaterialTheme.colorScheme.onSurface else ink
-    val paper = if (dark) MaterialTheme.colorScheme.surfaceContainerHighest else paper
-    val accent = if (dark) MaterialTheme.colorScheme.primary else accent
+internal fun BriefOpening(state: BriefState, content: BriefContent, entrance: BriefEntrance) = with(content) {
     val headerReady = remember(edition) { ready }
     val period = periodAt(hour)
     val highlight = lead?.slide
@@ -203,21 +202,31 @@ internal fun BriefOpening(state: BriefState, content: BriefContent, entrance: Br
             }
         }
     }
-    if (evening) TomorrowPreview(agenda, state, preparation, entrance, 300, dark)
+    if (evening) TomorrowPreview(agenda, state, preparation, entrance, 300)
 }
 
 @Composable
 internal fun DailyBriefFeed(state: BriefState, content: BriefContent, onRefresh: () -> Unit, onDetail: (Int) -> Unit,
-                            onArticle: (NewsArticle) -> Unit) = with(content) {
+                            onArticle: (NewsArticle) -> Unit, dark: Boolean, oled: Boolean, weatherEnabled: Boolean,
+                            locationLabel: String, chooseLocation: () -> Unit) = with(content) {
     val context = LocalContext.current
     val w = state.weather
     val steps = daily.steps
     val entrance = rememberBriefEntrance(edition, ready)
     val forecastStart = if (evening) 600 else 300
     val scene = rememberLandscape(w)
-    val palette = if (LocalWallpaper.current) dynamicLightColorScheme(context) else lightColorScheme(onSurface = ink)
+    val base = com.kakao.taxi.ui.theme.briefColors(dark, oled)
+    val palette = when {
+        dark && LocalWallpaper.current -> base.copy(primary = dynamicDarkColorScheme(context).primary)
+        dark -> base
+        LocalWallpaper.current -> dynamicLightColorScheme(context).copy(surfaceContainerHighest = Color.White.copy(.78f))
+        else -> base.copy(onSurface = Color(0xff101823), primary = Color(0xff265d97),
+            surfaceContainerHighest = Color.White.copy(.78f))
+    }
+    val background = if (dark) com.kakao.taxi.ui.theme.briefBackground(true, oled)
+        else Brush.verticalGradient(feedColors(edition, scene))
     MaterialTheme(colorScheme = palette) {
-        Column(Modifier.fillMaxSize().background(Brush.verticalGradient(feedColors(edition, scene)))
+        Column(Modifier.fillMaxSize().background(background)
             .systemBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp)
             .padding(top = 55.dp, bottom = 36.dp)) {
             BriefOpening(state, content, entrance)
@@ -226,7 +235,15 @@ internal fun DailyBriefFeed(state: BriefState, content: BriefContent, onRefresh:
                     color = ink, fontWeight = FontWeight.Medium)
             }
             Spacer(Modifier.height(33.dp))
-            if (w.forecast.isNotEmpty()) {
+            if (!weatherEnabled) {
+                Column(Modifier.fillMaxWidth().clip(tile).background(paper).padding(18.dp)) {
+                    Text("Your local forecast", color = ink, style = MaterialTheme.typography.titleMedium)
+                    Text("Pick a city or use your approximate location.", color = ink, fontSize = 14.sp)
+                    Button(onClick = chooseLocation, modifier = Modifier.padding(top = 10.dp)) {
+                        Text("Choose location")
+                    }
+                }
+            } else if (w.forecast.isNotEmpty()) {
                 Column(entrance.card(forecastStart)) {
                     UpdatedAt(state.weatherAt)
                     ForecastScene(w, scene, entrance, forecastStart) { onDetail(1) }
@@ -234,14 +251,16 @@ internal fun DailyBriefFeed(state: BriefState, content: BriefContent, onRefresh:
                 generated?.outfit?.takeIf { it.isNotBlank() && fresh }?.let {
                     Column(entrance.arrivingCard(forecastStart + 120)) { GeminiNote("What to wear", it) }
                 }
-                if (w.defaultCity) {
-                    Text("Using Howrah as the default. Turn on Location and tap here to refresh.",
-                        Modifier.fillMaxWidth().clickable(enabled = !state.isLoading, onClick = onRefresh)
-                            .padding(horizontal = 6.dp, vertical = 9.dp),
-                        color = Color(0xff354969), fontSize = 13.sp, lineHeight = 17.sp)
+                TextButton(onClick = chooseLocation) {
+                    Text(when {
+                        w.lastKnown -> "Last known location · Change"
+                        w.cityId != null -> "Selected city · Change"
+                        else -> "Device location · Change"
+                    })
                 }
             } else {
-                StatusTile(if (busy) "Getting your local forecast…" else "Weather unavailable. Tap to retry.", busy, onRefresh)
+                StatusTile(if (busy) "Getting forecast · $locationLabel" else "Weather unavailable. Tap to retry.", busy, onRefresh)
+                TextButton(onClick = chooseLocation) { Text("Change location") }
             }
             Column(entrance.card(forecastStart + 150)) {
                 TripCard(agenda.events.orEmpty() + agenda.tomorrow.orEmpty(), agenda.now)
@@ -360,7 +379,7 @@ private fun ActivityTile(activity: DailyActivity, entrance: BriefEntrance, open:
             ActivityMetric("Active calories", activity.calories, "500 kcal", Color(0xff9435b5))
         }
         activity.source?.let {
-            Text(it, Modifier.padding(top = 12.dp), color = Color(0xff536375), fontSize = 12.sp,
+            Text(it, Modifier.padding(top = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp,
                 lineHeight = 16.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         }
     }
@@ -371,12 +390,12 @@ private fun RowScope.ActivityMetric(label: String, value: Int?, goal: String, co
     Column(Modifier.weight(1f).border(1.dp, ink.copy(alpha = .10f), RoundedCornerShape(14.dp))
         .padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.heightIn(min = with(LocalDensity.current) { 32.sp.toDp() }), contentAlignment = Alignment.Center) {
-            Text(label, color = color, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+            Text(label, color = if (paper.luminance() < .5f) lerp(color, Color.White, .6f) else color, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                 lineHeight = 16.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         }
         Text(value?.let { "%,d".format(it) } ?: "—", color = ink,
             fontSize = 23.sp, fontWeight = FontWeight.Bold)
-        Text("/ $goal", color = Color(0xff536375), fontSize = 12.sp)
+        Text("/ $goal", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
     }
 }
 
@@ -519,7 +538,7 @@ internal fun AudioBrief(words: String, tint: Color = ink) {
         if (playing) { engine.stop(); playing = false }
         else if (ready) engine.speak(words.take(TextToSpeech.getMaxSpeechInputLength()), TextToSpeech.QUEUE_FLUSH, null, "brief")
         else android.widget.Toast.makeText(context, "Speech is unavailable", android.widget.Toast.LENGTH_SHORT).show()
-    }, modifier = Modifier.size(42.dp).background(Color.White.copy(.44f), CircleShape)) {
+    }, modifier = Modifier.size(48.dp).background(paper, CircleShape)) {
         Icon(if (playing) Icons.Default.Stop else Icons.Default.GraphicEq,
             if (playing) "Stop reading" else "Read brief aloud", tint = tint)
     }
@@ -704,7 +723,7 @@ private fun MusicSuggestions(edition: Edition) {
                 Text(pick.title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, lineHeight = 21.sp)
                 Text(pick.subtitle, color = Color(0xffdedee8), fontSize = 13.sp, lineHeight = 17.sp)
                 Spacer(Modifier.height(13.dp))
-                Text("Open Spotify", color = ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                Text("Open Spotify", color = Color(0xff101823), fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.align(Alignment.End).background(Color.White, CircleShape)
                         .padding(horizontal = 14.dp, vertical = 7.dp))
             }
@@ -726,10 +745,7 @@ internal fun UpdatedAt(time: Long, color: Color = ink) {
 }
 
 @Composable
-private fun TomorrowPreview(agenda: Agenda, state: BriefState, preparation: String, entrance: BriefEntrance, start: Int, dark: Boolean = false) {
-    val ink = if (dark) MaterialTheme.colorScheme.onSurface else ink
-    val paper = if (dark) MaterialTheme.colorScheme.surfaceContainerHighest else paper
-    val accent = if (dark) MaterialTheme.colorScheme.primary else accent
+private fun TomorrowPreview(agenda: Agenda, state: BriefState, preparation: String, entrance: BriefEntrance, start: Int) {
     val forecast = state.weather.preview(agenda.date)
     val events = agenda.tomorrow
     if (forecast == null && events == null && preparation.isBlank()) return

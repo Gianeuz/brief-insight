@@ -8,7 +8,7 @@ Now Brief uses local Android storage for settings, routines, cached content and 
 
 | Feature | Destination and data |
 | --- | --- |
-| Weather and city | Open-Meteo receives coordinates for forecasts and air quality. OpenStreetMap Nominatim receives coordinates to look up a city. A saved location can be reused when no new location is available. The last fallback is Howrah. |
+| Weather and city | Open-Meteo receives your submitted city search and the coordinates used for forecasts and air quality. The selected city is stored locally and works without device permission. With device location, OpenStreetMap Nominatim receives coordinates to look up a city. Device fixes are reused for up to 30 minutes. If a new fix is unavailable, the app can reuse the last fix for up to 24 hours while it has permission. Offline forecasts show their update time. |
 | News and local information | Requests go to Philippine publishers, image hosts and public information sources including PAGASA and DOE. Article views can load third-party web content. News searches may send your query to DuckDuckGo and Wikipedia. |
 | Optional Gemini | Google receives your API key in a request header. The connection test uses a sample. General briefs can include city, weather, date and hour, writing preferences and up to five headlines. Background refreshes can use quota. Confirming a news explanation sends the selected headline and available excerpt. |
 | Updates | By default the app asks GitHub for the latest public release when opened and, with notifications allowed, periodically in the background. Android schedules background checks about every six hours. Opening the download sends a request to GitHub through your browser. Version comparison happens locally. The request does not include your Gemini key or personal brief. Turn this off in **Settings → Software update**. Manual checks still contact GitHub. |
@@ -42,6 +42,6 @@ These choices are separate from Android permissions. Personal insights are exclu
 
 ## Controls and deletion
 
-Android Settings lets you revoke permissions. Revoking location access alone does not erase a saved location. **Stop** ends the ongoing service. Clear app storage to erase local settings, caches and logs you entered, including manually recorded sleep and water. This also resets widgets and preferences.
+Android Settings lets you revoke permissions. Revoking location access stops use of device coordinates for new forecasts. It does not erase the saved fix or disable a manually selected city. **Stop** ends the ongoing service. Clear app storage to erase local settings, caches and logs you entered, including manually recorded sleep and water. This also resets widgets and preferences.
 
 The optional Gemini key is encrypted using Android Keystore and stored in the no-backup directory. Turn Gemini off to pause use, or select **Remove key** to delete the device copy. Revoke exposed keys in Google AI Studio. Cached summaries may remain until refreshed or cleared. Clearing app data cannot remove records held by external providers.

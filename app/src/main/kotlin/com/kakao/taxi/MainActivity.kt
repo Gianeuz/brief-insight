@@ -1,6 +1,7 @@
 // Modified by Gianeuz for Brief Insight (2026). See NOTICE.
 package com.kakao.taxi
 
+import com.kakao.taxi.ui.theme.rememberBriefTheme
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import com.kakao.taxi.ui.theme.BriefTheme
 import com.kakao.taxi.ui.theme.BriefSwitch
@@ -53,9 +54,9 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         setContent {
-            val isOledTheme by preferences.isOledThemeEnabled.collectAsState(initial = false)
-            val overrideDark by preferences.darkOverride.collectAsState(initial = null)
-            val isDarkTheme = overrideDark ?: androidx.compose.foundation.isSystemInDarkTheme()
+            val (isDarkTheme, isOledTheme) = rememberBriefTheme(
+                preferences.darkOverride, preferences.isOledThemeEnabled
+            ) ?: return@setContent
             BriefTheme(isDarkTheme, isOledTheme) {
                 HomeScreen(isDarkTheme)
                 com.kakao.taxi.updates.AutomaticUpdate()

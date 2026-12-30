@@ -9,7 +9,7 @@
 | Nothing appears in Now Bar | Confirm the service says **Active** and notifications are allowed. Check your Galaxy’s live notification settings. Compatibility varies across One UI releases. |
 | LockStar does not list the widget | Open Now Brief once. Reopen LockStar’s **App Widgets** picker and look for the wide pill. A home screen widget picker may show a different list. |
 | Cards seem frozen | Wake the display, try **Next card**, enable at least two cards with data and check power saving. Card timing and content refresh are separate. |
-| Wrong city | Check location access and refresh. A previous location or the Howrah fallback can appear when a current fix is unavailable. |
+| Wrong city | Tap **Change** below the forecast. A selected city stays in use until changed. If the app shows **Last known location**, check device location and refresh or pick a city manually. |
 | Missing health data | Review Health Connect access and your fitness app’s sync. Missing records do not mean zero activity. |
 | No AI summary | Test the key in Settings. Check the quota, connection and availability of current weather and news. Local summaries remain available. |
 | No background alert | Open v1.3.3 or later once. Enable automatic checks and Android notifications, including the Software updates channel. A release already shown in the app won’t send a second alert. |

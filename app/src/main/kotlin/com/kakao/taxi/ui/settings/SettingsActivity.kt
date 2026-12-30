@@ -1,6 +1,7 @@
 // Modified by Gianeuz for Brief Insight (2026). See NOTICE.
 package com.kakao.taxi.ui.settings
 
+import com.kakao.taxi.ui.theme.rememberBriefTheme
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -67,9 +68,9 @@ class SettingsActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            val isOledTheme by viewModel.isOledThemeEnabled.collectAsState(initial = false)
-            val overrideDark by viewModel.darkOverride.collectAsState(initial = null)
-            val dark = overrideDark ?: androidx.compose.foundation.isSystemInDarkTheme()
+            val (dark, isOledTheme) = rememberBriefTheme(
+                viewModel.darkOverride, viewModel.isOledThemeEnabled
+            ) ?: return@setContent
             BriefTheme(dark, isOledTheme) {
                 SettingsScreen()
             }

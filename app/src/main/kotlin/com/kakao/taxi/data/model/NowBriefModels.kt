@@ -12,7 +12,9 @@ data class WeatherData(
     val forecast: List<ForecastHour> = emptyList(),
     val high: Int? = null,
     val low: Int? = null,
-    val defaultCity: Boolean = false,
+    val defaultCity: Boolean = false, // Identifies the legacy fallback in pre-1.3.10 snapshots.
+    val cityId: String? = null,
+    val lastKnown: Boolean = false,
     val nextSunEvent: String = "",
     val condition: String = "Clear",
     val temperature: Double = 0.0,

@@ -30,8 +30,9 @@ import kotlin.math.roundToInt
 
 @Composable
 internal fun InsightPanel(content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(top = 14.dp).background(Color.White.copy(.84f), RoundedCornerShape(22.dp))
-        .padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+    BriefCard(Modifier.fillMaxWidth().padding(top = 14.dp)) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+    }
 }
 
 @Composable

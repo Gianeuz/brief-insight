@@ -5,9 +5,10 @@ import android.Manifest
 import com.kakao.taxi.routinePrefs
 import android.content.Context
 import android.content.pm.PackageManager
-import android.location.LocationListener
+import android.location.Location
+import android.os.CancellationSignal
+import android.os.SystemClock
 import android.location.LocationManager
-import android.os.Bundle
 import android.util.Log
 import androidx.core.content.ContextCompat
 import com.kakao.taxi.data.model.*
@@ -58,7 +59,6 @@ class NowBriefRepository(
     private val _briefState = MutableStateFlow(BriefState(isLoading = false))
     val briefState: StateFlow<BriefState> = _briefState.asStateFlow()
 
-    private var cachedLocation: Triple<Double, Double, String>? = null
 
     private var quoteIndex = (0..99).random()
     private val quotePool = listOf(
@@ -177,9 +177,22 @@ class NowBriefRepository(
 
     fun getNextQuote(): String = quotePool[quoteIndex++ % quotePool.size]
 
-    /** Call this after location permission is granted so the next fetch gets real coordinates. */
-    fun clearLocationCache() {
-        cachedLocation = null
+    // An in-flight refresh must never repopulate the previous city's cards.
+    @Volatile private var selectionVersion = 0L
+    @Synchronized internal fun chooseCity(city: WeatherPlace?) {
+        context.chooseWeatherPlace(city)
+        selectionVersion++
+        _briefState.update { it.forLocation(city?.cityId, context.canShowForecast()) }
+        com.kakao.taxi.BriefHomeWidget.refresh(context)
+        com.kakao.taxi.BriefWidget.refresh(context, false)
+    }
+
+    @Synchronized private fun publishWeather(version: Long, weather: WeatherData): Boolean {
+        if (selectionVersion != version || !context.canShowForecast()) return false
+        _briefState.update { it.copy(weather = weather, weatherAt = System.currentTimeMillis()) }
+        com.kakao.taxi.BriefWidget.cacheWeather(context, weather)
+        com.kakao.taxi.BriefWidget.refresh(context, false)
+        return true
     }
 
     fun getContextualGreeting(): String {
@@ -202,9 +215,13 @@ class NowBriefRepository(
 
     suspend fun refreshAll() = withContext(Dispatchers.IO) {
         refreshLock.withLock {
-            if (!restored) {
-                cache.read()?.let { _briefState.value = it }
-                restored = true
+            val saved = if (restored) null else cache.read()
+            restored = true
+            val version = selectionVersion
+            val city = context.manualCity()
+            val enabled = context.canShowForecast()
+            _briefState.update {
+                if (selectionVersion != version) it else (saved ?: it).forLocation(city?.cityId, enabled)
             }
             if (offline()) {
                 _briefState.update {
@@ -217,32 +234,37 @@ class NowBriefRepository(
             _briefState.update { it.copy(isLoading = true, error = null) }
             try {
                 val newsRequest = async {
-                    try { fetchNews() }
+                    val articles = try { fetchNews() }
                     catch (e: CancellationException) { throw e }
                     catch (e: Exception) { emptyList<NewsArticle>() }
+                    if (articles.isNotEmpty()) {
+                        _briefState.update { it.copy(news = articles, newsAt = System.currentTimeMillis()) }
+                    }
+                    articles
                 }
-                val weather = fetchWeather()
-                if (weather.forecast.isNotEmpty()) {
-                    com.kakao.taxi.BriefWidget.cacheWeather(context, weather)
-                    com.kakao.taxi.BriefWidget.refresh(context, false)
-                    _briefState.update { it.copy(weather = weather, weatherAt = System.currentTimeMillis()) }
-                }
+                val place = city ?: if (enabled) devicePlace() else null
+                val weather = if (place != null && version == selectionVersion) fetchWeather(place) else WeatherData()
+                val received = weather.forecast.isNotEmpty() && publishWeather(version, weather)
                 val news = newsRequest.await()
-                if (news.isNotEmpty()) {
-                    _briefState.update { it.copy(news = news, newsAt = System.currentTimeMillis()) }
+                if (version != selectionVersion) return@withLock
+                val missing = listOfNotNull(
+                    "weather".takeIf { enabled && !received },
+                    "news".takeIf { news.isEmpty() }
+                ).joinToString(" and ")
+                // Build a local summary from this refresh's successes only.
+                val summary = when {
+                    received && news.isNotEmpty() -> fetchGeminiSummary(weather, news)
+                    received || news.isNotEmpty() -> localSummary(if (received) weather else WeatherData(), news,
+                        context.routinePrefs.getString("language", null))
+                    else -> null
                 }
-                // Never generate a current summary from old weather or stale headlines.
-                if (weather.forecast.isNotEmpty() && news.isNotEmpty()) {
-                    val summary = fetchGeminiSummary(weather, news)
-                    val now = System.currentTimeMillis()
-                    _briefState.update { it.copy(summary = summary,
-                        summaryAt = now, lastUpdated = now) }
-                } else {
-                    val missing = listOfNotNull(
-                        "weather".takeIf { weather.forecast.isEmpty() },
-                        "news".takeIf { news.isEmpty() }
-                    ).joinToString(" and ")
-                    _briefState.update { it.copy(error = "Couldn’t refresh $missing. Tap to retry.") }
+                val now = System.currentTimeMillis()
+                _briefState.update {
+                    if (selectionVersion != version) it else it.copy(
+                        summary = summary ?: it.summary,
+                        summaryAt = if (summary != null) now else it.summaryAt,
+                        lastUpdated = if (missing.isEmpty()) now else it.lastUpdated,
+                        error = if (missing.isEmpty()) null else "Couldn’t refresh $missing. Tap to retry.")
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -267,116 +289,42 @@ class NowBriefRepository(
 
     // ── LOCATION ────────────────────────────────────────────────────
 
-    private suspend fun getLocation(): Triple<Double, Double, String> {
-        // 1. Return in-memory cache if available (within same session)
-        cachedLocation?.let { return it }
-
-        return withContext(Dispatchers.IO) {
-            // 2. Try to get a fresh location from device (with 8s timeout)
-            val fresh = tryGetFreshLocation()
-            if (fresh != null) {
-                val city = reverseGeocode(fresh.first, fresh.second)
-                val result = Triple(fresh.first, fresh.second, city)
-                cachedLocation = result
-                try { dataStore.saveLocation(fresh.first, fresh.second, city) } catch (_: Exception) {}
-                return@withContext result
-            }
-
-            // 3. Fall back to last persisted location from DataStore
-            val persisted = try { dataStore.loadLocation() } catch (_: Exception) { null }
-            if (persisted != null) {
-                cachedLocation = persisted
-                return@withContext persisted
-            }
-
-            // 4. Ultimate fallback — do NOT cache this so next call retries
-            Triple(22.5958, 88.2636, "Howrah")
-        }
+    private suspend fun devicePlace(): WeatherPlace? {
+        if (!context.canShowForecast() || context.manualCity() != null) return null
+        val saved = try { dataStore.loadLocation() } catch (_: java.io.IOException) { null }
+        if (saved != null && saved.recent(System.currentTimeMillis(), FIX_LIFETIME)) return saved
+        val fix = try { tryGetFreshLocation() }
+            catch (_: SecurityException) { null }
+            catch (_: IllegalArgumentException) { null }
+        if (fix == null) return saved?.takeIf { it.recent(System.currentTimeMillis(), SAVED_LIFETIME) }
+        if (!context.canShowForecast() || context.manualCity() != null) return null
+        val time = System.currentTimeMillis() - fix.ageMillis()
+        val place = WeatherPlace(reverseGeocode(fix.latitude, fix.longitude), fix.latitude, fix.longitude,
+            fixedAt = time)
+        try { dataStore.saveLocation(place) } catch (_: java.io.IOException) { }
+        return place
     }
 
-    /**
-     * Tries to get a fresh device location.
-     * Uses a dedicated HandlerThread so we never block or deadlock the main thread.
-     * Strategy:
-     *   1. getLastKnownLocation (instant) — use if < 30 min old
-     *   2. requestLocationUpdates with 10s timeout on a background HandlerThread
-     *   3. Return null if both fail (caller will use DataStore fallback)
-     */
-    private suspend fun tryGetFreshLocation(): Pair<Double, Double>? {
-        if (ContextCompat.checkSelfPermission(
-                context, Manifest.permission.ACCESS_COARSE_LOCATION
-            ) != PackageManager.PERMISSION_GRANTED
-        ) {
-            Log.w(TAG, "Location permission not granted")
-            return null
-        }
+    private fun Location.ageMillis() = (SystemClock.elapsedRealtimeNanos() - elapsedRealtimeNanos) / 1_000_000L
 
-        return withContext(Dispatchers.IO) {
-            val lm = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
-
-            // Step 1: check last known from all enabled providers
-            val enabledProviders = try { lm.getProviders(true) } catch (_: Exception) { emptyList() }
-            var best: android.location.Location? = null
-            for (provider in enabledProviders) {
-                val loc = try { lm.getLastKnownLocation(provider) } catch (_: Exception) { null } ?: continue
-                if (best == null || loc.accuracy < best.accuracy) best = loc
-            }
-            if (best != null && (System.currentTimeMillis() - best.time) < 30 * 60 * 1000L) {
-                return@withContext Pair(best.latitude, best.longitude)
-            }
-
-            // Step 2: request a fresh update on a dedicated HandlerThread (avoids main-thread deadlock)
-            val freshLoc = withTimeoutOrNull(12_000L) {
-                suspendCancellableCoroutine<android.location.Location?> { cont ->
-                    // Own looper so we never touch the main thread
-                    val handlerThread = android.os.HandlerThread("LocationFix").also { it.start() }
-                    val handler = android.os.Handler(handlerThread.looper)
-
-                    val listener = object : LocationListener {
-                        override fun onLocationChanged(loc: android.location.Location) {
-                            lm.removeUpdates(this)
-                            handlerThread.quit()
-                            if (cont.isActive) cont.resume(loc)
-                        }
-                        @Deprecated("Deprecated in Java")
-                        override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
-                    }
-
-                    cont.invokeOnCancellation {
-                        try { lm.removeUpdates(listener) } catch (_: Exception) {}
-                        handlerThread.quit()
-                    }
-
-                    // Prefer NETWORK (fast) then GPS (accurate but slow)
-                    val provider = when {
-                        lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
-                        lm.isProviderEnabled(LocationManager.GPS_PROVIDER)     -> LocationManager.GPS_PROVIDER
-                        else -> null
-                    }
-
-                    if (provider != null) {
-                        try {
-                            lm.requestLocationUpdates(provider, 0L, 0f, listener, handlerThread.looper)
-                            Log.d(TAG, "Requested location updates via $provider")
-                        } catch (e: Exception) {
-                            Log.e(TAG, "requestLocationUpdates failed: ${e.javaClass.simpleName}")
-                            handlerThread.quit()
-                            cont.resume(null)
-                        }
-                    } else {
-                        Log.w(TAG, "No location provider enabled")
-                        handlerThread.quit()
-                        cont.resume(null)
-                    }
+    private suspend fun tryGetFreshLocation(): Location? {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION)
+            != PackageManager.PERMISSION_GRANTED) return null
+        val manager = context.getSystemService(LocationManager::class.java)
+        val providers = manager.getProviders(true)
+        // Filter by age before ranking. An old accurate fix must not beat a fresh coarse fix.
+        providers.mapNotNull { manager.getLastKnownLocation(it) }
+            .filter { it.ageMillis() in 0 until FIX_LIFETIME }
+            .minByOrNull { it.ageMillis() }?.let { return it }
+        val provider = listOf(LocationManager.FUSED_PROVIDER, LocationManager.NETWORK_PROVIDER,
+            LocationManager.GPS_PROVIDER).firstOrNull { it in providers } ?: return null
+        return withTimeoutOrNull(8_000L) {
+            suspendCancellableCoroutine<Location?> { continuation ->
+                val signal = CancellationSignal()
+                continuation.invokeOnCancellation { signal.cancel() }
+                manager.getCurrentLocation(provider, signal, context.mainExecutor) { location ->
+                    continuation.resume(location?.takeIf { it.ageMillis() in 0 until FIX_LIFETIME })
                 }
-            }
-
-            val result = freshLoc ?: best
-            if (result != null) {
-                Pair(result.latitude, result.longitude)
-            } else {
-                Log.w(TAG, "Could not resolve fresh location")
-                null
             }
         }
     }
@@ -390,9 +338,12 @@ class NowBriefRepository(
             conn.readTimeout = 8000
             conn.setRequestProperty("User-Agent", "BriefInsight/1.3 (https://github.com/Gianeuz/brief-insight)")
             conn.setRequestProperty("Accept-Language", "en")
-            val code = conn.responseCode
-            val body = if (code in 200..299) conn.inputStream.bufferedReader().use { it.readText() }
-                       else { Log.w(TAG, "Nominatim HTTP $code"); return "Your City" }
+            val body = try {
+                if (conn.responseCode !in 200..299) return "Device location"
+                conn.inputStream.bufferedReader().use { it.readText() }
+            } finally {
+                conn.disconnect()
+            }
             val json = JSONObject(body)
             val addr = json.optJSONObject("address")
 
@@ -406,30 +357,32 @@ class NowBriefRepository(
                 ?: addr?.optString("county")?.takeIf   { it.isNotBlank() }
                 ?: addr?.optString("state")?.takeIf    { it.isNotBlank() }
                 ?: json.optString("display_name").split(",").firstOrNull()?.trim()
-                ?: "Your City"
+                ?: "Device location"
         } catch (e: Exception) {
             Log.e(TAG, "reverseGeocode error")
-            "Your City"
+            "Device location"
         }
     }
 
     // ── WEATHER ─────────────────────────────────────────────────────
 
     internal suspend fun widgetWeather(): WeatherData? {
-        if (offline()) return null
-        val saved = dataStore.loadLocation() ?: return null
-        return fetchWeather(saved)
+        if (offline() || !context.canShowForecast()) return null
+        val saved = context.manualCity() ?: dataStore.loadLocation()?.takeIf {
+            it.recent(System.currentTimeMillis(), SAVED_LIFETIME)
+        } ?: return null
+        return fetchWeather(saved, widget = true)
     }
 
-    private suspend fun fetchWeather(saved: Triple<Double, Double, String>? = null): WeatherData = withContext(Dispatchers.IO) {
+    private suspend fun fetchWeather(place: WeatherPlace, widget: Boolean = false): WeatherData = withContext(Dispatchers.IO) {
         try {
-            val (lat, lon, city) = saved ?: getLocation()
+            val (city, lat, lon) = place
             val url = "https://api.open-meteo.com/v1/forecast?" +
                       "latitude=$lat&longitude=$lon" +
                       "&current=temperature_2m,relative_humidity_2m,apparent_temperature," +
                       "weather_code,wind_speed_10m,precipitation_probability,uv_index,visibility" +
                       "&hourly=temperature_2m,weather_code,is_day&daily=weather_code,precipitation_probability_max,sunrise,sunset,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=2"
-            val json    = JSONObject(httpGet(url, timeout = if (saved == null) 10000 else 2000))
+            val json    = JSONObject(httpGet(url, timeout = if (widget) 2000 else 10000))
             val current = json.getJSONObject("current")
             val daily   = json.getJSONObject("daily")
             val currentCode = current.getInt("weather_code")
@@ -438,11 +391,12 @@ class NowBriefRepository(
             // Fetch Air Quality Index from Open-Meteo AQI endpoint (free, no key needed)
             var aqiValue = 0
             var aqiLabel = ""
-            if (saved == null) try {
+            if (!widget) try {
                 val aqiUrl = "https://air-quality-api.open-meteo.com/v1/air-quality?" +
                     "latitude=$lat&longitude=$lon&current=european_aqi"
                 val aqiJson = JSONObject(httpGet(aqiUrl))
-                aqiValue = aqiJson.optJSONObject("current")?.optInt("european_aqi", 0) ?: 0
+                aqiValue = aqiJson.getJSONObject("current").getInt("european_aqi")
+                require(aqiValue >= 0)
                 aqiLabel = when {
                     aqiValue <= 20  -> "Good"
                     aqiValue <= 40  -> "Fair"
@@ -486,7 +440,8 @@ class NowBriefRepository(
                                 ?.optInt(1, -1)?.takeIf { it in 0..100 })
                     else null
                 },
-                defaultCity = lat == 22.5958 && lon == 88.2636 && city == "Howrah",
+                cityId = place.cityId,
+                lastKnown = place.cityId == null && !place.recent(System.currentTimeMillis(), FIX_LIFETIME),
                 forecast = forecast,
                 high = kotlin.math.round(daily.getJSONArray("temperature_2m_max").getDouble(0)).toInt(),
                 low = kotlin.math.round(daily.getJSONArray("temperature_2m_min").getDouble(0)).toInt(),
@@ -620,20 +575,19 @@ class NowBriefRepository(
         } catch (_: Exception) { 0L }
     }
 
-    /** httpGet that safely handles non-2xx by reading errorStream instead of crashing */
+    /** Each news source can fail independently. */
     private fun httpGetSafe(urlStr: String, headers: Map<String, String> = emptyMap()): String {
         val conn = java.net.URL(urlStr).openConnection() as HttpURLConnection
         conn.requestMethod  = "GET"
         conn.connectTimeout = 12000
         conn.readTimeout    = 12000
         headers.forEach { (k, v) -> conn.setRequestProperty(k, v) }
-        val code = conn.responseCode
-        return if (code in 200..299) {
+        return try {
+            val code = conn.responseCode
+            if (code !in 200..299) throw java.io.IOException("News request HTTP $code")
             conn.inputStream.bufferedReader().use { it.readText() }
-        } else {
-            val err = conn.errorStream?.bufferedReader()?.use { it.readText() } ?: "{}"
-            Log.e(TAG, "News request HTTP $code for ${conn.url.host}")
-            throw Exception("HTTP $code: $err")
+        } finally {
+            conn.disconnect()
         }
     }
 
@@ -724,7 +678,7 @@ class NowBriefRepository(
                 greeting       = getContextualGreeting(),
                 weatherSummary = weatherLine,
                 weatherAdvice  = adviceLine,
-                daySummary     = "Here's your brief for today. Stay on top of the weather and take care of yourself.",
+                daySummary     = localSummary(weather, news, choice).daySummary,
                 newsSummary    = newsSummaryFallback,
                 quote          = getNextQuote(),
                 tips           = listOf("Start your day with a glass of water.", "Take short breaks to recharge.", "Focus on one task at a time."),
@@ -743,7 +697,7 @@ class NowBriefRepository(
         conn.connectTimeout = timeout
         conn.readTimeout    = timeout
         headers.forEach { (k, v) -> conn.setRequestProperty(k, v) }
-        return conn.inputStream.bufferedReader().use { it.readText() }
+        return try { conn.inputStream.bufferedReader().use { it.readText() } } finally { conn.disconnect() }
     }
 
     private class LocalBrief : Exception()

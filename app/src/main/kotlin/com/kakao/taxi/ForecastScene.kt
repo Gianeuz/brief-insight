@@ -86,8 +86,9 @@ internal fun ForecastScene(
                 SkyView(it, Modifier.fillMaxSize())
             }
             Column(Modifier.fillMaxWidth(.66f).padding(start = 18.dp, top = 16.dp, bottom = 13.dp)) {
-                Text(w.cityName, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Medium,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val heading = if (w.cityId == null) w.cityName else w.cityName.substringBefore(',')
+                Text(heading, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Medium,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text("${w.temperature.roundToInt()}°C", color = Color.White, fontSize = 40.sp,
                     lineHeight = 46.sp, fontWeight = FontWeight.Medium)
                 Text(w.condition, color = Color.White, fontSize = 15.sp)

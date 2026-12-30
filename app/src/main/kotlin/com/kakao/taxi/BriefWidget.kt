@@ -69,7 +69,7 @@ class BriefWidget : AppWidgetProvider() {
             }
             val p = app.getSharedPreferences("brief", 0)
             if ((SlideKind.Weather in options || SlideKind.Alert in options) &&
-                app.allowed(Manifest.permission.ACCESS_COARSE_LOCATION) &&
+                app.canShowForecast() &&
                 System.currentTimeMillis() - p.getLong("forecastTime", 0) > 25 * 60000L) {
                 koin.get<NowBriefRepository>().widgetWeather()?.let { cacheWeather(app, it); changed = true }
             }
@@ -80,9 +80,10 @@ class BriefWidget : AppWidgetProvider() {
         }
 
         fun cacheWeather(app: Context, w: WeatherData) {
-            if (w.defaultCity || w.forecast.isEmpty()) return
+            if (w.defaultCity || w.forecast.isEmpty() || w.cityId != app.manualCity()?.cityId || !app.canShowForecast()) return
             val alert = w.outlook()
             app.getSharedPreferences("brief", 0).edit()
+                .putString("forecastCity", w.cityId)
                 .putString("weather", "${w.temperature.roundToInt()}°C · ${w.condition}")
                 .putString("details", "Rain ${w.rainChance}% · Humidity ${w.humidity}%")
                 .putInt("skyCode", w.forecast.first().code)
@@ -99,7 +100,7 @@ class BriefWidget : AppWidgetProvider() {
         internal fun cards(app: Context, o: SlideOptions, art: BriefArt): List<Pair<Slide, Int>> {
             val p = app.getSharedPreferences("brief", 0)
             val now = System.currentTimeMillis()
-            val local = app.allowed(Manifest.permission.ACCESS_COARSE_LOCATION) &&
+            val local = app.widgetForecastAllowed() &&
                 now - p.getLong("forecastTime", 0) in 0L..5400000L
             val today = LocalDate.now()
             val events = if (SlideKind.Events in o.cards && app.allowed(Manifest.permission.READ_CALENDAR))

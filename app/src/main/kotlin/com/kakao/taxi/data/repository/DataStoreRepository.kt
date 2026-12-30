@@ -30,6 +30,7 @@ class DataStoreRepository(private val dataStore: DataStore<Preferences>) {
         // Persisted location so app remembers last known position across restarts
         val KEY_LAST_LAT    = stringPreferencesKey("key_last_lat")
         val KEY_LAST_LON    = stringPreferencesKey("key_last_lon")
+        val KEY_FIX_TIME = longPreferencesKey("key_fix_time")
         val KEY_LAST_CITY   = stringPreferencesKey("key_last_city")
 
         // Hydration — resets at midnight via date check
@@ -106,22 +107,21 @@ class DataStoreRepository(private val dataStore: DataStore<Preferences>) {
         dataStore.edit { preferences -> preferences[KEY_NEO_THEME] = enabled }
     }
 
-    suspend fun saveLocation(lat: Double, lon: Double, city: String) {
-        dataStore.edit { preferences ->
-            preferences[KEY_LAST_LAT]  = lat.toString()
-            preferences[KEY_LAST_LON]  = lon.toString()
-            preferences[KEY_LAST_CITY] = city
+    internal suspend fun saveLocation(place: WeatherPlace) {
+        dataStore.edit {
+            it[KEY_LAST_LAT] = place.latitude.toString()
+            it[KEY_LAST_LON] = place.longitude.toString()
+            it[KEY_LAST_CITY] = place.name
+            it[KEY_FIX_TIME] = place.fixedAt
         }
     }
 
-    suspend fun loadLocation(): Triple<Double, Double, String>? {
-        return try {
-            val prefs = dataStore.data.first()
-            val lat  = prefs[KEY_LAST_LAT]?.toDoubleOrNull()  ?: return null
-            val lon  = prefs[KEY_LAST_LON]?.toDoubleOrNull()  ?: return null
-            val city = prefs[KEY_LAST_CITY]                   ?: return null
-            Triple(lat, lon, city)
-        } catch (e: Exception) { null }
+    internal suspend fun loadLocation(): WeatherPlace? {
+        val prefs = dataStore.data.first()
+        return WeatherPlace(prefs[KEY_LAST_CITY] ?: return null,
+            prefs[KEY_LAST_LAT]?.toDoubleOrNull() ?: return null,
+            prefs[KEY_LAST_LON]?.toDoubleOrNull() ?: return null,
+            fixedAt = prefs[KEY_FIX_TIME] ?: return null).takeIf { it.valid() }
     }
 
     /** Water cups — auto-resets if saved date != today */
