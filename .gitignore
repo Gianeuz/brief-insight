@@ -49,7 +49,6 @@ google-services.json
 *.apks
 .private/
 .review/
-docs/screenshots/raw/
 *.log
 *.hprof
 Thumbs.db
@@ -84,15 +83,28 @@ Thumbs.db
 .github
 /rust-core/target/
 
-# Store local captures in .private/previews/. Ignore new exports at the root too.
-# Keep app assets and public guide images under docs/screenshots/ tracked.
+# Keep local captures and generated previews out of Git.
+# Store private exports in .private/previews/.
+/docs/screenshots/
+/docs/brief/preview.svg
+/docs/previews/
+/docs/videos/
+/previews/
+/preview/
+/screenshots/
+/recordings/
+/videos/
 /*.png
 /*.jpg
 /*.jpeg
 /*.webp
-/*.gif
-/*.mp4
-/*.webm
-/*.mov
 /*-preview.*
+*.gif
+*.mp4
+*.webm
+*.mov
+*.mkv
+!/app/src/**/res/**/*.gif
+!/app/src/**/res/**/*.mp4
+!/app/src/**/res/**/*.webm
 /tools/release-1.3.2.sh

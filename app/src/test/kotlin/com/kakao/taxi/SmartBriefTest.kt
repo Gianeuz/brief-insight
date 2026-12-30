@@ -26,6 +26,22 @@ class SmartBriefTest {
         assertEquals("Goal reached", Signals(steps = 8000).highlights().single().slide.title)
     }
 
+    @Test fun greetingAndHighlightStillRotateWithoutLiveSignals() {
+        val highlights = Signals().highlights()
+        val cards = listOf(
+            SlideKind.Greeting to Slide("Morning brief"),
+            SlideKind.Highlight to widgetHighlight(highlights)
+        )
+        assertEquals(Slide("Now Brief", "Get today’s highlight"), cards.last().second)
+        assertEquals(cards, rotateCards(cards, highlights, smart = true))
+        assertEquals(cards, rotateCards(cards, highlights, smart = false))
+    }
+
+    @Test fun liveHighlightReplacesWidgetPrompt() {
+        val highlights = Signals(battery = 10, eventTime = "4 PM").highlights()
+        assertEquals(Slide("Charge soon", "10% battery left"), widgetHighlight(highlights))
+    }
+
     @Test fun smartRotationPromotesUrgentCardAndPreservesManualMode() {
         val highlights = Signals(battery = 12).highlights()
         val cards = listOf(SlideKind.Greeting to Slide("Hi"), SlideKind.Weather to Slide("Clear"),

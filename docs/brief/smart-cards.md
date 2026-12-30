@@ -2,7 +2,7 @@
 
 Open **Now Brief → Lock screen → Customize**. Changes apply immediately to all copies of the Gradient widget, including LockStar. The 2×1 **Now brief** shortcut has separate artwork.
 
-- Enter a first name for personal greetings. Leave the field empty for the original greeting.
+- Enable **Time of day greeting** and **Smart highlight** to alternate between the greeting and the most relevant available highlight. If there’s no live suggestion, the second card shows **Now Brief** and **Get today’s highlight**.
 - Choose Classic, Landscape, Glass or Minimal. Glass uses translucent shading and a rim. Opacity changes the background only. Matching the wallpaper uses the Android system accent palette.
 - In **Card rotation**, move a card with the arrows or tap its timer to choose 5, 10, 15, 30 or 60 seconds. The time ranges show the schedule when all enabled cards have data. The sequence repeats while the widget is visible. Android may pause or restart it when the screen turns off.
 - The initial order is greeting, highlight, weather, battery and then any other enabled cards, each for five seconds. Your previous card permissions and switches are preserved. Disable a card with its switch and turn it back on under **Available cards**. **Reset order and timing** keeps the current switches.

@@ -9,12 +9,22 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
+import com.kakao.taxi.ui.theme.BriefSwitch
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.google.gson.Gson
 import java.time.LocalTime
@@ -25,9 +35,38 @@ private fun Routine.clock() = LocalTime.of(minute / 60, minute % 60)
 
 @Composable
 internal fun BriefChoices(items: List<String>, selected: String, choose: (Int) -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        items.forEachIndexed { index, value ->
-            FilterChip(value == selected, { choose(index) }, { Text(value) })
+    val style = MaterialTheme.typography.labelLarge
+    val measurer = rememberTextMeasurer()
+    val colors = MaterialTheme.colorScheme
+    BoxWithConstraints(Modifier.fillMaxWidth().selectableGroup()) {
+        // Fit whole labels first, then distribute the remaining space evenly.
+        val gap = 6.dp
+        val widest = with(LocalDensity.current) {
+            items.maxOf { measurer.measure(it, style).size.width }.toDp() + 18.dp
+        }
+        val capacity = ((maxWidth + gap) / (widest + gap)).toInt().coerceIn(1, items.size)
+        val rows = (items.size + capacity - 1) / capacity
+        val columns = (items.size + rows - 1) / rows
+        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+            items.indices.chunked(columns).forEach { indices ->
+                Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                    indices.forEach { index ->
+                        val active = items[index] == selected
+                        Surface(
+                            selected = active, onClick = { choose(index) },
+                            modifier = Modifier.weight(1f).semantics { role = Role.RadioButton },
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (active) colors.primary else colors.onSurface.copy(alpha = 0.055f),
+                            contentColor = if (active) colors.onPrimary else colors.onSurface
+                        ) {
+                            Box(Modifier.heightIn(min = 48.dp).padding(8.dp), contentAlignment = Alignment.Center) {
+                                Text(items[index], style = style, textAlign = TextAlign.Center)
+                            }
+                        }
+                    }
+                    repeat(columns - indices.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
         }
     }
 }
@@ -63,12 +102,18 @@ internal fun RoutineSettings() {
         }
         rules.forEach { rule ->
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f).clickable { editing = rule }.padding(vertical = 8.dp)) {
+                Column(Modifier.weight(1f).clickable(onClickLabel = "Edit routine") { editing = rule }.heightIn(min = 48.dp).padding(end = 10.dp, top = 8.dp, bottom = 8.dp)) {
                     Text(rule.note.ifBlank { rule.action.title }, style = MaterialTheme.typography.titleMedium)
                     Text(rule.trigger.title + if (rule.scheduled) " · ${rule.clock()}" else "",
                         style = MaterialTheme.typography.bodySmall)
                 }
-                Switch(rule.enabled, { on -> save(rules.map { if (it.id == rule.id) it.copy(enabled = on) else it }) })
+                Box(Modifier.semantics(mergeDescendants = true) {
+                    contentDescription = rule.note.ifBlank { rule.action.title }
+                }) {
+                    BriefSwitch(rule.enabled) { on ->
+                        save(rules.map { if (it.id == rule.id) it.copy(enabled = on) else it })
+                    }
+                }
             }
         }
         OutlinedButton({
@@ -92,7 +137,6 @@ internal fun RoutineSettings() {
             TextButton({ context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                 Uri.parse("package:${context.packageName}"))) }) { Text("Allow calendar access") }
         }
-        HorizontalDivider()
     }
     editing?.let { rule ->
         val existing = rules.any { it.id == rule.id }

@@ -116,7 +116,7 @@ class BriefWidget : AppWidgetProvider() {
             val available = o.order.filter { it in o.cards }.mapNotNull { kind ->
                 val slide = when (kind) {
                     SlideKind.Greeting -> greeting(art, o.name)
-                    SlideKind.Highlight -> highlights.firstOrNull()?.slide
+                    SlideKind.Highlight -> widgetHighlight(highlights)
                     SlideKind.Weather -> weather("weather").takeIf { it.isNotBlank() }?.let { Slide("Now Brief", it) }
                     SlideKind.Alert -> signals.outlook.takeIf { it.isNotBlank() }?.let { Slide("Weather outlook", it) }
                     SlideKind.Events -> upcoming?.let { Slide(clock(it.begin), it.title) }

@@ -17,9 +17,7 @@
 
 ## Turn on ongoing updates
 
-<img src="screenshots/service.png" width="300" alt="Active service, Stop button, overlay control and Open NowBrief">
-
-1. In **Settings → General Settings**, open **Notification Permission** and allow notifications if needed.
+1. In **Settings → General**, open **Notifications** and allow notifications if needed.
 2. Return to the launcher. Turn off **Lock-screen overlay** for the standard live notification. For the optional floating chip, enable the overlay and review Android’s display-over-other-apps permission.
 3. Tap **Start**. If Android opens permission settings, return and tap **Start** again. **Active** and **Stop** confirm that the service is running.
 4. Use **Stop** to end the service. [LockStar widget placement](lockscreen.md) is managed separately.
@@ -32,13 +30,9 @@
 
 Open Now Brief after installation. Under **Settings → Software update**, leave **Automatic update checks** on. The launcher and daily brief check for a newer stable APK when opened, with a 15-minute pause after a successful check. Failed checks can retry on the next open.
 
-Allow notifications under **Settings → General Settings** to get background alerts. Android schedules a check about every six hours when connected and can delay it to save power. The ongoing brief service can stay off. A new release can trigger one notification if the app hasn’t already shown its dialog. Tap the notification to open the release on GitHub.
+Allow notifications under **Settings → General** to get background alerts. Android schedules a check about every six hours when connected and can delay it to save power. The ongoing brief service can stay off. A new release can trigger one notification if the app hasn’t already shown its dialog. Tap the notification to open the release on GitHub.
 
 The in-app dialog shows your installed version, the available version and up to four highlights.
-
-<a href="screenshots/update.png"><img src="screenshots/update.png" width="300" alt="Now Brief update dialog with four release highlights, Download APK, Remind me later and Skip this version"></a>
-
-*The emulator uses a test build with an older version number to show how a real GitHub release appears.*
 
 - **Download APK** opens the GitHub download in your browser. Open the file and confirm the update in Android.
 - **Remind me later** pauses the dialog for 24 hours. Dismissing it has the same effect.

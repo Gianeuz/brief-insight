@@ -122,12 +122,20 @@ internal fun JsonObject.line(key: String, max: Int = 550): String =
 
 internal data class PersonalCards(
     val title: String, val highlight: String, val plan: String, val tomorrow: String,
-    val activity: String, val battery: String
-)
+    val activity: String, val battery: String,
+    val nextStart: String? = null
+) {
+    // Match the calendar time used for this plan, never a time inferred from generated prose.
+    fun plannedEvents(events: List<TodayEvent>?, now: Long): List<TodayEvent> {
+        if (plan.isBlank() || nextStart == null) return emptyList()
+        return events.orEmpty().filter { it.time == nextStart && (it.begin > now || it.end > now) }
+    }
+}
 
 internal fun personalCards(result: JsonObject, facts: Map<String, Any>) = PersonalCards(
     result.line("highlightTitle", 70), result.line("highlight", 240), result.line("plan"),
     result.line("tomorrow").takeIf { "tomorrow" in facts || "tomorrowCount" in facts }.orEmpty(),
     result.line("activity").takeIf { "steps" in facts || "exerciseMinutes" in facts || "activeKcal" in facts }.orEmpty(),
-    result.line("battery").takeIf { "batteryPercent" in facts }.orEmpty()
+    result.line("battery").takeIf { "batteryPercent" in facts }.orEmpty(),
+    nextStart = facts["nextStart"] as? String
 )

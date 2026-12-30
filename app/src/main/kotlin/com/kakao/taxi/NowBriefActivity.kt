@@ -469,7 +469,7 @@ private fun BriefNavigation(tabs: List<String>, pager: PagerState, select: (Int)
                 val amount = (1f - abs(position - index)).coerceIn(0f, 1f)
                 val ink = androidx.compose.ui.graphics.lerp(colors.onSurfaceVariant, colors.onSecondaryContainer, amount)
                 Column(Modifier.weight(1f).clip(RoundedCornerShape(28.dp))
-                    .selectable(selected, role = Role.Tab) { select(index) }
+                    .selectable(selected, interactionSource = null, indication = null, role = Role.Tab) { select(index) }
                     .padding(vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(icons[index], null, Modifier.size(22.dp).graphicsLayer {
                         scaleX = 1f + .08f * amount

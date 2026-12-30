@@ -27,6 +27,19 @@ class GeminiBriefTest {
         }
     }
 
+    @Test fun plannerMatchesOnlyCalendarEventsAtTheOriginalStartTime() {
+        val json = JsonParser.parseString("""{"plan":"Start at 9 AM."}""").asJsonObject
+        val plan = personalCards(json, facts(Sharing(calendar = true)))
+        val simultaneous = event.copy(id = 457, title = "Second task")
+        val later = event.copy(begin = 500, end = 600, time = "10 AM")
+        val events = listOf(event.copy(time = null), event, simultaneous, later)
+        assertEquals(listOf(event, simultaneous), plan.plannedEvents(events, 100))
+        assertTrue(plan.plannedEvents(events, 400).isEmpty())
+        assertTrue(plan.plannedEvents(listOf(later), 100).isEmpty())
+        assertTrue(plan.plannedEvents(null, 100).isEmpty())
+        assertTrue(personalCards(json, emptyMap()).plannedEvents(events, 100).isEmpty())
+    }
+
     @Test fun activityDoesNotShareEstimatesOrOtherSignals() {
         assertEquals(mapOf<String, Any>("steps" to 9010, "stepsRemaining" to 0, "stepGoal" to 8000, "yesterdaySteps" to 2000L),
             facts(Sharing(activity = true), DailyActivity(9010)))

@@ -15,10 +15,19 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.rounded.*
@@ -26,6 +35,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -81,18 +91,69 @@ class SettingsActivity : ComponentActivity() {
             }
         }
 
+        val sections = listOf(
+            Section(stringResource(R.string.settings_category_general), Icons.Rounded.Tune, Color(0xFF2254AE)) {
+                GeneralSection(viewModel)
+            },
+            Section("AI & personalization", Icons.Rounded.AutoAwesome, Color(0xFF6741A6)) {
+                com.kakao.taxi.GeminiSettings()
+            },
+            Section("Home widget", Icons.Rounded.Widgets, Color(0xFF126B53)) {
+                com.kakao.taxi.HomeWidgetOptions()
+            },
+            Section("Routines & commute", Icons.Rounded.Schedule, Color(0xFF2457A0)) {
+                com.kakao.taxi.RoutineSettings()
+            },
+            Section("Health data", Icons.Rounded.Favorite, Color(0xFFB02754)) {
+                HealthSourceSection(viewModel)
+            },
+            Section(stringResource(R.string.settings_category_background), Icons.Rounded.BatteryChargingFull, Color(0xFF126B53)) {
+                BackgroundSection(viewModel)
+            },
+            Section("Software update", Icons.Rounded.SystemUpdate, Color(0xFF2254AE)) {
+                com.kakao.taxi.updates.SoftwareUpdate()
+            },
+            Section(stringResource(R.string.settings_category_about), Icons.Rounded.Info, Color(0xFF7145BA)) {
+                AboutSection()
+            }
+        )
+        val list = rememberLazyListState()
+        val scope = rememberCoroutineScope()
+        val focus = LocalFocusManager.current
+        var menu by remember { mutableStateOf(false) }
         Scaffold(
             containerColor = Color.Transparent,
             contentColor = MaterialTheme.colorScheme.onSurface,
             topBar = {
                 TopAppBar(
                     title = {
-                        Text(stringResource(R.string.title_settings), fontSize = 30.sp,
-                            fontWeight = FontWeight.SemiBold, letterSpacing = (-0.9).sp)
+                        Text(stringResource(R.string.title_settings), style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.SemiBold)
                     },
                     navigationIcon = {
                         IconButton(onClick = { finish() }) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
+                    },
+                    actions = {
+                        Box {
+                            IconButton({ menu = true }) {
+                                Icon(Icons.AutoMirrored.Rounded.FormatListBulleted, "Jump to section")
+                            }
+                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false },
+                                containerColor = MaterialTheme.colorScheme.surface) {
+                                sections.forEachIndexed { index, section ->
+                                    DropdownMenuItem(
+                                        text = { Text(section.title) },
+                                        leadingIcon = { Icon(section.icon, null) },
+                                        onClick = {
+                                            menu = false
+                                            focus.clearFocus()
+                                            scope.launch { list.scrollToItem(index) }
+                                        }
+                                    )
+                                }
+                            }
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
@@ -100,72 +161,46 @@ class SettingsActivity : ComponentActivity() {
             }
         ) { padding ->
             LazyColumn(
-                modifier = Modifier.fillMaxSize().padding(padding),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                state = list,
+                modifier = Modifier.padding(padding).consumeWindowInsets(padding).imePadding()
+                    .fillMaxSize().wrapContentWidth().widthIn(max = 680.dp),
+                contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                item {
-                    SettingsCard(stringResource(R.string.settings_category_general), Icons.Rounded.Tune,
-                        Color(0xFFDCEAFF), Color(0xFF2254AE)) {
-                        GeneralSection(viewModel)
-                    }
-                }
-                item {
-                    SettingsCard("AI & personalization", Icons.Rounded.AutoAwesome,
-                        Color(0xFFEDE5FF), Color(0xFF6741A6)) {
-                        com.kakao.taxi.GeminiSettings()
-                    }
-                }
-                item { com.kakao.taxi.HomeWidgetSettings() }
-                item {
-                    SettingsCard("Routines & commute", Icons.Rounded.Schedule,
-                        Color(0xFFE2EDFF), Color(0xFF2457A0)) {
-                        com.kakao.taxi.RoutineSettings()
-                    }
-                }
-                item {
-                    SettingsCard("Health Data Source", Icons.Rounded.Favorite,
-                        Color(0xFFFFE0EA), Color(0xFFB02754)) {
-                        HealthSourceSection(viewModel)
-                    }
-                }
-                item {
-                    SettingsCard(stringResource(R.string.settings_category_background), Icons.Rounded.BatteryChargingFull,
-                        Color(0xFFCCF4E6), Color(0xFF126B53)) {
-                        BackgroundSection(viewModel)
-                    }
-                }
-                item {
-                    SettingsCard("Software update", Icons.Rounded.SystemUpdate,
-                        Color(0xFFDCEAFF), Color(0xFF2254AE)) {
-                        com.kakao.taxi.updates.SoftwareUpdate()
-                    }
-                }
-                item {
-                    SettingsCard(stringResource(R.string.settings_category_about), Icons.Rounded.Info,
-                        Color(0xFFEBE2FF), Color(0xFF7145BA)) {
-                        AboutSection()
-                    }
+                items(sections.size) { index ->
+                    SettingsCard(sections[index])
                 }
             }
         }
     }
 }
 
+private class Section(
+    val title: String,
+    val icon: ImageVector,
+    val accent: Color,
+    val content: @Composable () -> Unit
+)
+
 @Composable
-private fun SettingsCard(title: String, icon: ImageVector, badge: Color, tint: Color, content: @Composable () -> Unit) {
-    Card(Modifier.fillMaxWidth()) {
+private fun SettingsCard(section: Section) {
+    val colors = MaterialTheme.colorScheme
+    val dark = colors.surface.luminance() < 0.5f
+    val tint = if (dark) androidx.compose.ui.graphics.lerp(section.accent, Color.White, 0.6f) else section.accent
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(contentColor = colors.onSurface)) {
         Row(
-            Modifier.padding(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 6.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Icon(icon, null, Modifier.background(badge, CircleShape)
-                .padding(7.dp).size(19.dp), tint = tint)
-            Text(title, Modifier.semantics { heading() }, fontSize = 19.sp,
-                fontWeight = FontWeight.SemiBold, letterSpacing = (-0.4).sp)
+            Icon(section.icon, null, Modifier.background(tint.copy(alpha = 0.13f), CircleShape)
+                .padding(8.dp).size(20.dp), tint = tint)
+            Text(section.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge,
+                fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
         }
-        content()
+        SectionDivider()
+        section.content()
         Spacer(Modifier.height(6.dp))
     }
 }
@@ -179,9 +214,9 @@ private fun SettingRow(
     trailing: (@Composable () -> Unit)? = null
 ) {
     val colors = MaterialTheme.colorScheme
-    val row = if (onClick == null) modifier else modifier.clickable(onClick = onClick)
+    val row = if (onClick == null) modifier else modifier.clickable(role = Role.Button, onClick = onClick)
     Row(
-        row.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp),
+        row.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 18.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -198,14 +233,16 @@ private fun SettingRow(
 }
 
 @Composable
-private fun SettingSwitch(
+internal fun SettingSwitch(
     value: Boolean,
     onValueChange: (Boolean) -> Unit,
     title: @Composable () -> Unit,
-    summary: @Composable () -> Unit
+    summary: @Composable () -> Unit,
+    enabled: Boolean = true
 ) {
-    SettingRow(title, summary, Modifier.toggleable(value, role = Role.Switch, onValueChange = onValueChange)) {
-        BriefSwitch(value, null)
+    val modifier = Modifier.toggleable(value, enabled = enabled, role = Role.Switch, onValueChange = onValueChange)
+    SettingRow(title, summary, modifier) {
+        Box(Modifier.alpha(if (enabled) 1f else 0.45f)) { BriefSwitch(value, null) }
     }
 }
 
@@ -312,11 +349,11 @@ fun HealthSourceSection(viewModel: SettingsViewModel) {
             onDismissRequest = { showDialog = false },
             title = { Text("Health data source") },
             text = {
-                Column {
+                Column(Modifier.verticalScroll(rememberScrollState()).selectableGroup()) {
                     options.forEach { (key, label) ->
                         Row(
                             Modifier.fillMaxWidth()
-                                .clickable {
+                                .heightIn(min = 48.dp).selectable(mode == key, role = Role.RadioButton) {
                                     view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                                     viewModel.setHealthSourceMode(key)
                                     showDialog = false
@@ -324,10 +361,7 @@ fun HealthSourceSection(viewModel: SettingsViewModel) {
                                 .padding(vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            RadioButton(selected = mode == key, onClick = {
-                                viewModel.setHealthSourceMode(key)
-                                showDialog = false
-                            })
+                            RadioButton(selected = mode == key, onClick = null)
                             Spacer(Modifier.width(8.dp))
                             Text(label)
                         }
@@ -352,11 +386,11 @@ fun GeneralSection(viewModel: SettingsViewModel) {
     val overrideDark by viewModel.darkOverride.collectAsState(initial = null)
     Column(Modifier.padding(horizontal = 18.dp, vertical = 8.dp)) {
         Text("Appearance", style = MaterialTheme.typography.titleMedium)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf("System" to null, "Light" to false, "Dark" to true).forEach { (name, dark) ->
-                FilterChip(selected = overrideDark == dark, onClick = { viewModel.setDarkOverride(dark) },
-                    label = { Text(name) })
-            }
+        Spacer(Modifier.height(6.dp))
+        val modes = listOf(null, false, true)
+        val labels = listOf("System", "Light", "Dark")
+        com.kakao.taxi.BriefChoices(labels, labels[modes.indexOf(overrideDark)]) {
+            viewModel.setDarkOverride(modes[it])
         }
     }
     SettingSwitch(
@@ -380,11 +414,11 @@ fun GeneralSection(viewModel: SettingsViewModel) {
     SettingSwitch(adaptive, {
         adaptive = it
         updateAppearance("adaptive", it)
-    }, { Text("Wallpaper colors") }, { Text("Tint the brief and widgets with your system palette.") })
+    }, { Text("Wallpaper colors") }, { Text("Use wallpaper colors in briefs and widgets.") })
     SettingSwitch(reduced, {
         reduced = it
         updateAppearance("reduceMotion", it)
-    }, { Text("Reduce motion") }, { Text("Pause sky effects and widget animations. Battery Saver also pauses them.") })
+    }, { Text("Reduce motion") }, { Text("Pause sky and widget animations. Battery Saver does this automatically.") })
 
     // ── Stealth mode — hide app icon, access via Quick Settings tile ──────
     val isStealthEnabled by viewModel.isStealthModeEnabled.collectAsState(initial = false)
@@ -407,7 +441,7 @@ fun GeneralSection(viewModel: SettingsViewModel) {
                 if (isStealthEnabled)
                     "App icon hidden. Add the \"Open NowBrief\" tile to Quick Settings to access the app."
                 else
-                    "Hide the app icon from the home screen & app drawer."
+                    "Hide the icon on the home screen and in the app drawer."
             )
         }
     )
@@ -422,7 +456,8 @@ fun GeneralSection(viewModel: SettingsViewModel) {
                     "To open the app afterwards, add the \"Open NowBrief\" tile to your " +
                     "Quick Settings panel (swipe down → edit tiles).\n\n" +
                     "You can turn this off again from this same Settings screen — " +
-                    "use the Quick Settings tile to get back here."
+                    "use the Quick Settings tile to get back here.",
+                    Modifier.verticalScroll(rememberScrollState())
                 )
             },
             confirmButton = {
@@ -441,7 +476,9 @@ fun GeneralSection(viewModel: SettingsViewModel) {
 
     SectionDivider()
 
-    // Permission Indicators
+    Text("Permissions", Modifier.padding(start = 18.dp, top = 14.dp).semantics { heading() },
+        style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+
     val overlayPermissionSummary = if (hasOverlayPermission) {
         stringResource(R.string.settings_permission_granted)
     } else {

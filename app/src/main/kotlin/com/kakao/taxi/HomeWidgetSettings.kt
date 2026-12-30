@@ -43,6 +43,15 @@ internal fun Context.homeChoice() = getSharedPreferences("brief", 0).let {
 
 @Composable
 internal fun HomeWidgetSettings() {
+    Card(Modifier.fillMaxWidth()) {
+        Text("Home widget", Modifier.padding(start = 18.dp, top = 16.dp),
+            style = MaterialTheme.typography.titleLarge)
+        HomeWidgetOptions()
+    }
+}
+
+@Composable
+internal fun HomeWidgetOptions() {
     val context = LocalContext.current
     val art = currentPeriod()
     var choice by remember { mutableStateOf(context.homeChoice()) }
@@ -61,49 +70,54 @@ internal fun HomeWidgetSettings() {
             .putString("homeLayout", value.layout).putString("landscapeSize", value.size).apply()
         BriefHomeWidget.refresh(context)
     }
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Home widget", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                TextButton({ preview = true }) { Text("Preview") }
-            }
-            Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                for (original in listOf(true, false)) {
-                    val selected = choice.original == original
-                    val colors = MaterialTheme.colorScheme
-                    Surface(
-                        modifier = Modifier.weight(1f).selectable(selected, role = Role.RadioButton,
-                            onClick = { save(choice.copy(original = original)) }),
-                        shape = RoundedCornerShape(18.dp),
-                        color = if (selected) colors.primaryContainer else colors.surface,
-                        border = BorderStroke(if (selected) 2.dp else 1.dp,
-                            if (selected) colors.primary else colors.outlineVariant)
-                    ) {
-                        Column(Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            HomeArt(art, options, data, original, !original && choice.size == "Expanded")
-                            Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                RadioButton(selected, onClick = null)
-                                Spacer(Modifier.width(6.dp))
-                                Text(if (original) "Original" else "Landscape",
-                                    style = MaterialTheme.typography.labelLarge)
-                            }
-                        }
+    Column(Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        @Composable
+        fun Option(original: Boolean, modifier: Modifier) {
+            val selected = choice.original == original
+            val colors = MaterialTheme.colorScheme
+            Surface(
+                modifier = modifier.selectable(selected, role = Role.RadioButton,
+                    onClick = { save(choice.copy(original = original)) }),
+                shape = RoundedCornerShape(18.dp),
+                color = if (selected) colors.secondaryContainer else colors.surface,
+                border = BorderStroke(if (selected) 2.dp else 1.dp,
+                    if (selected) colors.primary else colors.outlineVariant)
+            ) {
+                Column(Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    HomeArt(art, options, data, original, !original && choice.size == "Expanded")
+                    Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected, onClick = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (original) "Original" else "Landscape",
+                            style = MaterialTheme.typography.labelLarge)
                     }
                 }
-            }
-            if (choice.original) {
-                Text("The original pill with time-of-day artwork.", Modifier.padding(top = 10.dp),
-                    style = MaterialTheme.typography.bodySmall)
-            } else {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    HomeChoice.sizes.forEach { size ->
-                        FilterChip(choice.size == size, { save(choice.copy(size = size)) }, { Text(size) })
-                    }
-                }
-                if (choice.size == "Auto") Text("Resize the widget to switch between compact and expanded.",
-                    style = MaterialTheme.typography.bodySmall)
             }
         }
+        BoxWithConstraints(Modifier.fillMaxWidth().selectableGroup()) {
+            val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+            if (maxWidth >= 110.dp + 180.dp * scale) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Option(true, Modifier.weight(1f))
+                    Option(false, Modifier.weight(1f))
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Option(true, Modifier.fillMaxWidth())
+                    Option(false, Modifier.fillMaxWidth())
+                }
+            }
+        }
+        if (choice.original) {
+            Text("The original pill with time-of-day artwork.",
+                style = MaterialTheme.typography.bodySmall)
+        } else {
+            BriefChoices(HomeChoice.sizes, choice.size) { save(choice.copy(size = HomeChoice.sizes[it])) }
+            if (choice.size == "Auto") Text("Resize the widget to switch between compact and expanded.",
+                style = MaterialTheme.typography.bodySmall)
+        }
+        OutlinedButton({ preview = true }, Modifier.fillMaxWidth()) { Text("Preview widget") }
     }
     if (preview) AlertDialog(
         onDismissRequest = { preview = false },
