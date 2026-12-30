@@ -36,6 +36,8 @@ Each switch in **Settings → AI & personalization** starts off. When enabled, a
 - **Tasks & reminders** shares separate pending, overdue and completed counts. Task titles and due dates stay local. **Personal goals** shares goal names, daily targets and progress.
 - **Commute** shares the schedule and estimated duration you enter. **About me** shares nonempty occupation, sleep schedule, work schedule, interests and custom instructions. Your preferred greeting name remains local. Avoid putting sensitive information in shared fields.
 
+In v1.5.0, **My tasks** displays task titles and due dates on Today. Hide the card in the feed editor to keep titles off the feed. The separate **Weekly recap** shows task counts and can read up to 15 calendar days of authorized step and sleep totals for local comparisons. The comparison history is not sent to Gemini. The **Daily trends** sharing switch still uses its existing six-day baseline.
+
 Profile, commute, checklist and goal entries are saved in app-private preferences. Turn sharing off to keep entries locally. Clear fields or remove list items and save to delete them. **Preview shared data** builds the current personal prompt locally, without contacting Google. Readings can change before the next request.
 
 These choices are separate from Android permissions. Personal insights are excluded from the saved brief, notifications, widgets and read-aloud text. The app can reuse replies in memory for 30 minutes. Changing a sharing switch, pausing Gemini or removing the key clears that memory cache. Removing the key also turns off all personal sharing options. Daily usage counters store totals on this device.

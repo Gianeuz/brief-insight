@@ -4,7 +4,7 @@
 
 ## Today feed
 
-In v1.4.0, open **Today** and tap the sliders beside the date, or go to **More → Edit Today feed**. Choose the edition at the top. Changes save on this device.
+From v1.4.0 onward, open **Today** and tap the sliders beside the date, or go to **More → Edit Today feed**. Choose the edition at the top. Changes save on this device.
 
 - Drag a handle to change the order. With TalkBack, use the handle’s **Move up** and **Move down** actions.
 - Tap the pin to keep a card above unpinned cards. Drag within either group to reorder it.
@@ -13,6 +13,22 @@ In v1.4.0, open **Today** and tap the sliders beside the date, or go to **More �
 - **Reset this edition** restores one default layout. **Apply to all editions** replaces all four layouts after confirmation.
 
 The greeting, highlights and shortcuts remain available. Hiding a card changes the feed only. Use **More → Settings** for permissions and Gemini sharing. Home and lock screen widgets have separate controls.
+
+## Personal insights in v1.5.0
+
+**My tasks** uses the same checklist as **Personal insights → Manage tasks**. Tap **Add task** or **Add or manage**, enter a title and due date, then save. Tap a row to check it off or reopen it. The soonest unfinished tasks come first. Compact shows two rows and Expanded shows four before **Show all**. Due dates do not schedule notifications. When an upcoming event is within half an hour, the card shows the remaining time alongside your open task count.
+
+**Highlights** appear when the app has relevant local information. Tap the action to open the forecast, Vitals, calendar event, alarms or battery settings. Tap the close icon to dismiss a highlight for this edition in the current session. You can restore dismissed highlights. A new event, impending start, storm or more urgent battery reading can surface again. These controls leave Gemini suggestions and widgets alone.
+
+**Weekly recap** counts tasks by due date. Completing an older task updates its status, without changing the date it was due. The seven-day overview includes today. Comparisons use the seven complete days ending yesterday and the seven before that. Each metric needs at least three weekdays with readings in both weeks. Missing readings are skipped and measured zeros count.
+
+## Phone checks for v1.5.0
+
+1. Update the separate **Now Brief Test** app. Check your pinned cards and find **My tasks** in the feed editor. A previously customized layout may place new cards at the end.
+2. Try offline with no Gemini key. Add a task due yesterday and one due today. Complete the first, restart, reopen it and check the order and weekly count.
+3. Hide **My tasks**, restore it, and try Compact and Expanded. Verify that the same list appears in Settings.
+4. With multiple local highlights, expand, dismiss and restore one. Try its shortcut and return to Today.
+5. Check **Weekly recap** with and without Health Connect access. Verify that missing days do not show as zeros. Try large text and dark mode.
 
 ## Phone checks for v1.4.0
 

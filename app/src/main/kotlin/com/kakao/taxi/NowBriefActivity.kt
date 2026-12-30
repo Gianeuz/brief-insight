@@ -503,7 +503,7 @@ private fun SummaryTab(state: BriefState, content: BriefContent,
         contentPadding = PaddingValues(start = 22.dp, end = 22.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(27.dp)) {
         item {
-            Column { BriefOpening(state, content, entrance) }
+            Column { BriefOpening(state, content, entrance, onDetail) }
         }
         if (summary.daySummary.isNotBlank()) item {
             Column(entrance.card(360)) {

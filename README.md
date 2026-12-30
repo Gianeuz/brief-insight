@@ -19,20 +19,19 @@
   <a href="PRIVACY.md">Privacy</a>
 </p>
 
-## What’s new in [v1.4.0](https://github.com/Gianeuz/brief-insight/releases/tag/v1.4.0)
+## What’s new in [v1.5.0](https://github.com/Gianeuz/brief-insight/releases/tag/v1.5.0)
 
-- Now Brief opens directly on **Today**. Swipe or tap to reach **Weather**, **News**, **Vitals** and **More**.
-- Pull down from the top of Today to refresh. Tap the sliders beside the date to personalize your feed.
-- Pin, reorder or hide cards. Choose **Compact** for shorter previews or **Expanded** for more detail.
-- Save separate layouts for morning, midday, evening and late night, or apply one layout to every edition.
+- Open **My tasks** on Today to add tasks, check them off or reopen them. Tasks are sorted by due date with completed items last.
+- Expand local highlights to see more than one priority, open the relevant app or tab, and dismiss or restore suggestions.
+- See task progress and compare recorded steps and sleep in **Weekly recap**. These features work without Gemini.
 
-[Customize Today](docs/customization.md#today-feed) · [Weather setup](docs/installation.md#start-with-the-feed) · [Privacy guide](PRIVACY.md)
+[Explore personal insights](docs/customization.md#personal-insights-in-v150) · [Customize Today](docs/customization.md#today-feed) · [Weather setup](docs/installation.md#start-with-the-feed) · [Privacy guide](PRIVACY.md)
 
 ## Update Now Brief
 
 **Already installed?** Keep Now Brief installed and choose **Update** when Android opens the signed APK. This preserves your settings and routines.
 
-Open **Settings → Software update → Check for updates**. In v1.4.0, find **Settings** under **More**. On v1.3.3 or later, choose **Download APK**. On v1.3.1 or v1.3.2, choose **Update now** to open GitHub.
+Open **Settings → Software update → Check for updates**. From v1.4.0 onward, find **Settings** under **More**. On v1.3.3 or later, choose **Download APK**. On v1.3.1 or v1.3.2, choose **Update now** to open GitHub.
 
 You can also download the signed APK from the [latest release](https://github.com/Gianeuz/brief-insight/releases/latest). If Android reports a conflict, [check compatibility](docs/installation.md#check-compatibility) before uninstalling anything.
 
@@ -41,7 +40,7 @@ For background alerts on v1.3.3 or later, open Now Brief once, leave **Automatic
 ## Open your first brief
 
 1. **Install on Android 12 or newer.** Check [device and app compatibility](docs/installation.md#check-compatibility), then open [Releases](https://github.com/Gianeuz/brief-insight/releases). Under **Assets**, download the signed `.apk` and open it on your phone. If you see only source archives, [build a debug APK](#build-from-source).
-2. **Find the feed.** In v1.4.0, launch **Now Brief** to see **Today**. On v1.3.10, scroll past the widget previews and tap **Open NowBrief**. You can leave the service inactive and use local summaries without a Gemini key.
+2. **Find the feed.** From v1.4.0 onward, launch **Now Brief** to see **Today**. On v1.3.10, scroll past the widget previews and tap **Open NowBrief**. You can leave the service inactive and use local summaries without a Gemini key.
 3. **Get a local forecast.** Tap **Choose location**. Search for a city or choose **Use device location**. Tap the landscape to see hourly conditions, or scroll to **Full summary** for a detailed briefing.
 
 ## Add a widget
@@ -73,7 +72,7 @@ Tap the list icon at the top of **Settings** to jump to a section. With Gemini s
 | What you want | Where to go |
 | --- | --- |
 | Change your greeting or language | In [AI & personalization](docs/customization.md#routines-and-language), set a preferred name and choose English, Filipino or Taglish. Refresh the brief. |
-| Track a task or daily habit | Expand **Tasks, goals, commute & profile** under **Personal insights**. Choose **Manage tasks** or **Track daily goals**. Due dates flag overdue items without scheduling alerts. |
+| Track a task or daily habit | Open **Today → My tasks** for your checklist. For habits, open **Personal insights → Tasks, goals, commute & profile → Track daily goals**. Due dates flag overdue items without scheduling alerts. |
 | Review your activity | Tap the daily activity card to open **Vitals**. If readings are missing, check [Health Connect access](docs/troubleshooting.md). |
 | Read local stories | Open **News** and tap a headline to read the publisher’s story. |
 | Get generated suggestions | [Connect a Gemini key](docs/api-configuration.md) and review [what gets shared](PRIVACY.md#personal-insights). |

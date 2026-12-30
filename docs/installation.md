@@ -12,13 +12,13 @@
 
 1. Visit [Brief Insight releases](https://github.com/Gianeuz/brief-insight/releases). Choose a stable release with a signed APK. The source ZIP cannot be installed as an Android app.
 2. Compare its SHA-256 checksum with the release checksum when provided. Open the APK and follow Android’s prompts. Keep Play Protect enabled. Stop if you see a security warning.
-3. Launch **Now Brief**. The v1.4.0 build opens **Today** directly. On v1.3.10, tap **Open NowBrief** below the controls. Tap **Choose location** to search for a city or use approximate device location. You can skip this and still read the news. Tap **Change** below the forecast to switch later.
+3. Launch **Now Brief**. Version 1.4.0 and later open **Today** directly. On v1.3.10, tap **Open NowBrief** below the controls. Tap **Choose location** to search for a city or use approximate device location. You can skip this and still read the news. Tap **Change** below the forecast to switch later.
 4. Tap the forecast for **Weather** or a news heading for **News**. Swipe or tap the bottom tabs to switch between **Today**, **Weather**, **News**, **Vitals** and **More**. Open **Full summary** from Today for a longer briefing.
 
 ## Turn on ongoing updates
 
 1. In **Settings → General**, open **Notifications** and allow notifications if needed.
-2. Open **More** in v1.4.0 or return to the launcher in v1.3.10. Turn off **Lock-screen overlay** for the standard live notification. For the optional floating chip, enable the overlay and review Android’s display-over-other-apps permission.
+2. Open **More** in v1.4.0 or later, or return to the launcher in v1.3.10. Turn off **Lock-screen overlay** for the standard live notification. For the optional floating chip, enable the overlay and review Android’s display-over-other-apps permission.
 3. Tap **Start**. If Android opens permission settings, return and tap **Start** again. **Active** and **Stop** confirm that the service is running.
 4. Use **Stop** to end the service. [LockStar widget placement](lockscreen.md) is managed separately.
 

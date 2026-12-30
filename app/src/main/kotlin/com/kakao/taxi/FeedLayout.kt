@@ -23,8 +23,8 @@ import androidx.core.content.edit
 import kotlin.math.abs
 
 internal enum class FeedCard(val title: String) {
-    Weather("Weather"), Trip("Departure"), Calendar("Calendar"), Tomorrow("Tomorrow"),
-    Activity("Daily activity"), Week("Last 7 days"), News("Headlines"),
+    Weather("Weather"), Trip("Departure"), Calendar("Calendar"), Tasks("My tasks"), Tomorrow("Tomorrow"),
+    Activity("Daily activity"), Week("Weekly recap"), News("Headlines"),
     Philippines("Philippine updates"), Music("Music"), Summary("Daily summary")
 }
 
