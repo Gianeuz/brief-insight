@@ -68,10 +68,11 @@ private fun editionFor(period: com.kakao.taxi.service.BriefArt) = when (period) 
 internal data class BriefContent(
     val agenda: Agenda, val hour: Int, val edition: Edition, val welcome: String?,
     val daily: DailyActivity, val fresh: Boolean, val signals: Signals, val lead: Highlight?,
-    val ai: AiOptions?, val generated: GeneratedBrief?, val personal: PersonalCards?,
+    val ai: AiOptions?, val generated: GeneratedBrief?, val insights: PersonalInsights,
     val news: List<NewsArticle>, val busy: Boolean, val ready: Boolean, val speech: String
 ) {
     val evening get() = edition == Edition.Evening || edition == Edition.Night
+    val personal get() = insights.cards
     val preparation get() = personal?.tomorrow.orEmpty().ifBlank { generated?.tomorrow.orEmpty() }
 }
 
@@ -88,7 +89,7 @@ internal fun rememberBriefContent(state: BriefState): BriefContent {
     val stepAccess = context.allowed(Manifest.permission.ACTIVITY_RECOGNITION)
     val daily = rememberDailyActivity(agenda.date, if (stepAccess) rememberStepCount() else null)
     val steps = daily.steps
-    val fresh = !w.defaultCity && agenda.now - state.weatherAt in -60_000L..5_400_000L
+    val fresh = state.hasFreshWeather(agenda.now)
     val signals = remember(agenda.now, agenda.events, w, fresh) {
         context.signals(agenda.now, agenda.events.orEmpty(), null,
             if (fresh) w.outlook() else "", if (fresh) w.nextSunEvent else "")
@@ -102,8 +103,8 @@ internal fun rememberBriefContent(state: BriefState): BriefContent {
             state.summaryAt >= state.weatherAt && state.summaryAt >= state.newsAt &&
             java.time.Instant.ofEpochMilli(state.summaryAt).atZone(java.time.ZoneId.systemDefault()).toLocalDate() == agenda.date
     }
-    val personal = rememberPersonalCards(ai?.takeIf { generated != null && !state.isLoading && state.error == null },
-        w, state.summaryAt, signals, daily, agenda.events, agenda.tomorrow)
+    val request = state.personalRequest(ai, agenda.now, agenda.date, period)
+    val insights = rememberPersonalCards(request, signals, daily, agenda.events, agenda.tomorrow)
     val weather = if (w.forecast.isEmpty()) "" else
         "${w.condition}. High ${w.high}°C, low ${w.low}°C."
     val news = remember(state.news) {
@@ -118,7 +119,7 @@ internal fun rememberBriefContent(state: BriefState): BriefContent {
         news.take(3).joinToString(". ") { it.title }, state.summary.daySummary)
         .filter { it.isNotBlank() }.joinToString(". ")
     return BriefContent(agenda, hour, edition, welcome, daily, fresh, signals, lead,
-        ai, generated, personal, news, busy, ready, speech)
+        ai, generated, insights, news, busy, ready, speech)
 }
 
 @Composable
@@ -129,7 +130,7 @@ internal fun BriefOpening(state: BriefState, content: BriefContent, entrance: Br
     val headerReady = remember(edition) { ready }
     val period = periodAt(hour)
     val highlight = lead?.slide
-    val aiTitle = personal?.title.orEmpty().ifBlank { generated?.title.orEmpty() }
+    val aiTitle = if (personal?.highlight.isNullOrBlank()) generated?.title.orEmpty() else personal?.title.orEmpty()
     val aiHighlight = personal?.highlight.orEmpty().ifBlank { generated?.highlight.orEmpty() }
     val plan = personal?.plan.orEmpty().ifBlank { generated?.plan.orEmpty() }
     Row(Modifier.fillMaxWidth().then(if (headerReady) entrance.detail(0) else Modifier).padding(start = 5.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -142,10 +143,11 @@ internal fun BriefOpening(state: BriefState, content: BriefContent, entrance: Br
         Text(intro, (if (headerReady) entrance.detail(80) else Modifier).padding(start = 6.dp, top = 3.dp), color = ink, fontSize = 20.sp, lineHeight = 25.sp)
     }
     // Keep urgent local facts visible even when a generated suggestion is available.
-    val rainTip = lead?.source == SlideKind.Alert && !signals.outlook.startsWith("Storm") && aiHighlight.isNotBlank()
+    val rainTip = lead?.source == SlideKind.Alert && !signals.outlook.startsWith("Storm") &&
+        personal?.highlight.isNullOrBlank() && aiHighlight.isNotBlank()
     val keepLocal = lead != null && !rainTip && (lead.source != SlideKind.Weather || aiHighlight.isBlank())
     val battery = personal?.battery.orEmpty()
-    if (keepLocal || aiHighlight.isNotBlank() || plan.isNotBlank() || battery.isNotBlank()) {
+    if (keepLocal || aiHighlight.isNotBlank() || plan.isNotBlank() || battery.isNotBlank() || insights.message != null) {
         Column(
             entrance.card(120).fillMaxWidth().padding(top = 12.dp).clip(tile).background(paper).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -188,6 +190,12 @@ internal fun BriefOpening(state: BriefState, content: BriefContent, entrance: Br
                 Column {
                     GeminiLabel("Battery", accent)
                     Text(battery, color = ink, fontSize = 15.sp, lineHeight = 21.sp)
+                }
+            }
+            insights.message?.let { message ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(message, Modifier.weight(1f), color = ink, fontSize = 14.sp, lineHeight = 19.sp)
+                    insights.retry?.let { retry -> TextButton(onClick = retry) { Text("Retry", color = accent) } }
                 }
             }
         }
@@ -719,7 +727,7 @@ private fun TomorrowPreview(agenda: Agenda, state: BriefState, preparation: Stri
     val accent = if (dark) MaterialTheme.colorScheme.primary else accent
     val forecast = state.weather.preview(agenda.date)
     val events = agenda.tomorrow
-    if (forecast == null && events == null) return
+    if (forecast == null && events == null && preparation.isBlank()) return
     val date = agenda.date.plusDays(1).format(java.time.format.DateTimeFormatter.ofPattern("EEE, MMM d"))
     Spacer(Modifier.height(28.dp))
     Column(entrance.detail(start - 80)) { Caption("Tomorrow", " · $date", color = ink, emphasisColor = accent) }

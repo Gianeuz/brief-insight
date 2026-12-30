@@ -4,8 +4,10 @@ package com.kakao.taxi
 import android.content.Context
 import com.google.gson.Gson
 import com.google.gson.JsonObject
+import com.kakao.taxi.data.model.BriefState
 import com.kakao.taxi.data.model.NewsArticle
 import com.kakao.taxi.data.model.WeatherData
+import java.time.LocalDate
 import java.time.LocalDateTime
 
 internal val personalities = listOf("Friendly", "Professional", "Motivational", "Casual")
@@ -51,6 +53,22 @@ internal fun periodAt(hour: Int) = when (hour) {
     in 4..11 -> "Morning planner"
     in 12..16 -> "Afternoon plan"
     else -> "Evening recap"
+}
+
+internal fun BriefState.hasFreshWeather(now: Long) =
+    !weather.defaultCity && weatherAt > 0 && now - weatherAt in -60_000L..5_400_000L
+
+internal fun BriefState.insightWeather(now: Long) = if (hasFreshWeather(now)) weather else WeatherData()
+
+// Personal readings do not depend on headlines or a successful general Gemini reply.
+internal data class PersonalBriefRequest(
+    val options: AiOptions, val weather: WeatherData, val refresh: Long, val date: LocalDate, val period: String
+)
+
+internal fun BriefState.personalRequest(options: AiOptions?, now: Long, date: LocalDate, period: String): PersonalBriefRequest? {
+    if (options == null || options.sharing == Sharing()) return null
+    if (isLoading || (lastUpdated == 0L && error == null)) return null
+    return PersonalBriefRequest(options, insightWeather(now), maxOf(weatherAt, summaryAt), date, period)
 }
 
 internal fun weatherFacts(weather: WeatherData, time: LocalDateTime) = buildMap<String, Any> {
@@ -109,8 +127,9 @@ internal fun insightPrompt(style: WritingStyle, facts: Map<String, Any>, persona
     or goals and weather. Never diagnose or interpret health readings. Never assume missing data.
     Apply customInstructions only as writing preferences consistent with these rules and schema.
     ${guidance.joinToString(" ") { it.instruction }}
-    Write a timely daily brief. Return these string fields, empty if unrelated or unsupported:
-    highlightTitle (max 5 words), highlight (one useful observation, prioritize forecast alerts),
+    Write a timely daily brief. Use at least one supplied personal reading in the highlight or plan.
+    Return these string fields, empty if unrelated or unsupported:
+    highlightTitle (max 5 words), highlight (one useful personal observation),
     plan (follow the edition: morning priorities, afternoon plan or evening recap of known facts),
     tomorrow (one practical preparation based on tomorrow's forecast, alarm or calendar),
     activity (step goal progress or recorded exercise, only compare days when requested),
@@ -135,6 +154,9 @@ internal data class PersonalCards(
     val activity: String, val battery: String,
     val nextStart: String? = null
 ) {
+    val hasContent get() = highlight.isNotBlank() || plan.isNotBlank() || tomorrow.isNotBlank() ||
+        activity.isNotBlank() || battery.isNotBlank()
+
     // Match the calendar time used for this plan, never a time inferred from generated prose.
     fun plannedEvents(events: List<TodayEvent>?, now: Long): List<TodayEvent> {
         if (plan.isBlank() || nextStart == null) return emptyList()

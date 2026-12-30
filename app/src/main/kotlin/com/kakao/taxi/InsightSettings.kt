@@ -141,7 +141,8 @@ private fun SharedDataPreview(options: AiOptions, enabled: Boolean, close: () ->
                 withContext(Dispatchers.IO) {
                     fun events(day: LocalDate) = if (sharing.calendar)
                         runCatching { context.readTodayEvents(day) }.getOrNull() else null
-                    val weather = GlobalContext.get().get<NowBriefRepository>().briefState.value.weather
+                    val brief = GlobalContext.get().get<NowBriefRepository>().briefState.value
+                    val weather = brief.insightWeather(System.currentTimeMillis())
                     val signals = context.signals(System.currentTimeMillis(), emptyList(), null, "", "",
                         setOf(SlideKind.Battery))
                     val snapshot = context.insightSnapshot(options, weather, readings, signals, events(date),

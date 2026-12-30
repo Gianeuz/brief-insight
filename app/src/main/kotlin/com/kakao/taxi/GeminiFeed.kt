@@ -2,6 +2,7 @@
 package com.kakao.taxi
 
 import android.Manifest
+import android.net.ConnectivityManager
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -14,7 +15,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.kakao.taxi.data.model.NewsArticle
-import com.kakao.taxi.data.model.WeatherData
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 
@@ -38,12 +38,17 @@ internal fun rememberAiOptions(): AiOptions? {
     }.value
 }
 
+internal data class PersonalInsights(
+    val cards: PersonalCards? = null, val message: String? = null, val retry: (() -> Unit)? = null
+)
+
 @Composable
 internal fun rememberPersonalCards(
-    options: AiOptions?, weather: WeatherData, refresh: Long, signals: Signals,
+    request: PersonalBriefRequest?, signals: Signals,
     daily: DailyActivity, today: List<TodayEvent>?, tomorrow: List<TodayEvent>?
-): PersonalCards? {
-    if (options == null || options.sharing == Sharing()) return null
+): PersonalInsights {
+    if (request == null) return PersonalInsights()
+    val options = request.options
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     if (Insight.Media in options.sharing.extra) ObservePlayback()
@@ -51,10 +56,16 @@ internal fun rememberPersonalCards(
     val latestSignals by rememberUpdatedState(signals)
     val latestToday by rememberUpdatedState(today)
     val latestTomorrow by rememberUpdatedState(tomorrow)
-    return key(options, refresh) {
-        produceState<PersonalCards?>(null, lifecycle) {
+    var attempt by remember { mutableIntStateOf(0) }
+    fun unavailable(message: String) = PersonalInsights(message = message, retry = { attempt++ })
+    return key(request, attempt) {
+        produceState(PersonalInsights(message = "Getting personal insights from Gemini…"), lifecycle) {
             lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 try {
+                    if (context.getSystemService(ConnectivityManager::class.java).activeNetwork == null) {
+                        value = unavailable("Gemini is offline. Check your connection.")
+                        return@repeatOnLifecycle
+                    }
                     val sharing = options.sharing
                     val calendar = sharing.calendar && context.allowed(Manifest.permission.READ_CALENDAR)
                     // Wait for the initial snapshot once. Live sensor ticks must not trigger API calls.
@@ -64,15 +75,22 @@ internal fun rememberPersonalCards(
                                 (!(sharing.activity || Insight.Trends in sharing.extra) || latestActivity != DailyActivity())
                         }.first { it }
                     }
-                    val snapshot = context.insightSnapshot(options, weather, latestActivity, latestSignals,
+                    val snapshot = context.insightSnapshot(options, request.weather, latestActivity, latestSignals,
                         latestToday, latestTomorrow)
-                    if (snapshot.personal.isEmpty()) return@repeatOnLifecycle
-                    val result = Gemini.answer(context, Gemini.Request.Personal, snapshot.prompt(options), options)
-                    if (result != null) value = personalCards(result, snapshot.general + snapshot.personal)
+                    if (snapshot.personal.isEmpty()) {
+                        value = unavailable("No readings available for Gemini. Check Personal insights and app permissions.")
+                        return@repeatOnLifecycle
+                    }
+                    val facts = snapshot.general + snapshot.personal
+                    val result = Gemini.answer(context, Gemini.Request.Personal, snapshot.prompt(options), options, facts)
+                    value = if (result != null) PersonalInsights(cards = personalCards(result, facts))
+                        else unavailable("Check your Gemini settings and try again.")
                 } catch (e: CancellationException) {
                     throw e
+                } catch (e: GeminiFailure) {
+                    value = unavailable(geminiMessage(e.status))
                 } catch (_: Exception) {
-                    // Keep the general brief and local alerts.
+                    value = unavailable("Couldn’t load personal insights from Gemini.")
                 }
             }
         }.value

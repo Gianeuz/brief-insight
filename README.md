@@ -19,14 +19,14 @@
   <a href="PRIVACY.md">Privacy</a>
 </p>
 
-## What’s new in [v1.3.7](https://github.com/Gianeuz/brief-insight/releases/tag/v1.3.7)
+## What’s new in [v1.3.8](https://github.com/Gianeuz/brief-insight/releases/tag/v1.3.8)
 
-- Personalize your brief with sleep, heart rate, step trends, screen time, alarms, media and notification counts.
-- Manage tasks with due dates, track daily habits and set a commute estimate. Add your work schedule and interests in About me.
-- Choose whether Gemini should suggest next steps, compare days, flag changes, celebrate progress or vary its advice.
-- Preview the personal request on your device and choose what to share. All new sharing switches start off.
+- Gemini now loads personal insights when you open the brief or return from Settings, even with a local summary or missing headlines.
+- See when insights are loading. If something goes wrong, tap **Retry** to try again without refreshing the whole brief.
+- Useful highlights and tips still appear when Gemini leaves the planner blank.
+- Personal requests leave out stale forecasts. Local rain reminders stay visible alongside personal highlights.
 
-Open **Settings → AI & personalization → Personal insights** to get started. Tasks and goals work locally without a Gemini key. With Gemini enabled, your Smart highlight and planner can use the readings you select. For example, your planner can suggest when to finish a task before your usual commute.
+Enable Gemini and choose sources under **Settings → AI & personalization → Personal insights**. Use **Preview shared data** to check which readings are available. Tasks and goals still work locally without a Gemini key.
 
 [Set up personal insights](docs/api-configuration.md) · [See what each switch shares](PRIVACY.md#personal-insights)
 
