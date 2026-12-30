@@ -78,18 +78,40 @@ internal fun weeklyLines(days: List<DayStats>): List<String> = buildList {
     if (cups.isNotEmpty()) add("Water · ${cups.sum()} cups across ${cups.size} logged days")
 }
 
+// Pair the same weekdays and leave the current, unfinished day out of comparisons.
+internal fun weeklyComparisons(history: List<DayStats>, today: LocalDate): List<String> {
+    val days = history.associateBy { it.day }
+    fun comparison(name: String, unit: String, read: (DayStats) -> Long?): String? {
+        val changes = (1L..7L).mapNotNull { offset ->
+            val date = today.minusDays(offset)
+            val recent = days[date]?.let(read) ?: return@mapNotNull null
+            val previous = days[date.minusDays(7)]?.let(read) ?: return@mapNotNull null
+            recent - previous
+        }
+        if (changes.size < 3) return null
+        val delta = changes.average().roundToInt()
+        val change = when {
+            delta > 0 -> "+%,d $unit".format(delta)
+            delta < 0 -> "%,d $unit".format(delta)
+            else -> "No change"
+        }
+        return "$name · $change per day (${changes.size} matched days)"
+    }
+    return listOfNotNull(comparison("Steps", "steps") { it.steps }, comparison("Sleep", "min") { it.sleep })
+}
+
 @Composable
-internal fun WeekCard(today: LocalDate, sensor: Int?, open: () -> Unit) {
+internal fun WeekCard(today: LocalDate, sensor: Int?, tasks: List<ChecklistItem>, open: () -> Unit) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val days by produceState<List<DayStats>?>(null, today, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             value = withContext(Dispatchers.IO) {
                 val koin = GlobalContext.get()
-                val records = koin.get<HealthConnectRepository>().weekEnding(today)
+                val records = koin.get<HealthConnectRepository>().dailyHistory(today, 15)
                 val store = koin.get<DataStoreRepository>()
                 val water = store.waterHistory()
-                val sleep = store.loadSleepHistory().toMap()
-                (6 downTo 0).map { ago ->
+                val sleep = store.loadSleepHistory(15).toMap()
+                (14 downTo 0).map { ago ->
                     val day = today.minusDays(ago.toLong())
                     val record = records[day]
                     DayStats(day, record?.first, record?.second ?: sleep[day.toString()]?.let { (it * 60).toLong() },
@@ -98,13 +120,17 @@ internal fun WeekCard(today: LocalDate, sensor: Int?, open: () -> Unit) {
             }
         }
     }
-    val data = days?.map {
+    val history = days?.takeIf { it.lastOrNull()?.day == today } ?: return
+    val comparisons = weeklyComparisons(history, today)
+    val data = history.takeLast(7).map {
         if (it.day == today && sensor != null && sensor > 0 && it.steps == null) it.copy(steps = sensor.toLong()) else it
-    } ?: return
-    val lines = weeklyLines(data)
+    }
+    val lines = weeklyLines(data) + listOfNotNull(tasks.weeklyTasks(today))
     InsightPanel {
-        Text("Last 7 days", fontWeight = FontWeight.Bold, fontSize = 19.sp)
-        if (lines.isEmpty()) {
+        Text("Weekly recap", fontWeight = FontWeight.Bold, fontSize = 19.sp)
+        val date = DateTimeFormatter.ofPattern("MMM d")
+        Text("${today.minusDays(6).format(date)} – ${today.format(date)}", style = MaterialTheme.typography.labelLarge)
+        if (lines.isEmpty() && comparisons.isEmpty()) {
             Text("Connect Health Connect or log water and sleep to see your week here.")
             TextButton(onClick = open) { Text("Open Vitals") }
         } else {
@@ -124,6 +150,15 @@ internal fun WeekCard(today: LocalDate, sensor: Int?, open: () -> Unit) {
             }
             lines.forEach { Text(it, fontSize = 14.sp, lineHeight = 19.sp) }
             Text("Includes today. Missing days are excluded.", fontSize = 12.sp)
+            if (comparisons.isNotEmpty()) {
+                HorizontalDivider()
+                Text("Compared with the previous week", fontWeight = FontWeight.SemiBold)
+                Text("Seven days ending yesterday, matched by weekday.", fontSize = 12.sp)
+                comparisons.forEach { Text(it, fontSize = 14.sp) }
+            } else {
+                Text("Trends appear after 3 matching weekdays of steps or sleep across two weeks.", fontSize = 12.sp)
+            }
+            TextButton(onClick = open) { Text("Open Vitals") }
         }
     }
 }

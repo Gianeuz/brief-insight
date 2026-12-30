@@ -167,7 +167,9 @@ class HealthConnectRepository(private val context: Context) {
     // ── Steps ─────────────────────────────────────────────────────────────────
 
     // Health Connect aggregates overlapping sources. Keep absent days separate from recorded zeros.
-    suspend fun weekEnding(today: LocalDate): Map<LocalDate, Pair<Long?, Long?>> = withContext(Dispatchers.IO) {
+    suspend fun weekEnding(today: LocalDate) = dailyHistory(today, 7)
+
+    suspend fun dailyHistory(today: LocalDate, days: Int): Map<LocalDate, Pair<Long?, Long?>> = withContext(Dispatchers.IO) {
         hcFetchTimed { client ->
             val grants = client.permissionController.getGrantedPermissions()
             val metrics = buildSet {
@@ -178,7 +180,7 @@ class HealthConnectRepository(private val context: Context) {
             if (metrics.isEmpty()) return@hcFetchTimed emptyMap()
             client.aggregateGroupByPeriod(AggregateGroupByPeriodRequest(
                 metrics = metrics,
-                timeRangeFilter = TimeRangeFilter.between(today.minusDays(6).atStartOfDay(), today.plusDays(1).atStartOfDay()),
+                timeRangeFilter = TimeRangeFilter.between(today.minusDays(days - 1L).atStartOfDay(), today.plusDays(1).atStartOfDay()),
                 timeRangeSlicer = java.time.Period.ofDays(1)
             )).associate { day ->
                 day.startTime.toLocalDate() to (day.result[StepsRecord.COUNT_TOTAL] to

@@ -7,10 +7,8 @@ import android.content.Context
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.semantics.Role
 import android.content.ActivityNotFoundException
-import android.content.ContentUris
 import android.content.Intent
 import android.net.Uri
-import android.provider.CalendarContract
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -74,7 +72,7 @@ private fun editionFor(period: com.kakao.taxi.service.BriefArt) = when (period) 
 
 internal data class BriefContent(
     val agenda: Agenda, val hour: Int, val edition: Edition, val welcome: String?,
-    val daily: DailyActivity, val fresh: Boolean, val signals: Signals, val lead: Highlight?,
+    val daily: DailyActivity, val fresh: Boolean, val signals: Signals, val highlights: DailyHighlights,
     val ai: AiOptions?, val generated: GeneratedBrief?, val insights: PersonalInsights,
     val news: List<NewsArticle>, val busy: Boolean, val ready: Boolean, val speech: String
 ) {
@@ -102,8 +100,11 @@ internal fun rememberBriefContent(state: BriefState, personalRefresh: Int): Brie
         context.signals(agenda.now, agenda.events.orEmpty(), null,
             if (fresh) w.outlook() else "", if (fresh) w.nextSunEvent else "")
     }
-    val lead = signals.copy(steps = steps?.toLong()).highlights().firstOrNull()
-    val highlight = lead?.slide
+    val scope = "${agenda.date}:$edition"
+    val next = agenda.events?.firstOrNull { it.time != null && it.begin > agenda.now }
+    val facts = signals.copy(steps = steps?.toLong()).dailyHighlights(scope, w.cityId ?: w.cityName, next)
+    val highlights = rememberHighlights(scope, facts)
+    val highlight = highlights.visible.firstOrNull()?.fact?.slide
     val ai = rememberAiOptions()
     val period = periodAt(hour)
     val generated = state.summary.generated?.takeIf {
@@ -126,15 +127,15 @@ internal fun rememberBriefContent(state: BriefState, personalRefresh: Int): Brie
         state.error?.substringBefore(".").orEmpty(), if (weather.isBlank()) "" else "Weather in ${w.cityName}. $weather. ${w.nextSunEvent}",
         news.take(3).joinToString(". ") { it.title }, state.summary.daySummary)
         .filter { it.isNotBlank() }.joinToString(". ")
-    return BriefContent(agenda, hour, edition, welcome, daily, fresh, signals, lead,
+    return BriefContent(agenda, hour, edition, welcome, daily, fresh, signals, highlights,
         ai, generated, insights, news, busy, ready, speech)
 }
 
 @Composable
-internal fun BriefOpening(state: BriefState, content: BriefContent, entrance: BriefEntrance, includeTomorrow: Boolean = true) = with(content) {
+internal fun BriefOpening(state: BriefState, content: BriefContent, entrance: BriefEntrance, onDetail: (Int) -> Unit, includeTomorrow: Boolean = true) = with(content) {
     val headerReady = remember(edition) { ready }
     val period = periodAt(hour)
-    val highlight = lead?.slide
+    val highlight = highlights.visible.firstOrNull()?.fact?.slide
     val aiTitle = if (personal?.highlight.isNullOrBlank()) generated?.title.orEmpty() else personal?.title.orEmpty()
     val aiHighlight = personal?.highlight.orEmpty().ifBlank { generated?.highlight.orEmpty() }
     val plan = personal?.plan.orEmpty().ifBlank { generated?.plan.orEmpty() }
@@ -148,9 +149,7 @@ internal fun BriefOpening(state: BriefState, content: BriefContent, entrance: Br
         Text(intro, (if (headerReady) entrance.detail(80) else Modifier).padding(start = 6.dp, top = 3.dp), color = ink, fontSize = 20.sp, lineHeight = 25.sp)
     }
     // Keep urgent local facts visible even when a generated suggestion is available.
-    val rainTip = lead?.source == SlideKind.Alert && !signals.outlook.startsWith("Storm") &&
-        personal?.highlight.isNullOrBlank() && aiHighlight.isNotBlank()
-    val keepLocal = lead != null && !rainTip && (lead.source != SlideKind.Weather || aiHighlight.isBlank())
+    val keepLocal = highlights.visible.isNotEmpty() || highlights.hidden > 0
     val battery = personal?.battery.orEmpty()
     if (keepLocal || aiHighlight.isNotBlank() || plan.isNotBlank() || battery.isNotBlank() || insights.message != null) {
         Column(
@@ -158,20 +157,12 @@ internal fun BriefOpening(state: BriefState, content: BriefContent, entrance: Br
                 .fillMaxWidth().padding(top = 12.dp).clip(tile).background(paper).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            if (keepLocal && highlight != null) {
-                Column {
-                    Text(highlight.title, color = ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                    Text(highlight.subtitle, color = ink, fontSize = 15.sp)
-                }
-            }
+            if (keepLocal) HighlightList(highlights, onDetail)
             var position = 0
             if (aiHighlight.isNotBlank()) {
                 Column(Modifier.insightEntrance(aiHighlight, position++)) {
                     GeminiLabel(if (keepLocal) "Smart highlight" else aiTitle.ifBlank { "Smart highlight" }, accent)
                     Text(aiHighlight, color = ink, fontSize = 15.sp, lineHeight = 21.sp)
-                    if (rainTip && highlight != null) {
-                        Text(highlight.subtitle, color = accent, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                    }
                 }
             }
             if (plan.isNotBlank()) {
@@ -229,6 +220,7 @@ internal fun DailyBriefFeed(state: BriefState, content: BriefContent, onRefresh:
         }
     }
     val compact = layout.compact
+    val tasks = rememberTasks()
     val gap = if (compact) 14.dp else 26.dp
     val scene = rememberLandscape(w)
     val base = com.kakao.taxi.ui.theme.briefColors(dark, oled)
@@ -257,7 +249,7 @@ internal fun DailyBriefFeed(state: BriefState, content: BriefContent, onRefresh:
                             Modifier.weight(1f), color = ink, style = MaterialTheme.typography.labelLarge)
                         IconButton(onClick = edit) { Icon(Icons.Default.Tune, "Edit feed", tint = ink) }
                     }
-                    BriefOpening(state, content, entrance, includeTomorrow = false)
+                    BriefOpening(state, content, entrance, onDetail, includeTomorrow = false)
                     state.error?.let { message ->
                         Text(message, Modifier.fillMaxWidth().clickable(onClick = onRefresh).padding(8.dp),
                             color = ink, fontWeight = FontWeight.Medium)
@@ -299,6 +291,7 @@ internal fun DailyBriefFeed(state: BriefState, content: BriefContent, onRefresh:
                             }
                             FeedCard.Trip -> TripCard(agenda.events.orEmpty() + agenda.tomorrow.orEmpty(), agenda.now)
                             FeedCard.Calendar -> CalendarSection(agenda, compact)
+                            FeedCard.Tasks -> TodayTasks(tasks, agenda, compact)
                             FeedCard.Tomorrow -> TomorrowPreview(agenda, state, preparation, entrance, forecastStart)
                             FeedCard.Activity -> {
                                 Spacer(Modifier.height(gap))
@@ -308,7 +301,7 @@ internal fun DailyBriefFeed(state: BriefState, content: BriefContent, onRefresh:
                                     Column(Modifier.insightEntrance(it)) { GeminiNote("Activity", it) }
                                 }
                             }
-                            FeedCard.Week -> WeekCard(agenda.date, steps) { onDetail(3) }
+                            FeedCard.Week -> WeekCard(agenda.date, steps, tasks) { onDetail(3) }
                             FeedCard.News -> {
                                 Spacer(Modifier.height(gap))
                                 UpdatedAt(state.newsAt)
@@ -650,15 +643,7 @@ private fun CalendarSection(agenda: Agenda, compact: Boolean) = with(agenda) {
                 (if (compact) items.take(2) else items).forEachIndexed { index, event ->
                     if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 18.dp), color = ink.copy(alpha = .08f))
                     Row(Modifier.fillMaxWidth().clickable {
-                        val uri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, event.id)
-                        val intent = Intent(Intent.ACTION_VIEW, uri)
-                            .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, event.begin)
-                            .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, event.end)
-                        try {
-                            context.startActivity(intent)
-                        } catch (_: ActivityNotFoundException) {
-                            Toast.makeText(context, "No calendar app available", Toast.LENGTH_SHORT).show()
-                        }
+                        context.openCalendarEvent(event)
                     }.heightIn(min = 50.dp).padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(4.dp, 18.dp).background(Color(0xff46afe7), CircleShape))
