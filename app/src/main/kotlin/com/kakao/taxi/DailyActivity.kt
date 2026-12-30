@@ -28,12 +28,15 @@ internal data class DailyActivity(
     }
 }
 
+// A completed read with no records is different from a read still in progress.
+internal data class ActivityReading(val daily: DailyActivity, val loaded: Boolean)
+
 @Composable
-internal fun rememberDailyActivity(day: LocalDate, sensor: Int?): DailyActivity {
+internal fun rememberDailyActivity(day: LocalDate, sensor: Int?): ActivityReading {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val repository = remember { GlobalContext.get().get<HealthConnectRepository>() }
     val recorded by key(day) {
-        produceState(DailyActivity(), lifecycle) {
+        produceState<DailyActivity?>(null, lifecycle) {
             lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 while (true) {
                     value = repository.dailyActivity(day)
@@ -42,5 +45,6 @@ internal fun rememberDailyActivity(day: LocalDate, sensor: Int?): DailyActivity 
             }
         }
     }
-    return recorded.copy(steps = recorded.steps ?: sensor?.takeIf { it >= 0 })
+    val daily = recorded ?: DailyActivity()
+    return ActivityReading(daily.copy(steps = daily.steps ?: sensor?.takeIf { it >= 0 }), recorded != null)
 }

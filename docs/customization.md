@@ -21,7 +21,9 @@
 
 Open **Settings → General**. Choose **System**, **Light** or **Dark**. The sun or moon button in the detail view switches directly between light and dark. Turn on **OLED theme** for deeper blacks in dark mode. **Reduce motion** simplifies the animations. Android Battery Saver can also limit motion.
 
-Cards fade and rise in sequence each time you open the brief, even if you already viewed that edition. Tap **Full summary** to see the opening cards animate there too. Refreshing the open brief keeps the cards in place. The late-night recap runs from 9 PM until 4 AM and stays the same edition across midnight. **Reduce motion** and Battery Saver skip the entrance.
+Cards fade and rise in sequence each time you open the brief, even if you already viewed that edition. Tap **Full summary** to see the opening cards animate there too. Gemini suggestions fade in as they arrive, even after the rest of the brief is visible. When weather or news finishes loading, it won’t restart your personal request. **Reduce motion** and Battery Saver skip the entrance.
+
+The late-night recap runs from 9 PM until 4 AM and stays the same edition across midnight.
 
 The forecast card plays a short sunrise or sunset when it comes into view. The sun settles according to the forecast location’s daylight times. Clouds, rain, snow and mist move with the reported weather. Scrolling the sky off screen pauses it. **Reduce motion** keeps the scene still.
 

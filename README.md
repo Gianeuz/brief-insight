@@ -19,12 +19,12 @@
   <a href="PRIVACY.md">Privacy</a>
 </p>
 
-## What’s new in [v1.3.8](https://github.com/Gianeuz/brief-insight/releases/tag/v1.3.8)
+## What’s new in [v1.3.9](https://github.com/Gianeuz/brief-insight/releases/tag/v1.3.9)
 
-- Gemini now loads personal insights when you open the brief or return from Settings, even with a local summary or missing headlines.
-- See when insights are loading. If something goes wrong, tap **Retry** to try again without refreshing the whole brief.
-- Useful highlights and tips still appear when Gemini leaves the planner blank.
-- Personal requests leave out stale forecasts. Local rain reminders stay visible alongside personal highlights.
+- Gemini personal insights can appear while weather, headlines and the general summary are still loading.
+- The brief reads selected health and screen time data in parallel and skips a four-second wait when activity records are empty.
+- Highlights, plans, recaps and battery tips fade in and rise gently as they arrive. Activity and preparation tips animate too.
+- Turn on **Settings → General → Reduce motion** or Android Battery Saver to skip these animations.
 
 Enable Gemini and choose sources under **Settings → AI & personalization → Personal insights**. Use **Preview shared data** to check which readings are available. Tasks and goals still work locally without a Gemini key.
 

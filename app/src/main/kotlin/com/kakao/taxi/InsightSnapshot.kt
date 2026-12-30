@@ -15,6 +15,18 @@ internal data class InsightSnapshot(val general: Map<String, Any>, val personal:
     fun prompt(options: AiOptions) = insightPrompt(options.style, general, personal, options.guidance)
 }
 
+// A slow or unavailable provider should not serialize or cancel the other selected reads.
+private fun <T> CoroutineScope.readIfSelected(selected: Boolean, read: suspend () -> T) =
+    if (!selected) null else async {
+        try {
+            read()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+    }
+
 internal suspend fun Context.insightSnapshot(
     options: AiOptions, weather: WeatherData, daily: DailyActivity, signals: Signals,
     today: List<TodayEvent>?, tomorrow: List<TodayEvent>?
@@ -25,8 +37,12 @@ internal suspend fun Context.insightSnapshot(
     val date = time.toLocalDate()
     val now = time.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
     val health = GlobalContext.get().get<HealthConnectRepository>()
-    val week = if (Insight.Trends in selected || sharing.activity && daily.steps != null)
-        health.weekEnding(date) else emptyMap()
+    val sleep = readIfSelected(Insight.Sleep in selected) { health.overnightSleep() }
+    val heart = readIfSelected(Insight.Health in selected) { health.heartFacts() }
+    val screen = readIfSelected(Insight.Screen in selected) { screenFacts(date, now) }
+    val week = readIfSelected(Insight.Trends in selected || sharing.activity && daily.steps != null) {
+        health.weekEnding(date)
+    }?.await().orEmpty()
     val allowed = sharing.copy(calendar = sharing.calendar && allowed(Manifest.permission.READ_CALENDAR))
     val facts = personalFacts(allowed, daily, week[date.minusDays(1)]?.first, signals, today, tomorrow, now)
         .toMutableMap()
@@ -35,12 +51,12 @@ internal suspend fun Context.insightSnapshot(
         ensureActive()
         try {
             when (source) {
-                Insight.Sleep -> health.overnightSleep()?.let {
+                Insight.Sleep -> sleep?.await()?.let {
                     facts["sleepMinutes"] = it.actualMinutes
                     it.sessionStart?.let { start -> facts["sleepStart"] = clockLabel(start.toEpochMilli()) }
                     it.sessionEnd?.let { end -> facts["sleepEnd"] = clockLabel(end.toEpochMilli()) }
                 }
-                Insight.Health -> facts.putAll(health.heartFacts())
+                Insight.Health -> facts.putAll(heart?.await().orEmpty())
                 Insight.Trends -> {
                     val previous = week.filterKeys { it < date }.values.mapNotNull { it.first }
                     if (previous.isNotEmpty()) {
@@ -49,7 +65,7 @@ internal suspend fun Context.insightSnapshot(
                         (daily.steps?.toLong() ?: week[date]?.first)?.let { facts["stepsToday"] = it }
                     }
                 }
-                Insight.Screen -> facts.putAll(screenFacts(date, now))
+                Insight.Screen -> facts.putAll(screen?.await().orEmpty())
                 Insight.Alarm -> facts.putAll(alarmFacts(now))
                 Insight.Media -> {
                     facts["mediaPlaying"] = getSystemService(AudioManager::class.java).isMusicActive

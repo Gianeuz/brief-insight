@@ -60,15 +60,15 @@ internal fun BriefState.hasFreshWeather(now: Long) =
 
 internal fun BriefState.insightWeather(now: Long) = if (hasFreshWeather(now)) weather else WeatherData()
 
-// Personal readings do not depend on headlines or a successful general Gemini reply.
+// Only a new opening, consent, edition or explicit refresh should start a personal request.
+// Weather, news and the general summary arrive independently and must not restart it.
 internal data class PersonalBriefRequest(
-    val options: AiOptions, val weather: WeatherData, val refresh: Long, val date: LocalDate, val period: String
+    val options: AiOptions, val date: LocalDate, val period: String, val refresh: Int
 )
 
-internal fun BriefState.personalRequest(options: AiOptions?, now: Long, date: LocalDate, period: String): PersonalBriefRequest? {
+internal fun personalRequest(options: AiOptions?, date: LocalDate, period: String, refresh: Int): PersonalBriefRequest? {
     if (options == null || options.sharing == Sharing()) return null
-    if (isLoading || (lastUpdated == 0L && error == null)) return null
-    return PersonalBriefRequest(options, insightWeather(now), maxOf(weatherAt, summaryAt), date, period)
+    return PersonalBriefRequest(options, date, period, refresh)
 }
 
 internal fun weatherFacts(weather: WeatherData, time: LocalDateTime) = buildMap<String, Any> {

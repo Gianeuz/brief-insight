@@ -147,6 +147,12 @@ fun NowBriefScreen(repo: NowBriefRepository, preferences: DataStoreRepository, i
     val isNeo        by preferences.isNeoThemeEnabled.collectAsState(initial = false)
     var articleUrl   by remember { mutableStateOf<String?>(null) }
     var articleTitle by remember { mutableStateOf("") }
+    var personalRefresh by remember { mutableIntStateOf(0) }
+    fun refreshBrief() {
+        if (state.isLoading) return
+        personalRefresh++
+        scope.launch { repo.refreshAll() }
+    }
 
     val locationLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -197,7 +203,7 @@ fun NowBriefScreen(repo: NowBriefRepository, preferences: DataStoreRepository, i
         derivedStateOf { pager.currentPage == 0 || pager.layoutInfo.visiblePagesInfo.any { it.index == 0 } }
     }
     val content = if (!details || !screen.currentState || summaryVisible)
-        rememberBriefContent(state) else null
+        rememberBriefContent(state, personalRefresh) else null
     SharedTransitionLayout {
         screen.AnimatedContent(transitionSpec = {
             if (motion) fadeIn(tween(210)) togetherWith fadeOut(tween(150))
@@ -210,7 +216,7 @@ fun NowBriefScreen(repo: NowBriefRepository, preferences: DataStoreRepository, i
             CompositionLocalProvider(LocalForecastBounds provides forecast) {
                 if (!showDetails) {
                     if (content != null) saved.SaveableStateProvider("feed") {
-                        DailyBriefFeed(state, content, onRefresh = { scope.launch { repo.refreshAll() } },
+                        DailyBriefFeed(state, content, onRefresh = ::refreshBrief,
                             onDetail = { page ->
                                 pager.requestScrollToPage(page)
                                 details = true
@@ -235,7 +241,7 @@ fun NowBriefScreen(repo: NowBriefRepository, preferences: DataStoreRepository, i
                             Column(Modifier.fillMaxSize().systemBarsPadding().displayCutoutPadding()) {
                                 TopHeader(state.isLoading, state.weather.cityName, appDark,
                                     onBack = { details = false },
-                                    onRefresh = { scope.launch { repo.refreshAll() } },
+                                    onRefresh = ::refreshBrief,
                                     onThemeToggle = { scope.launch { preferences.setDarkOverride(!appDark) } }
                                 )
                                 val updated = when (pager.currentPage) {
@@ -248,11 +254,11 @@ fun NowBriefScreen(repo: NowBriefRepository, preferences: DataStoreRepository, i
                                 }
                                 HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth()) { page ->
                                     when (page) {
-                                        0 -> if (content != null) SummaryTab(state, content, appDark, onRefresh = { scope.launch { repo.refreshAll() } },
+                                        0 -> if (content != null) SummaryTab(state, content, appDark, onRefresh = ::refreshBrief,
                                             onDetail = ::navigateTo)
                                         1 -> WeatherTab(state.weather, state.isLoading)
                                         2 -> NewsTab(state.news, state.isLoading,
-                                            onRefresh = { scope.launch { repo.refreshAll() } },
+                                            onRefresh = ::refreshBrief,
                                             onArticleClick = { url ->
                                                 val art = state.news.firstOrNull { it.url == url }
                                                 articleTitle = art?.title ?: "Article"
@@ -489,7 +495,10 @@ private fun BriefNavigation(tabs: List<String>, pager: PagerState, select: (Int)
 @Composable
 private fun SummaryTab(state: BriefState, content: BriefContent, dark: Boolean,
                        onRefresh: () -> Unit, onDetail: (Int) -> Unit) {
-    if (state.isLoading && state.lastUpdated == 0L) { WarmLoadingScreen("Crafting your brief..."); return }
+    if (state.isLoading && state.lastUpdated == 0L && content.personal == null) {
+        WarmLoadingScreen("Crafting your brief...")
+        return
+    }
     val colors = MaterialTheme.colorScheme
     val summary = state.summary
     val entrance = rememberBriefEntrance(content.edition, content.ready)
@@ -2166,7 +2175,7 @@ fun VitalsTab(active: Boolean) {
     // Sensor step fallback
     val sensorSteps = if (hasActivity) rememberStepCount() else -1
 
-    val dailyActivity = rememberDailyActivity(java.time.LocalDate.now(), sensorSteps)
+    val dailyActivity = rememberDailyActivity(java.time.LocalDate.now(), sensorSteps).daily
     val stepCount = dailyActivity.steps ?: -1
 
     val screenUsage by produceState<Pair<Long, List<AppUsage>>?>(null, hasUsage, active) {

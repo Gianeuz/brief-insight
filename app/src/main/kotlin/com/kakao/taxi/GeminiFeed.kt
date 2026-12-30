@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import com.kakao.taxi.data.model.BriefState
 import com.kakao.taxi.data.model.NewsArticle
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
@@ -42,20 +43,22 @@ internal data class PersonalInsights(
     val cards: PersonalCards? = null, val message: String? = null, val retry: (() -> Unit)? = null
 )
 
+internal fun Sharing.readingsReady(calendarPending: Boolean, activity: ActivityReading) =
+    (!calendar || !calendarPending) && (!(this.activity || Insight.Trends in extra) || activity.loaded)
+
 @Composable
 internal fun rememberPersonalCards(
-    request: PersonalBriefRequest?, signals: Signals,
-    daily: DailyActivity, today: List<TodayEvent>?, tomorrow: List<TodayEvent>?
+    request: PersonalBriefRequest?, state: BriefState, signals: Signals, activity: ActivityReading, agenda: Agenda
 ): PersonalInsights {
     if (request == null) return PersonalInsights()
     val options = request.options
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     if (Insight.Media in options.sharing.extra) ObservePlayback()
-    val latestActivity by rememberUpdatedState(daily)
+    val latestBrief by rememberUpdatedState(state)
+    val latestActivity by rememberUpdatedState(activity)
     val latestSignals by rememberUpdatedState(signals)
-    val latestToday by rememberUpdatedState(today)
-    val latestTomorrow by rememberUpdatedState(tomorrow)
+    val latestAgenda by rememberUpdatedState(agenda)
     var attempt by remember { mutableIntStateOf(0) }
     fun unavailable(message: String) = PersonalInsights(message = message, retry = { attempt++ })
     return key(request, attempt) {
@@ -71,12 +74,13 @@ internal fun rememberPersonalCards(
                     // Wait for the initial snapshot once. Live sensor ticks must not trigger API calls.
                     withTimeoutOrNull(4000) {
                         snapshotFlow {
-                            (!calendar || latestToday != null && latestTomorrow != null) &&
-                                (!(sharing.activity || Insight.Trends in sharing.extra) || latestActivity != DailyActivity())
+                            sharing.readingsReady(calendar && latestAgenda.events == null && !latestAgenda.failed,
+                                latestActivity)
                         }.first { it }
                     }
-                    val snapshot = context.insightSnapshot(options, request.weather, latestActivity, latestSignals,
-                        latestToday, latestTomorrow)
+                    val weather = latestBrief.insightWeather(System.currentTimeMillis())
+                    val snapshot = context.insightSnapshot(options, weather, latestActivity.daily, latestSignals,
+                        latestAgenda.events, latestAgenda.tomorrow)
                     if (snapshot.personal.isEmpty()) {
                         value = unavailable("No readings available for Gemini. Check Personal insights and app permissions.")
                         return@repeatOnLifecycle
