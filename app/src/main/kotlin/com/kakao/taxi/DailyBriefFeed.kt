@@ -20,6 +20,11 @@ import androidx.lifecycle.repeatOnLifecycle
 import android.speech.tts.TextToSpeech
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.foundation.pager.*
 import androidx.compose.foundation.shape.*
 import androidx.compose.material.icons.Icons
@@ -126,7 +131,7 @@ internal fun rememberBriefContent(state: BriefState, personalRefresh: Int): Brie
 }
 
 @Composable
-internal fun BriefOpening(state: BriefState, content: BriefContent, entrance: BriefEntrance) = with(content) {
+internal fun BriefOpening(state: BriefState, content: BriefContent, entrance: BriefEntrance, includeTomorrow: Boolean = true) = with(content) {
     val headerReady = remember(edition) { ready }
     val period = periodAt(hour)
     val highlight = lead?.slide
@@ -202,18 +207,29 @@ internal fun BriefOpening(state: BriefState, content: BriefContent, entrance: Br
             }
         }
     }
-    if (evening) TomorrowPreview(agenda, state, preparation, entrance, 300)
+    if (includeTomorrow && evening) TomorrowPreview(agenda, state, preparation, entrance, 300)
 }
 
 @Composable
 internal fun DailyBriefFeed(state: BriefState, content: BriefContent, onRefresh: () -> Unit, onDetail: (Int) -> Unit,
                             onArticle: (NewsArticle) -> Unit, dark: Boolean, oled: Boolean, weatherEnabled: Boolean,
-                            locationLabel: String, chooseLocation: () -> Unit) = with(content) {
+                            locationLabel: String, chooseLocation: () -> Unit,
+                            layout: FeedLayout, edit: () -> Unit) = with(content) {
     val context = LocalContext.current
     val w = state.weather
     val steps = daily.steps
     val entrance = rememberBriefEntrance(edition, ready)
-    val forecastStart = if (evening) 600 else 300
+    val list = rememberLazyListState()
+    val layoutId = remember(edition, layout) { edition.name + layout.encode() }
+    var displayedLayout by rememberSaveable { mutableStateOf(layoutId) }
+    LaunchedEffect(layoutId) {
+        if (displayedLayout != layoutId) {
+            list.scrollToItem(0)
+            displayedLayout = layoutId
+        }
+    }
+    val compact = layout.compact
+    val gap = if (compact) 14.dp else 26.dp
     val scene = rememberLandscape(w)
     val base = com.kakao.taxi.ui.theme.briefColors(dark, oled)
     val palette = when {
@@ -223,99 +239,115 @@ internal fun DailyBriefFeed(state: BriefState, content: BriefContent, onRefresh:
         else -> base.copy(onSurface = Color(0xff101823), primary = Color(0xff265d97),
             surfaceContainerHighest = Color.White.copy(.78f))
     }
-    val background = if (dark) com.kakao.taxi.ui.theme.briefBackground(true, oled)
-        else Brush.verticalGradient(feedColors(edition, scene))
+    // Automatic updates already have inline progress. Only show the pull indicator for a gesture.
+    var pulled by remember { mutableStateOf(false) }
+    LaunchedEffect(state.isLoading) { if (!state.isLoading) pulled = false }
     MaterialTheme(colorScheme = palette) {
-        Column(Modifier.fillMaxSize().background(background)
-            .systemBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp)
-            .padding(top = 55.dp, bottom = 36.dp)) {
-            BriefOpening(state, content, entrance)
-            state.error?.let { message ->
-                Text(message, Modifier.fillMaxWidth().clickable(onClick = onRefresh).padding(8.dp),
-                    color = ink, fontWeight = FontWeight.Medium)
+        PullToRefreshBox(isRefreshing = pulled && state.isLoading, onRefresh = {
+            if (!state.isLoading) {
+                pulled = true
+                onRefresh()
             }
-            Spacer(Modifier.height(33.dp))
-            if (!weatherEnabled) {
-                Column(Modifier.fillMaxWidth().clip(tile).background(paper).padding(18.dp)) {
-                    Text("Your local forecast", color = ink, style = MaterialTheme.typography.titleMedium)
-                    Text("Pick a city or use your approximate location.", color = ink, fontSize = 14.sp)
-                    Button(onClick = chooseLocation, modifier = Modifier.padding(top = 10.dp)) {
-                        Text("Choose location")
+        }, modifier = Modifier.fillMaxSize()) {
+            LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(
+                horizontal = if (compact) 14.dp else 20.dp, vertical = 12.dp)) {
+                item("opening") {
+                    Row(Modifier.fillMaxWidth().padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(agenda.date.format(java.time.format.DateTimeFormatter.ofPattern("EEEE, MMM d")),
+                            Modifier.weight(1f), color = ink, style = MaterialTheme.typography.labelLarge)
+                        IconButton(onClick = edit) { Icon(Icons.Default.Tune, "Edit feed", tint = ink) }
+                    }
+                    BriefOpening(state, content, entrance, includeTomorrow = false)
+                    state.error?.let { message ->
+                        Text(message, Modifier.fillMaxWidth().clickable(onClick = onRefresh).padding(8.dp),
+                            color = ink, fontWeight = FontWeight.Medium)
                     }
                 }
-            } else if (w.forecast.isNotEmpty()) {
-                Column(entrance.card(forecastStart)) {
-                    UpdatedAt(state.weatherAt)
-                    ForecastScene(w, scene, entrance, forecastStart) { onDetail(1) }
-                }
-                generated?.outfit?.takeIf { it.isNotBlank() && fresh }?.let {
-                    Column(entrance.arrivingCard(forecastStart + 120)) { GeminiNote("What to wear", it) }
-                }
-                TextButton(onClick = chooseLocation) {
-                    Text(when {
-                        w.lastKnown -> "Last known location · Change"
-                        w.cityId != null -> "Selected city · Change"
-                        else -> "Device location · Change"
-                    })
-                }
-            } else {
-                StatusTile(if (busy) "Getting forecast · $locationLabel" else "Weather unavailable. Tap to retry.", busy, onRefresh)
-                TextButton(onClick = chooseLocation) { Text("Change location") }
-            }
-            Column(entrance.card(forecastStart + 150)) {
-                TripCard(agenda.events.orEmpty() + agenda.tomorrow.orEmpty(), agenda.now)
-            }
-            Column(entrance.card(forecastStart + 210)) { CalendarSection(agenda) }
-            if (!evening) TomorrowPreview(agenda, state, preparation, entrance, 700)
-            @Composable fun activity() {
-                Column(entrance.card(800)) {
-                    Spacer(Modifier.height(36.dp))
-                    Caption("Here’s your ", "daily activity", " so far.")
-                    ActivityTile(daily, entrance) { onDetail(3) }
-                    personal?.activity?.takeIf { it.isNotBlank() }?.let {
-                        Column(Modifier.insightEntrance(it)) { GeminiNote("Activity", it) }
-                    }
-                }
-                Column(entrance.card(880)) { WeekCard(agenda.date, steps) { onDetail(3) } }
-            }
-            if (edition == Edition.Morning) activity()
-            Column(entrance.card(820)) {
-                Spacer(Modifier.height(36.dp))
-                UpdatedAt(state.newsAt)
-                Caption("Catch up on ", "Philippine news", ".")
-                if (news.isNotEmpty()) NewsDigest(news, ai, onArticle) { onDetail(2) }
-                else StatusTile(if (busy) "Gathering headlines…" else "News unavailable. Tap to retry.", busy, onRefresh)
-            }
-            Column(entrance.card(860)) { PhilippinesCard(news, agenda.now, onArticle) }
-            Column(entrance.card(880)) {
-                Spacer(Modifier.height(36.dp))
-                MusicSuggestions(edition)
-            }
-            if (edition != Edition.Morning) activity()
-            if (state.summary.daySummary.isNotBlank()) {
-                Column(entrance.card(900)) {
-                    Spacer(Modifier.height(36.dp))
-                    UpdatedAt(state.summaryAt)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (state.summary.generated != null) {
-                            Box(Modifier.padding(start = 6.dp, bottom = 12.dp)) { GeminiSparkle(accent, 21.dp) }
+                itemsIndexed(layout.visible, key = { _, card -> card.name }) { index, card ->
+                    val forecastStart = (260 + index * 90).coerceAtMost(880)
+                    Column(entrance.card(forecastStart)) {
+                        when (card) {
+                            FeedCard.Weather -> {
+                                Spacer(Modifier.height(gap))
+                                if (!weatherEnabled) {
+                                    Column(Modifier.fillMaxWidth().clip(tile).background(paper).padding(18.dp)) {
+                                        Text("Your local forecast", color = ink, style = MaterialTheme.typography.titleMedium)
+                                        Text("Pick a city or use your approximate location.", color = ink, fontSize = 14.sp)
+                                        Button(onClick = chooseLocation, modifier = Modifier.padding(top = 10.dp)) {
+                                            Text("Choose location")
+                                        }
+                                    }
+                                } else if (w.forecast.isNotEmpty()) {
+                                    Column {
+                                        UpdatedAt(state.weatherAt)
+                                        ForecastScene(w, scene, entrance, forecastStart, compact) { onDetail(1) }
+                                    }
+                                    generated?.outfit?.takeIf { it.isNotBlank() && fresh }?.let {
+                                        Column(entrance.arrivingCard(forecastStart + 120)) { GeminiNote("What to wear", it) }
+                                    }
+                                    TextButton(onClick = chooseLocation) {
+                                        Text(when {
+                                            w.lastKnown -> "Last known location · Change"
+                                            w.cityId != null -> "Selected city · Change"
+                                            else -> "Device location · Change"
+                                        })
+                                    }
+                                } else {
+                                    StatusTile(if (busy) "Getting forecast · $locationLabel" else "Weather unavailable. Tap to retry.", busy, onRefresh)
+                                    TextButton(onClick = chooseLocation) { Text("Change location") }
+                                }
+                            }
+                            FeedCard.Trip -> TripCard(agenda.events.orEmpty() + agenda.tomorrow.orEmpty(), agenda.now)
+                            FeedCard.Calendar -> CalendarSection(agenda, compact)
+                            FeedCard.Tomorrow -> TomorrowPreview(agenda, state, preparation, entrance, forecastStart)
+                            FeedCard.Activity -> {
+                                Spacer(Modifier.height(gap))
+                                Caption("Here’s your ", "daily activity", " so far.")
+                                ActivityTile(daily, entrance, compact) { onDetail(3) }
+                                personal?.activity?.takeIf { it.isNotBlank() }?.let {
+                                    Column(Modifier.insightEntrance(it)) { GeminiNote("Activity", it) }
+                                }
+                            }
+                            FeedCard.Week -> WeekCard(agenda.date, steps) { onDetail(3) }
+                            FeedCard.News -> {
+                                Spacer(Modifier.height(gap))
+                                UpdatedAt(state.newsAt)
+                                Caption("Catch up on ", "Philippine news", ".")
+                                if (news.isEmpty()) StatusTile(if (busy) "Gathering headlines…" else "News unavailable. Tap to retry.", busy, onRefresh)
+                                else if (compact) {
+                                    StatusTile(news.first().title, false) { onArticle(news.first()) }
+                                    TextButton({ onDetail(2) }) { Text("Read more news") }
+                                } else NewsDigest(news, ai, onArticle) { onDetail(2) }
+                            }
+                            FeedCard.Philippines -> PhilippinesCard(news, agenda.now, onArticle)
+                            FeedCard.Music -> {
+                                Spacer(Modifier.height(gap))
+                                MusicSuggestions(edition)
+                            }
+                            FeedCard.Summary -> if (state.summary.daySummary.isNotBlank()) {
+                                Spacer(Modifier.height(gap))
+                                UpdatedAt(state.summaryAt)
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (state.summary.generated != null) GeminiSparkle(accent, 21.dp)
+                                    Caption("Your ", "daily summary")
+                                }
+                                Text(state.summary.daySummary, Modifier.fillMaxWidth().clip(tile).background(paper)
+                                    .clickable { onDetail(0) }.padding(18.dp), color = ink, fontSize = 16.sp,
+                                    maxLines = if (compact) 3 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis,
+                                    lineHeight = 23.sp)
+                            }
                         }
-                        Caption("Your ", "daily summary")
                     }
-                    Text(state.summary.daySummary, Modifier.fillMaxWidth().clip(tile).background(paper)
-                        .clickable { onDetail(0) }.padding(18.dp), color = ink, fontSize = 16.sp, lineHeight = 23.sp)
                 }
-            }
-            Row(Modifier.fillMaxWidth().padding(top = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = { onDetail(0) }) { Text("Full summary", color = ink) }
-                Spacer(Modifier.weight(1f))
-                IconButton(onClick = onRefresh, enabled = !state.isLoading) {
-                    if (state.isLoading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                    else Icon(Icons.Default.Refresh, "Refresh", tint = ink)
-                }
-                IconButton(onClick = { context.startActivity(android.content.Intent(context,
-                    com.kakao.taxi.ui.settings.SettingsActivity::class.java)) }) {
-                    Icon(Icons.Default.Settings, "Settings", tint = ink)
+                item("shortcuts") {
+                    Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        TextButton({ onDetail(0) }) { Text("Full summary", color = ink) }
+                        Spacer(Modifier.weight(1f))
+                        IconButton(onClick = onRefresh, enabled = !state.isLoading) {
+                            Icon(Icons.Default.Refresh, "Refresh", tint = ink)
+                        }
+                        IconButton(onClick = edit) { Icon(Icons.Default.Tune, "Edit feed", tint = ink) }
+                    }
                 }
             }
         }
@@ -368,11 +400,13 @@ internal fun HourlyStrip(w: WeatherData, entrance: BriefEntrance = BriefEntrance
 }
 
 @Composable
-private fun ActivityTile(activity: DailyActivity, entrance: BriefEntrance, open: () -> Unit) {
+private fun ActivityTile(activity: DailyActivity, entrance: BriefEntrance, compact: Boolean, open: () -> Unit) {
     Column(Modifier.fillMaxWidth().clip(tile).background(paper).clickable(onClick = open)
         .padding(horizontal = 12.dp, vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        DailyActivityHeart(activity, entrance)
-        Spacer(Modifier.height(14.dp))
+        if (!compact) {
+            DailyActivityHeart(activity, entrance)
+            Spacer(Modifier.height(14.dp))
+        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             ActivityMetric("Steps", activity.steps, "8,000", Color(0xff477400))
             ActivityMetric("Active time", activity.minutes, "90 min", Color(0xff006e9d))
@@ -598,9 +632,9 @@ internal data class Agenda(
 )
 
 @Composable
-private fun CalendarSection(agenda: Agenda) = with(agenda) {
+private fun CalendarSection(agenda: Agenda, compact: Boolean) = with(agenda) {
     val context = LocalContext.current
-    Spacer(Modifier.height(36.dp))
+    Spacer(Modifier.height(if (compact) 14.dp else 26.dp))
     val items = events
     when {
         !granted -> {
@@ -613,7 +647,7 @@ private fun CalendarSection(agenda: Agenda) = with(agenda) {
         else -> {
             Caption("You have ", if (items.size == 1) "1 event" else "${items.size} events", " today.")
             Column(Modifier.fillMaxWidth().clip(tile).background(paper)) {
-                items.forEachIndexed { index, event ->
+                (if (compact) items.take(2) else items).forEachIndexed { index, event ->
                     if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 18.dp), color = ink.copy(alpha = .08f))
                     Row(Modifier.fillMaxWidth().clickable {
                         val uri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, event.id)

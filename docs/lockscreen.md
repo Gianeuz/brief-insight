@@ -6,7 +6,7 @@ The rotating widget uses Samsung Good Lock and LockStar. The ongoing Now Bar not
 
 ## 1. Choose the cards
 
-Open **Now Brief → Lock screen → Customize**. Pick the cards, set the pill height and tap **Done**. Check what the preview reveals. Event titles and personal greetings may be visible while the phone is locked.
+Open **More → Lock screen → Customize**. Pick the cards, set the pill height and tap **Done**. Check what the preview reveals. Event titles and personal greetings may be visible while the phone is locked.
 
 ## 2. Open LockStar
 
