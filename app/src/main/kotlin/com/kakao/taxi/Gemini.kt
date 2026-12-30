@@ -102,8 +102,14 @@ internal object Gemini {
 
     private val answers = AnswerCache<JsonObject>()
     private val locks = Request.entries.associateWith { Mutex() }
-    enum class Request(val tokens: Int, val required: String) {
-        Summary(2500, "daySummary"), Personal(1200, "plan"), News(600, "explanation")
+    enum class Request(val tokens: Int) {
+        Summary(2500), Personal(1200), News(600);
+
+        fun accepts(result: JsonObject, facts: Map<String, Any>) = when (this) {
+            Summary -> result.line("daySummary").isNotBlank()
+            Personal -> personalCards(result, facts).hasContent
+            News -> result.line("explanation").isNotBlank()
+        }
     }
 
     @Volatile private var revision = 0L
@@ -112,7 +118,8 @@ internal object Gemini {
         answers.clear()
     }
 
-    suspend fun answer(c: Context, type: Request, prompt: String, options: AiOptions): JsonObject? =
+    suspend fun answer(c: Context, type: Request, prompt: String, options: AiOptions,
+                       facts: Map<String, Any> = emptyMap()): JsonObject? =
         withContext(Dispatchers.IO) {
             val version = revision
             locks.getValue(type).withLock {
@@ -131,7 +138,7 @@ internal object Gemini {
                 ensureActive()
                 val raw = generate(c, key, body.toString()).removePrefix("```json").removeSuffix("```").trim()
                 val result = JsonParser.parseString(raw).asJsonObject
-                check(result.line(type.required).isNotBlank())
+                check(type.accepts(result, facts))
                 synchronized(this@Gemini) {
                     if (version != revision || options != c.aiOptions()) null
                     else result.also { answers.put(prompt, it, SystemClock.elapsedRealtime()) }

@@ -17,6 +17,58 @@ class GeminiBriefTest {
         assertTrue(facts(AiOptions().sharing).isEmpty())
     }
 
+    @Test fun personalInsightsRunWithLocalSummaryOrMissingNews() {
+        val date = LocalDateTime.parse("2026-12-30T11:47").toLocalDate()
+        val options = AiOptions(sharing = Sharing(activity = true, calendar = true, battery = true,
+            extra = setOf(Insight.Screen)))
+        val weather = WeatherData(forecast = listOf(ForecastHour("2 PM", 30, 61, true)))
+        val local = BriefState(weather = weather, weatherAt = 1000, summaryAt = 1100, lastUpdated = 1100)
+        fun request(state: BriefState, ai: AiOptions? = options, hour: Int = 11) =
+            state.personalRequest(ai, 241000, date, periodAt(hour))
+
+        val morning = requireNotNull(request(local))
+        assertEquals(options, morning.options)
+        assertEquals(weather, morning.weather)
+        assertEquals(morning, request(local.copy(newsAt = 1200)))
+        assertNotEquals(morning, request(local, hour = 12))
+        val screenOnly = AiOptions(sharing = Sharing(extra = setOf(Insight.Screen)))
+        assertEquals(screenOnly, request(local, screenOnly)?.options)
+        val partial = local.copy(error = "Couldn’t refresh news.", summaryAt = 0, lastUpdated = 0)
+        assertEquals(weather, request(partial)?.weather)
+        assertNull(request(local, null))
+        assertNull(request(local, AiOptions()))
+        assertNull(request(local.copy(isLoading = true)))
+        assertNull(request(BriefState()))
+    }
+
+    @Test fun staleForecastIsOmittedWithoutBlockingPersonalInsights() {
+        val time = LocalDateTime.parse("2026-12-30T11:47")
+        val weather = WeatherData(cityName = "Old city", forecast = listOf(ForecastHour("2 PM", 30, 61, true)))
+        val state = BriefState(weather = weather, weatherAt = 1000, error = "Couldn’t refresh weather.")
+        val request = requireNotNull(state.personalRequest(AiOptions(sharing = Sharing(battery = true)),
+            5_401_001, time.toLocalDate(), periodAt(time.hour)))
+        val general = weatherFacts(request.weather, time)
+        assertFalse("city" in general)
+        assertFalse("outlook" in general)
+        assertEquals("Morning planner", general["edition"])
+    }
+
+    @Test fun usablePersonalRepliesDoNotRequireAPlanner() {
+        val battery = facts(Sharing(battery = true))
+        fun accepts(json: String) = Gemini.Request.Personal.accepts(JsonParser.parseString(json).asJsonObject, battery)
+        assertTrue(accepts("""{"highlight":"Bring a charger.","plan":""}"""))
+        assertTrue(accepts("""{"battery":"Charge soon."}"""))
+        assertTrue(accepts("""{"plan":"Charge before leaving."}"""))
+        val activity = JsonParser.parseString("""{"activity":"You reached your step goal."}""").asJsonObject
+        assertTrue(Gemini.Request.Personal.accepts(activity, mapOf("steps" to 8000)))
+        assertFalse(Gemini.Request.Personal.accepts(activity, battery))
+        assertFalse(accepts("""{"highlightTitle":"Your day","activity":"Unsupported","plan":null}"""))
+        assertFalse(accepts("""{"highlight":" ","battery":{},"tomorrow":"Unsupported"}"""))
+        val partial = JsonParser.parseString("""{"battery":"Charge soon."}""").asJsonObject
+        assertFalse(Gemini.Request.Summary.accepts(partial, battery))
+        assertFalse(Gemini.Request.News.accepts(partial, battery))
+    }
+
     @Test fun calendarOnlySharesTimingAndCounts() {
         val calendar = facts(Sharing(calendar = true))
         assertEquals(mapOf("nextStart" to "9 AM", "upcomingCount" to 1,

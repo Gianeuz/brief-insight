@@ -26,6 +26,8 @@ Choose a friendly, professional, motivational or casual tone and a short, balanc
 
 ## Requests and usage
 
-A full refresh with current weather and news combines the general summary and focus goal in one request. A separate request can add personal insights while the feed is open. Explanations run on demand. Matching replies can be reused in memory for 30 minutes. Changes to the facts, language or writing style can trigger a new request.
+A full refresh with current weather and news combines the general summary and focus goal in one request. Explanations run on demand. Matching replies can be reused in memory for 30 minutes. Changes to the facts, language or writing style can trigger a new request.
+
+With Gemini enabled, opening the brief or returning from Settings automatically requests personal insights when selected readings are available. This works even when the general summary is local or news is unavailable. If the brief shows a problem, **Retry** beside the message tries just the personal request. Use **Preview shared data** in Settings to see which readings are available.
 
 **Gemini usage today** shows attempts, reported tokens and cached replies on this device since local midnight. Tests and failed attempts count as requests. The totals exclude activity on other devices and cannot determine your bill or remaining quota.
