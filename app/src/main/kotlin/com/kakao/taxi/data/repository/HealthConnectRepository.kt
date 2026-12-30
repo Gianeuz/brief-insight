@@ -15,6 +15,7 @@ import android.util.Log
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.DistanceRecord
+import androidx.health.connect.client.records.RestingHeartRateRecord
 import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.OxygenSaturationRecord
 import androidx.health.connect.client.records.SleepSessionRecord
@@ -229,6 +230,33 @@ class HealthConnectRepository(private val context: Context) {
     }
 
     // ── Sleep — main read ─────────────────────────────────────────────────────
+
+    internal suspend fun overnightSleep(): SleepStageBreakdown? = hcFetchTimed { client ->
+        if (HealthPermission.getReadPermission(SleepSessionRecord::class) !in
+            client.permissionController.getGrantedPermissions()) return@hcFetchTimed null
+        val evening = LocalDate.now(zone).minusDays(1).atTime(18, 0).atZone(zone).toInstant()
+        val end = now()
+        client.readRecords(ReadRecordsRequest(SleepSessionRecord::class,
+            TimeRangeFilter.between(evening, end))).records
+            .filter { it.startTime >= evening && it.startTime < today6am() && it.endTime <= end }
+            .map(::breakdown).filter { it.actualMinutes > 0 }.maxByOrNull { it.actualMinutes }
+    }
+
+    internal suspend fun heartFacts(): Map<String, Any> = hcFetchTimed { client ->
+        val grants = client.permissionController.getGrantedPermissions()
+        val metrics = buildSet {
+            if (HealthPermission.getReadPermission(RestingHeartRateRecord::class) in grants)
+                add(RestingHeartRateRecord.BPM_AVG)
+            if (HealthPermission.getReadPermission(HeartRateRecord::class) in grants)
+                add(HeartRateRecord.BPM_AVG)
+        }
+        if (metrics.isEmpty()) return@hcFetchTimed emptyMap<String, Any>()
+        val result = client.aggregate(AggregateRequest(metrics, TimeRangeFilter.between(todayStart(), now())))
+        buildMap<String, Any> {
+            result[RestingHeartRateRecord.BPM_AVG]?.let { put("averageRestingBpm", it) }
+            result[HeartRateRecord.BPM_AVG]?.let { put("averageBpm", it) }
+        }
+    }.orEmpty()
 
     suspend fun readSleep(): SleepResult? = withContext(Dispatchers.IO) {
         // Step 1: today nap window (separate query + own 2-ring)

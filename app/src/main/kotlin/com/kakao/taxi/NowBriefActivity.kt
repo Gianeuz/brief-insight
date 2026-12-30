@@ -1918,7 +1918,7 @@ fun ruleBasedNewsAnswer(query: String, news: List<NewsArticle>): String {
 
 // ── Helpers ────────────────────────────────────────────────────────────
 
-private fun hasUsageAccess(context: Context): Boolean {
+internal fun hasUsageAccess(context: Context): Boolean {
     return try {
         val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
         val mode   = appOps.checkOpNoThrow(
