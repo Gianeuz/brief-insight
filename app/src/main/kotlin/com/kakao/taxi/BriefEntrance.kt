@@ -38,6 +38,31 @@ internal fun rememberBriefEntrance(edition: Edition, ready: Boolean): BriefEntra
 
 internal fun cardOpacity(elapsed: Float, start: Int) = ((elapsed - start) / 280f).coerceIn(0f, 1f)
 
+internal const val INSIGHT_DURATION_MS = 200
+
+internal fun insightDelay(position: Int) = when (position) {
+    0 -> 0
+    1 -> 50
+    else -> 90
+}
+
+// Start on arrival, even when the feed's opening animation has already finished.
+// Read progress at draw time so a new suggestion never remeasures the feed on each frame.
+@Composable
+internal fun Modifier.insightEntrance(text: String, position: Int = 0): Modifier {
+    val motion = LocalBriefMotion.current
+    val progress = remember(text) { Animatable(if (motion) 0f else 1f) }
+    LaunchedEffect(progress, motion) {
+        if (motion) progress.animateTo(1f, tween(INSIGHT_DURATION_MS, insightDelay(position), LinearOutSlowInEasing))
+        else progress.snapTo(1f)
+    }
+    if (!motion) return this
+    return graphicsLayer {
+        alpha = progress.value
+        translationY = 8.dp.toPx() * (1f - progress.value)
+    }
+}
+
 // A single draw-time clock keeps layout, scrolling and hit targets stable across the stagger.
 internal class BriefEntrance(private val time: State<Float>?) {
     companion object { val Still = BriefEntrance(null) }

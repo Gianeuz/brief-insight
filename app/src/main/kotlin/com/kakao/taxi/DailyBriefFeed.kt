@@ -78,7 +78,7 @@ internal data class BriefContent(
 
 // Keep calendar, sensor and Gemini subscriptions shared while moving between the two views.
 @Composable
-internal fun rememberBriefContent(state: BriefState): BriefContent {
+internal fun rememberBriefContent(state: BriefState, personalRefresh: Int): BriefContent {
     val context = LocalContext.current
     val agenda = rememberAgenda(state.isLoading)
     val localTime = java.time.Instant.ofEpochMilli(agenda.now).atZone(java.time.ZoneId.systemDefault())
@@ -87,7 +87,8 @@ internal fun rememberBriefContent(state: BriefState): BriefContent {
     val welcome = preferredGreeting(edition)
     val w = state.weather
     val stepAccess = context.allowed(Manifest.permission.ACTIVITY_RECOGNITION)
-    val daily = rememberDailyActivity(agenda.date, if (stepAccess) rememberStepCount() else null)
+    val reading = rememberDailyActivity(agenda.date, if (stepAccess) rememberStepCount() else null)
+    val daily = reading.daily
     val steps = daily.steps
     val fresh = state.hasFreshWeather(agenda.now)
     val signals = remember(agenda.now, agenda.events, w, fresh) {
@@ -103,8 +104,8 @@ internal fun rememberBriefContent(state: BriefState): BriefContent {
             state.summaryAt >= state.weatherAt && state.summaryAt >= state.newsAt &&
             java.time.Instant.ofEpochMilli(state.summaryAt).atZone(java.time.ZoneId.systemDefault()).toLocalDate() == agenda.date
     }
-    val request = state.personalRequest(ai, agenda.now, agenda.date, period)
-    val insights = rememberPersonalCards(request, signals, daily, agenda.events, agenda.tomorrow)
+    val request = personalRequest(ai, agenda.date, period, personalRefresh)
+    val insights = rememberPersonalCards(request, state, signals, reading, agenda)
     val weather = if (w.forecast.isEmpty()) "" else
         "${w.condition}. High ${w.high}°C, low ${w.low}°C."
     val news = remember(state.news) {
@@ -112,7 +113,7 @@ internal fun rememberBriefContent(state: BriefState): BriefContent {
             .distinctBy { it.title.substringBeforeLast(" - ").lowercase().trim() }
     }
     val busy = state.isLoading || (state.lastUpdated == 0L && state.error == null)
-    val ready = !busy || weather.isNotBlank() || news.isNotEmpty()
+    val ready = !busy || weather.isNotBlank() || news.isNotEmpty() || insights.cards != null
     val speech = listOf(edition.title, welcome.orEmpty().trimEnd('.'),
         highlight?.let { "${it.title}. ${it.subtitle}" } ?: if (welcome == null) edition.intro else "",
         state.error?.substringBefore(".").orEmpty(), if (weather.isBlank()) "" else "Weather in ${w.cityName}. $weather", w.nextSunEvent,
@@ -149,7 +150,8 @@ internal fun BriefOpening(state: BriefState, content: BriefContent, entrance: Br
     val battery = personal?.battery.orEmpty()
     if (keepLocal || aiHighlight.isNotBlank() || plan.isNotBlank() || battery.isNotBlank() || insights.message != null) {
         Column(
-            entrance.card(120).fillMaxWidth().padding(top = 12.dp).clip(tile).background(paper).padding(16.dp),
+            (if (headerReady) entrance.card(120) else Modifier)
+                .fillMaxWidth().padding(top = 12.dp).clip(tile).background(paper).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             if (keepLocal && highlight != null) {
@@ -158,8 +160,9 @@ internal fun BriefOpening(state: BriefState, content: BriefContent, entrance: Br
                     Text(highlight.subtitle, color = ink, fontSize = 15.sp)
                 }
             }
+            var position = 0
             if (aiHighlight.isNotBlank()) {
-                Column {
+                Column(Modifier.insightEntrance(aiHighlight, position++)) {
                     GeminiLabel(if (keepLocal) "Smart highlight" else aiTitle.ifBlank { "Smart highlight" }, accent)
                     Text(aiHighlight, color = ink, fontSize = 15.sp, lineHeight = 21.sp)
                     if (rainTip && highlight != null) {
@@ -168,7 +171,7 @@ internal fun BriefOpening(state: BriefState, content: BriefContent, entrance: Br
                 }
             }
             if (plan.isNotBlank()) {
-                Column {
+                Column(Modifier.insightEntrance(plan, position++)) {
                     GeminiLabel(period, accent)
                     Text(plan, color = ink, fontSize = 16.sp, lineHeight = 22.sp)
                     if (agenda.granted) {
@@ -187,7 +190,7 @@ internal fun BriefOpening(state: BriefState, content: BriefContent, entrance: Br
                 }
             }
             if (battery.isNotBlank()) {
-                Column {
+                Column(Modifier.insightEntrance(battery, position)) {
                     GeminiLabel("Battery", accent)
                     Text(battery, color = ink, fontSize = 15.sp, lineHeight = 21.sp)
                 }
@@ -250,7 +253,9 @@ internal fun DailyBriefFeed(state: BriefState, content: BriefContent, onRefresh:
                     Spacer(Modifier.height(36.dp))
                     Caption("Here’s your ", "daily activity", " so far.")
                     ActivityTile(daily, entrance) { onDetail(3) }
-                    personal?.activity?.takeIf { it.isNotBlank() }?.let { GeminiNote("Activity", it) }
+                    personal?.activity?.takeIf { it.isNotBlank() }?.let {
+                        Column(Modifier.insightEntrance(it)) { GeminiNote("Activity", it) }
+                    }
                 }
                 Column(entrance.card(880)) { WeekCard(agenda.date, steps) { onDetail(3) } }
             }
@@ -741,8 +746,10 @@ private fun TomorrowPreview(agenda: Agenda, state: BriefState, preparation: Stri
             UpdatedAt(state.weatherAt, ink)
         }
         if (preparation.isNotBlank()) {
-            GeminiLabel("Get ready", accent)
-            Text(preparation, color = ink, fontSize = 15.sp, lineHeight = 21.sp)
+            Column(Modifier.insightEntrance(preparation), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                GeminiLabel("Get ready", accent)
+                Text(preparation, color = ink, fontSize = 15.sp, lineHeight = 21.sp)
+            }
         }
         if (events != null) {
             if (forecast != null) HorizontalDivider(color = ink.copy(alpha = .1f))

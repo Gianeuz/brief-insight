@@ -17,37 +17,44 @@ class GeminiBriefTest {
         assertTrue(facts(AiOptions().sharing).isEmpty())
     }
 
-    @Test fun personalInsightsRunWithLocalSummaryOrMissingNews() {
+    @Test fun personalRequestsDependOnConsentEditionAndExplicitRefreshOnly() {
         val date = LocalDateTime.parse("2026-12-30T11:47").toLocalDate()
         val options = AiOptions(sharing = Sharing(activity = true, calendar = true, battery = true,
             extra = setOf(Insight.Screen)))
-        val weather = WeatherData(forecast = listOf(ForecastHour("2 PM", 30, 61, true)))
-        val local = BriefState(weather = weather, weatherAt = 1000, summaryAt = 1100, lastUpdated = 1100)
-        fun request(state: BriefState, ai: AiOptions? = options, hour: Int = 11) =
-            state.personalRequest(ai, 241000, date, periodAt(hour))
+        fun request(ai: AiOptions? = options, hour: Int = 11, refresh: Int = 0) =
+            personalRequest(ai, date, periodAt(hour), refresh)
 
-        val morning = requireNotNull(request(local))
+        val morning = requireNotNull(request())
         assertEquals(options, morning.options)
-        assertEquals(weather, morning.weather)
-        assertEquals(morning, request(local.copy(newsAt = 1200)))
-        assertNotEquals(morning, request(local, hour = 12))
+        assertEquals(morning, request(hour = 10))
+        assertNotEquals(morning, request(hour = 12))
+        assertNotEquals(morning, request(refresh = 1))
         val screenOnly = AiOptions(sharing = Sharing(extra = setOf(Insight.Screen)))
-        assertEquals(screenOnly, request(local, screenOnly)?.options)
-        val partial = local.copy(error = "Couldn’t refresh news.", summaryAt = 0, lastUpdated = 0)
-        assertEquals(weather, request(partial)?.weather)
-        assertNull(request(local, null))
-        assertNull(request(local, AiOptions()))
-        assertNull(request(local.copy(isLoading = true)))
-        assertNull(request(BriefState()))
+        assertEquals(screenOnly, request(screenOnly)?.options)
+        assertNotEquals(morning, request(screenOnly))
+        assertNull(request(null))
+        assertNull(request(AiOptions()))
+    }
+
+    @Test fun emptyActivityReadDoesNotForceATimeout() {
+        val pending = ActivityReading(DailyActivity(), loaded = false)
+        val empty = pending.copy(loaded = true)
+        val both = Sharing(activity = true, calendar = true)
+        assertFalse(both.readingsReady(false, pending))
+        assertFalse(both.readingsReady(true, empty))
+        assertTrue(both.readingsReady(false, empty))
+        assertTrue(Sharing(battery = true).readingsReady(true, pending))
+        assertTrue(Sharing(extra = setOf(Insight.Screen)).readingsReady(true, pending))
+        assertFalse(Sharing(extra = setOf(Insight.Trends)).readingsReady(false, pending))
     }
 
     @Test fun staleForecastIsOmittedWithoutBlockingPersonalInsights() {
         val time = LocalDateTime.parse("2026-12-30T11:47")
         val weather = WeatherData(cityName = "Old city", forecast = listOf(ForecastHour("2 PM", 30, 61, true)))
         val state = BriefState(weather = weather, weatherAt = 1000, error = "Couldn’t refresh weather.")
-        val request = requireNotNull(state.personalRequest(AiOptions(sharing = Sharing(battery = true)),
-            5_401_001, time.toLocalDate(), periodAt(time.hour)))
-        val general = weatherFacts(request.weather, time)
+        assertEquals(weather, state.copy(isLoading = true).insightWeather(241000))
+        assertEquals(weather, state.insightWeather(241000))
+        val general = weatherFacts(state.insightWeather(5_401_001), time)
         assertFalse("city" in general)
         assertFalse("outlook" in general)
         assertEquals("Morning planner", general["edition"])

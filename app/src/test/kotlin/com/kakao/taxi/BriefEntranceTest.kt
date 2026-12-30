@@ -25,4 +25,10 @@ class BriefEntranceTest {
     @Test fun stillModeShowsCompleteActivityRings() {
         assertEquals(1f, BriefEntrance.Still.ringProgress(), 0f)
     }
+
+    @Test fun insightRowsStartImmediatelyAndFinishWithin300ms() {
+        assertEquals(0, insightDelay(0))
+        assertTrue(insightDelay(1) in 1 until insightDelay(2))
+        assertTrue(insightDelay(2) + INSIGHT_DURATION_MS < 300)
+    }
 }
