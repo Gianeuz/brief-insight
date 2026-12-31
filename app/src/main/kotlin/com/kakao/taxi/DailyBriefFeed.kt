@@ -289,7 +289,7 @@ internal fun DailyBriefFeed(state: BriefState, content: BriefContent, onRefresh:
                                     TextButton(onClick = chooseLocation) { Text("Change location") }
                                 }
                             }
-                            FeedCard.Trip -> TripCard(agenda.events.orEmpty() + agenda.tomorrow.orEmpty(), agenda.now)
+                            FeedCard.Trip -> TripCard(agenda.events.orEmpty() + agenda.tomorrow.orEmpty(), agenda.now, state)
                             FeedCard.Calendar -> CalendarSection(agenda, compact)
                             FeedCard.Tasks -> TodayTasks(tasks, agenda, compact)
                             FeedCard.Tomorrow -> TomorrowPreview(agenda, state, preparation, entrance, forecastStart)

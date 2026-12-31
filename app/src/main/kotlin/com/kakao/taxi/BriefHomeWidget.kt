@@ -1,6 +1,7 @@
 // Modified by Gianeuz for Brief Insight (2026). See NOTICE.
 package com.kakao.taxi
 
+import androidx.core.content.edit
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
@@ -16,7 +17,7 @@ class OverviewWidget : BriefHomeWidget()
 
 open class BriefHomeWidget : AppWidgetProvider() {
     companion object {
-        private val providers = listOf(BriefHomeWidget::class.java, WeatherWidget::class.java, OverviewWidget::class.java)
+        internal val providers = listOf(BriefHomeWidget::class.java, WeatherWidget::class.java, OverviewWidget::class.java)
 
         fun installed(context: Context) = providers.any {
             AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, it)).isNotEmpty()
@@ -31,26 +32,34 @@ open class BriefHomeWidget : AppWidgetProvider() {
         }
 
         private fun render(context: Context, manager: AppWidgetManager, ids: IntArray, type: Class<*>) {
-            val open = PendingIntent.getActivity(context, 0, Intent(context, NowBriefActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             val options = SlideOptions.load(context)
             val data = context.widgetSky(options)
             val art = BriefArt.current()
-            val mode = when (type) {
+            val default = when (type) {
                 WeatherWidget::class.java -> "Weather"
                 OverviewWidget::class.java -> "Overview"
                 else -> context.homeChoice().layout
             }
             ids.forEach { id ->
+                val choice = context.widgetChoice(id)
+                val mode = choice.resolved(default)
+                val open = PendingIntent.getActivity(context, id, Intent(context, NowBriefActivity::class.java)
+                    .setAction("${context.packageName}.widget.$id")
+                    .putExtra(WIDGET_PAGE, choice.page).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP),
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
                 val size = manager.getAppWidgetOptions(id).widgetSize()
                 val views = RemoteViews(context.packageName, R.layout.brief_home)
                 val (bitmap, description) = context.widgetArtwork(art, options, data, size, mode)
                 views.setImageViewBitmap(R.id.brief_home, bitmap)
-                views.setContentDescription(R.id.brief_home, description)
+                views.setContentDescription(R.id.brief_home, "$description · Open ${widgetPages[choice.page]}")
                 views.setOnClickPendingIntent(R.id.brief_home, open)
                 manager.updateAppWidget(id, views)
             }
         }
+    }
+
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        context.widgetChoices.edit { appWidgetIds.forEach { remove(it.toString()) } }
     }
 
     override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) =

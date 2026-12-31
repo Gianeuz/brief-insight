@@ -1,7 +1,7 @@
 // Modified by Gianeuz for Brief Insight (2026). See NOTICE.
 package com.kakao.taxi.data.model
 
-data class ForecastHour(val time: String, val degrees: Int, val code: Int, val daylight: Boolean)
+data class ForecastHour(val time: String, val degrees: Int, val code: Int, val daylight: Boolean, val startsAt: Long = 0L)
 
 data class DayForecast(val date: String, val condition: String, val high: Int, val low: Int, val rain: Int?)
 

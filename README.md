@@ -19,13 +19,13 @@
   <a href="PRIVACY.md">Privacy</a>
 </p>
 
-## What’s new in [v1.5.0](https://github.com/Gianeuz/brief-insight/releases/tag/v1.5.0)
+## What’s new in [v1.6.0](https://github.com/Gianeuz/brief-insight/releases/tag/v1.6.0)
 
-- Open **My tasks** on Today to add tasks, check them off or reopen them. Tasks are sorted by due date with completed items last.
-- Expand local highlights to see more than one priority, open the relevant app or tab, and dismiss or restore suggestions.
-- See task progress and compare recorded steps and sleep in **Weekly recap**. These features work without Gemini.
+- **Philippine updates** lists upcoming holidays, shows separate PAGASA and DOE check times and filters loaded headlines by topic and place.
+- In **More → Home widget → Individual widgets**, preview each installed widget and choose what to display and which tab to open. The Tasks layout shows counts only.
+- In **More → Settings → Routines & commute**, add extra time for a rainy trip or set a routine to notify you only when tasks are due or overdue.
 
-[Explore personal insights](docs/customization.md#personal-insights-in-v150) · [Customize Today](docs/customization.md#today-feed) · [Weather setup](docs/installation.md#start-with-the-feed) · [Privacy guide](PRIVACY.md)
+[Set up v1.6.0](docs/customization.md#new-in-v160) · [Customize Today](docs/customization.md#today-feed) · [Weather setup](docs/installation.md#start-with-the-feed) · [Privacy guide](PRIVACY.md)
 
 ## Update Now Brief
 

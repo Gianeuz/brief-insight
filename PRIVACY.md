@@ -44,6 +44,8 @@ These choices are separate from Android permissions. Personal insights are exclu
 
 ## Controls and deletion
 
+In v1.6.0, the Philippine headline filter matches text on the device. Checking official sources contacts PAGASA and DOE without the filter text. The optional rain allowance compares event times against the selected city’s saved forecast locally. The event location is not sent to the forecast provider. Opening a map separately can share the place with the maps app. The optional Tasks widget and Tasks due routine show counts without titles. Counts on a home widget are visible to people who can see your home screen.
+
 Android Settings lets you revoke permissions. Revoking location access stops use of device coordinates for new forecasts. It does not erase the saved fix or disable a manually selected city. **Stop** ends the ongoing service. Clear app storage to erase local settings, caches and logs you entered, including manually recorded sleep and water. This also resets widgets and preferences.
 
 The optional Gemini key is encrypted using Android Keystore and stored in the no-backup directory. Turn Gemini off to pause use, or select **Remove key** to delete the device copy. Revoke exposed keys in Google AI Studio. Cached summaries may remain until refreshed or cleared. Clearing app data cannot remove records held by external providers.

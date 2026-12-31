@@ -1,6 +1,7 @@
 // Modified by Gianeuz for Brief Insight (2026). See NOTICE.
 package com.kakao.taxi
 
+import androidx.core.content.edit
 import android.Manifest
 import android.app.TimePickerDialog
 import android.content.Intent
@@ -78,6 +79,7 @@ internal fun RoutineSettings() {
     var rules by remember { mutableStateOf(context.routines()) }
     var editing by remember { mutableStateOf<Routine?>(null) }
     var travel by remember { mutableIntStateOf(prefs.getInt("travel", 0)) }
+    var rain by remember { mutableIntStateOf(prefs.getInt("rainBuffer", 0)) }
     var requested by remember { mutableIntStateOf(0) }
     var denied by remember { mutableStateOf(false) }
     fun save(list: List<Routine>) {
@@ -94,7 +96,7 @@ internal fun RoutineSettings() {
     }
     Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Start Now Brief on the main screen and allow notifications. Routines run once per day while the service is active. Android may delay them.",
+        Text("Start Now Brief under More and allow notifications. Routines run once per day while the service is active. Android may delay them.",
             style = MaterialTheme.typography.bodyMedium)
         if (!context.getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled()) {
             TextButton({ context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
@@ -133,6 +135,16 @@ internal fun RoutineSettings() {
                 permission.launch(Manifest.permission.READ_CALENDAR)
             }
         }
+        if (travel > 0) {
+            Text("Extra time for rain", style = MaterialTheme.typography.titleMedium)
+            Text("Use your forecast city’s hourly rain or storm outlook during the trip. This does not check the route or destination.",
+                style = MaterialTheme.typography.bodySmall)
+            val choices = rainOptions.map { if (it == 0) "Off" else "+$it min" }
+            BriefChoices(choices, choices[rainOptions.indexOf(rain).coerceAtLeast(0)]) {
+                rain = rainOptions[it]
+                prefs.edit { putInt("rainBuffer", rain) }
+            }
+        }
         if (denied || (travel > 0 && !context.allowed(Manifest.permission.READ_CALENDAR))) {
             TextButton({ context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                 Uri.parse("package:${context.packageName}"))) }) { Text("Allow calendar access") }
@@ -169,6 +181,8 @@ internal fun RoutineSettings() {
                     BriefChoices(RoutineAction.entries.map { it.title }, rule.action.title) {
                         editing = rule.copy(action = RoutineAction.entries[it])
                     }
+                    if (rule.action == RoutineAction.Tasks)
+                        Text("Only notify when tasks are due today or overdue. Shows counts without titles.")
                     if (rule.action == RoutineAction.Note) OutlinedTextField(rule.note,
                         { editing = rule.copy(note = it.take(150)) }, label = { Text("Reminder text") })
                     if (existing) TextButton({

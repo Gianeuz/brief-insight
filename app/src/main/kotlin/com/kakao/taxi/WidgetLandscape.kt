@@ -44,6 +44,11 @@ internal fun Context.widgetArtwork(
     val weather = data.report
     val extra = if (weather.isNotBlank()) prefs.getString("details", "").orEmpty() else ""
     val lines = when {
+        mode == "Tasks" -> {
+            val tasks = routinePrefs.items(Insight.Tasks)
+            listOf("My tasks", tasks.dueReminder(date) ?: "Nothing due today",
+                "${tasks.count { it.progress == 0 }} open · ${tasks.count { it.progress > 0 }} done", day)
+        }
         mode == "Weather" -> listOf(weather.ifBlank { "Weather" },
             if (weather.isBlank()) "Open for forecast" else data.sun, extra, day)
         mode == "Overview" -> buildList {

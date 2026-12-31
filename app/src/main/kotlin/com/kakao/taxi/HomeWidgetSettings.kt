@@ -118,6 +118,7 @@ internal fun HomeWidgetOptions() {
                 style = MaterialTheme.typography.bodySmall)
         }
         OutlinedButton({ preview = true }, Modifier.fillMaxWidth()) { Text("Preview widget") }
+        WidgetEditor(choice.layout)
     }
     if (preview) AlertDialog(
         onDismissRequest = { preview = false },

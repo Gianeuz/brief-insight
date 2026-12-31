@@ -418,7 +418,11 @@ class NowBriefRepository(
                     formatTime(times.getString(i)).replace(":00", ""),
                     kotlin.math.round(hourly.getJSONArray("temperature_2m").getDouble(i)).toInt(),
                     hourly.getJSONArray("weather_code").getInt(i),
-                    hourly.getJSONArray("is_day").getInt(i) == 1)
+                    hourly.getJSONArray("is_day").getInt(i) == 1,
+                    runCatching {
+                        java.time.LocalDateTime.parse(times.getString(i))
+                            .atZone(java.time.ZoneId.of(json.getString("timezone"))).toInstant().toEpochMilli()
+                    }.getOrDefault(0L))
             }
             val nextSun = listOf("sunrise" to 0, "sunset" to 0, "sunrise" to 1)
                 .firstOrNull { (event, day) -> daily.getJSONArray(event).optString(day) > now }

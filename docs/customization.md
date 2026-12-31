@@ -14,6 +14,31 @@ From v1.4.0 onward, open **Today** and tap the sliders beside the date, or go to
 
 The greeting, highlights and shortcuts remain available. Hiding a card changes the feed only. Use **More → Settings** for permissions and Gemini sharing. Home and lock screen widgets have separate controls.
 
+## New in v1.6.0
+
+Update from **More → Settings → Software update** or download the [signed APK](https://github.com/Gianeuz/brief-insight/releases/tag/v1.6.0). The separate **Now Brief Test** app keeps its own data.
+
+### Philippine updates
+
+1. On **Today**, find **Across the Philippines**. Pin **Philippine updates** in the feed editor to bring it to the top.
+2. Expand the holiday list and tap a date to open its official source. The built-in calendar covers selected nationwide non-working dates through 2027. Break lengths assume a Monday–Friday schedule.
+3. Tap **Check again**. PAGASA and DOE show their own last successful checks in Manila time. These times indicate when the app checked each source. A report expires after 30 minutes. If a page is unavailable or its format changes, open the source directly.
+4. Choose **Suspensions**, **Weather** or **Fuel**. Type a city or province to filter the headlines already loaded. Clear the field to see the national selection. Check school or local government announcements before relying on suspension coverage.
+
+### Individual widgets
+
+1. Place two Now Brief home widgets on your launcher. Open **More → Home widget → Individual widgets**. Each entry shows its type, ID and size. Tap one to see a preview.
+2. Set one layout to **Tasks** and its tap action to **Today**. Set the other to **Weather** and choose the **Weather** tab. Save each one and tap both on the launcher.
+3. Check off a task and confirm that the widget shows counts only. Resize it and verify that the selected layout stays in place. **Reset this widget** followed by **Save** restores the default layout and Today shortcut for that copy. Lock screen cards are managed separately.
+
+### Contextual routines
+
+Start the live brief under **More** and allow notifications. Open **More → Settings → Routines & commute**. Android can delay the service.
+
+- Add a routine with **Tasks due** as its notification. Choose a daily time a few minutes ahead. Check that only counts appear for open tasks due today or earlier. If there are none, the notification is skipped.
+- For **Departure reminders**, grant calendar access and choose your usual travel time. **Extra time for rain** is off by default. Choose 5, 10, 15 or 30 extra minutes. The app uses the selected forecast city and the ordinary trip window before an in-person event. It does not look up the event address or traffic. A forecast older than 90 minutes or missing hourly data leaves your base time unchanged.
+- Compare the departure card with the reminder. For a 9 AM event with 30 minutes of travel and 10 extra minutes, a rainy 8:30–9 AM forecast moves the reminder to 8:20 AM. The event should trigger only once.
+
 ## Personal insights in v1.5.0
 
 **My tasks** uses the same checklist as **Personal insights → Manage tasks**. Tap **Add task** or **Add or manage**, enter a title and due date, then save. Tap a row to check it off or reopen it. The soonest unfinished tasks come first. Compact shows two rows and Expanded shows four before **Show all**. Due dates do not schedule notifications. When an upcoming event is within half an hour, the card shows the remaining time alongside your open task count.
