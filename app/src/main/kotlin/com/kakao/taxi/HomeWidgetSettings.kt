@@ -24,15 +24,26 @@ import com.kakao.taxi.service.BriefArt
 import com.kakao.taxi.ui.theme.currentPeriod
 
 // Keep older homeLayout values working and remember the size when switching styles.
-internal data class HomeChoice(val original: Boolean, val size: String) {
-    val layout get() = if (original) "Original" else size
+internal data class HomeChoice(
+    val original: Boolean,
+    val size: String,
+    val classicIcon: Boolean = false
+) {
+    val layout get() = when {
+        !original -> size
+        classicIcon -> CLASSIC
+        else -> ORIGINAL
+    }
 
     companion object {
+        const val ORIGINAL = "Original"
+        const val CLASSIC = "Classic"
         val sizes = listOf("Auto", "Compact", "Expanded")
         fun fromSaved(layout: String?, previousSize: String?) = HomeChoice(
             original = layout !in sizes,
             size = layout?.takeIf { it in sizes }
-                ?: previousSize?.takeIf { it in sizes } ?: "Auto"
+                ?: previousSize?.takeIf { it in sizes } ?: "Auto",
+            classicIcon = layout == CLASSIC
         )
     }
 }
@@ -73,44 +84,89 @@ internal fun HomeWidgetOptions() {
     Column(Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         @Composable
-        fun Option(original: Boolean, modifier: Modifier) {
-            val selected = choice.original == original
+        fun Option(
+            label: String,
+            mode: String,
+            selected: Boolean,
+            modifier: Modifier,
+            previewModifier: Modifier = Modifier.fillMaxWidth(),
+            onSelect: () -> Unit
+        ) {
             val colors = MaterialTheme.colorScheme
             Surface(
-                modifier = modifier.selectable(selected, role = Role.RadioButton,
-                    onClick = { save(choice.copy(original = original)) }),
+                modifier = modifier.selectable(selected, role = Role.RadioButton, onClick = onSelect),
                 shape = RoundedCornerShape(18.dp),
                 color = if (selected) colors.secondaryContainer else colors.surface,
                 border = BorderStroke(if (selected) 2.dp else 1.dp,
                     if (selected) colors.primary else colors.outlineVariant)
             ) {
                 Column(Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    HomeArt(art, options, data, original, !original && choice.size == "Expanded")
+                    HomeArt(
+                        art = art,
+                        options = options,
+                        data = data,
+                        mode = mode,
+                        large = mode !in listOf(HomeChoice.ORIGINAL, HomeChoice.CLASSIC) && choice.size == "Expanded",
+                        modifier = previewModifier
+                    )
                     Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         RadioButton(selected, onClick = null)
                         Spacer(Modifier.width(6.dp))
-                        Text(if (original) "Original" else "Landscape",
-                            style = MaterialTheme.typography.labelLarge)
+                        Text(label, style = MaterialTheme.typography.labelLarge)
                     }
                 }
             }
         }
+        val isClassic = choice.original && choice.classicIcon
+        val isGreeting = choice.original && !choice.classicIcon
+        val isLandscape = !choice.original
         BoxWithConstraints(Modifier.fillMaxWidth().selectableGroup()) {
             val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale
-            if (maxWidth >= 110.dp + 180.dp * scale) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Option(true, Modifier.weight(1f))
-                    Option(false, Modifier.weight(1f))
+            val wide = maxWidth >= 110.dp + 180.dp * scale
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (wide) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Option(
+                            label = "Classic icon",
+                            mode = HomeChoice.CLASSIC,
+                            selected = isClassic,
+                            modifier = Modifier.weight(1f)
+                        ) { save(choice.copy(original = true, classicIcon = true)) }
+                        Option(
+                            label = "Original",
+                            mode = HomeChoice.ORIGINAL,
+                            selected = isGreeting,
+                            modifier = Modifier.weight(1f)
+                        ) { save(choice.copy(original = true, classicIcon = false)) }
+                    }
+                } else {
+                    Option(
+                        label = "Classic icon",
+                        mode = HomeChoice.CLASSIC,
+                        selected = isClassic,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { save(choice.copy(original = true, classicIcon = true)) }
+                    Option(
+                        label = "Original",
+                        mode = HomeChoice.ORIGINAL,
+                        selected = isGreeting,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { save(choice.copy(original = true, classicIcon = false)) }
                 }
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Option(true, Modifier.fillMaxWidth())
-                    Option(false, Modifier.fillMaxWidth())
-                }
+                Option(
+                    label = "Landscape",
+                    mode = choice.size,
+                    selected = isLandscape,
+                    modifier = Modifier.fillMaxWidth(),
+                    previewModifier = Modifier.widthIn(max = 220.dp).fillMaxWidth()
+                ) { save(choice.copy(original = false)) }
             }
         }
-        if (choice.original) {
-            Text("The original pill with time-of-day artwork.",
+        if (isClassic) {
+            Text("Classic pill with the original icon and colors synced to the time of day.",
+                style = MaterialTheme.typography.bodySmall)
+        } else if (isGreeting) {
+            Text("Time and greeting pill synced to the time of day.",
                 style = MaterialTheme.typography.bodySmall)
         } else {
             BriefChoices(HomeChoice.sizes, choice.size) { save(choice.copy(size = HomeChoice.sizes[it])) }
@@ -122,7 +178,13 @@ internal fun HomeWidgetOptions() {
     }
     if (preview) AlertDialog(
         onDismissRequest = { preview = false },
-        title = { Text(if (choice.original) "Original" else "Landscape") },
+        title = {
+            Text(when {
+                choice.original && choice.classicIcon -> "Classic icon"
+                choice.original -> "Original"
+                else -> "Landscape"
+            })
+        },
         text = {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -134,10 +196,17 @@ internal fun HomeWidgetOptions() {
                         BriefArt.NIGHT -> "Night  ·  9 PM – 4 AM"
                     }, style = MaterialTheme.typography.titleSmall)
                     if (choice.layout != "Expanded") Box(Modifier.width(164.dp)) {
-                        HomeArt(period, options, data, choice.original, false)
+                        HomeArt(
+                            art = period,
+                            options = options,
+                            data = data,
+                            mode = choice.layout,
+                            large = false,
+                            clockOverride = period.sampleClock()
+                        )
                     }
                     if (choice.layout == "Auto" || choice.layout == "Expanded") {
-                        HomeArt(period, options, data, false, true)
+                        HomeArt(period, options, data, choice.layout, true)
                     }
                 }
             }
@@ -147,13 +216,23 @@ internal fun HomeWidgetOptions() {
 }
 
 @Composable
-private fun HomeArt(art: BriefArt, options: SlideOptions, data: WidgetSky, original: Boolean, large: Boolean) {
+private fun HomeArt(
+    art: BriefArt,
+    options: SlideOptions,
+    data: WidgetSky,
+    mode: String,
+    large: Boolean,
+    modifier: Modifier = Modifier.fillMaxWidth(),
+    clockOverride: String? = null
+) {
     val context = LocalContext.current
-    val image = remember(art, original, large, data, options.adaptive) {
-        if (original) null else context.homeImage(art, options, data, large)
+    val image = remember(art, mode, large, data, options.adaptive, clockOverride) {
+        when (mode) {
+            HomeChoice.CLASSIC -> context.widgetArtwork(art, options, data, WidgetSize(232, 105), HomeChoice.CLASSIC).first
+            HomeChoice.ORIGINAL -> context.widgetArtwork(art, options, data, WidgetSize(232, 105), HomeChoice.ORIGINAL, clockOverride).first
+            else -> context.homeImage(art, options, data, large)
+        }
     }
-    AndroidView(factory = { ImageView(it) }, modifier = Modifier.fillMaxWidth().aspectRatio(232f / 105f),
-        update = {
-            if (image == null) it.setImageResource(art.homeArtwork()) else it.setImageBitmap(image)
-        })
+    AndroidView(factory = { ImageView(it) }, modifier = modifier.aspectRatio(232f / 105f),
+        update = { it.setImageBitmap(image) })
 }

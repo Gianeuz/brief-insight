@@ -5,8 +5,9 @@
             <path android:pathData="M52 0H332A52 52 0 0 1 332 104H52A52 52 0 0 1 52 0Z">
                 <aapt:attr name="android:fillColor">
                     <gradient android:startX="0" android:startY="52" android:endX="384" android:endY="52">
-                        <item android:offset="0" android:color="#AF8D43" />
-                        <item android:offset="1" android:color="#61AF91" />
+                        <item android:offset="0" android:color="#6CB87D" />
+                        <item android:offset="0.52" android:color="#9AC27A" />
+                        <item android:offset="1" android:color="#C9BE77" />
                     </gradient>
                 </aapt:attr>
             </path>

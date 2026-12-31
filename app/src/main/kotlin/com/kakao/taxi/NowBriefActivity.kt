@@ -139,9 +139,17 @@ open class NowBriefActivity : ComponentActivity() {
 
 @Composable
 internal fun BriefCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    Surface(modifier, shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-        contentColor = MaterialTheme.colorScheme.onSurface, content = content)
+    val colors = MaterialTheme.colorScheme
+    val dark = colors.surface.luminance() < 0.5f
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(24.dp),
+        color = colors.surfaceContainerHighest,
+        contentColor = colors.onSurface,
+        border = BorderStroke(0.75.dp, Color.White.copy(alpha = if (dark) 0.10f else 0.90f)),
+        shadowElevation = 0.dp,
+        content = content
+    )
 }
 
 @Composable
@@ -217,16 +225,26 @@ fun NowBriefScreen(repo: NowBriefRepository, preferences: DataStoreRepository, i
 
     var summary by rememberSaveable { mutableStateOf(false) }
     var editing by rememberSaveable { mutableStateOf(false) }
+    var showWelcome by remember { mutableStateOf(!NowBriefPrefs.isWelcomeDone(context)) }
     LaunchedEffect(widgetRequest) {
         widgetRequest?.let { (page, _) ->
             articleUrl = null
             locationPicker = false
             summary = false
             editing = false
+            showWelcome = false
             pager.scrollToPage(page)
         }
     }
-    val edition = briefEdition()
+    LifecycleResumeEffect(context) {
+        if (!NowBriefPrefs.isWelcomeDone(context)) {
+            showWelcome = true
+        }
+        onPauseOrDispose {}
+    }
+    val editionOverride = rememberEditionOverride()
+    val edition = editionOverride ?: briefEdition()
+    val palette = rememberSamsungPalette(edition, appDark, isOled)
     val layouts = context.getSharedPreferences("feed_layouts", 0)
     val layout = remember(editing, edition) { FeedLayout.decode(layouts.getString(edition.name, null), edition) }
     if (editing) MaterialTheme(colorScheme = briefColors(appDark, isOled)) {
@@ -248,55 +266,105 @@ fun NowBriefScreen(repo: NowBriefRepository, preferences: DataStoreRepository, i
             else pager.scrollToPage(index)
         }
     }
-    androidx.activity.compose.BackHandler((summary || pager.currentPage != 0) && articleUrl == null && !editing) {
+    fun openSettings(destination: String? = null) {
+        val intent = Intent(context, com.kakao.taxi.ui.settings.SettingsActivity::class.java)
+        if (destination != null) intent.putExtra("settings_dest", destination)
+        context.startActivity(intent)
+    }
+    androidx.activity.compose.BackHandler((summary || pager.currentPage != 0) && articleUrl == null && !editing && !showWelcome) {
         navigateTo(0)
     }
     LaunchedEffect(pager.settledPage) { if (pager.settledPage != 0) summary = false }
     val colors = briefColors(appDark, isOled)
-    val sky = if (appDark) briefBackground(true, isOled)
-        else Brush.verticalGradient(feedColors(edition, rememberLandscape(state.weather)))
     MaterialTheme(colorScheme = colors) {
         CompositionLocalProvider(LocalContentColor provides colors.onSurface) {
-            Column(Modifier.fillMaxSize().background(sky).systemBarsPadding().displayCutoutPadding()) {
-                HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth()) { page ->
-                    Column(Modifier.fillMaxSize()) {
-                        if (page in 1..3 || (page == 0 && summary)) {
-                            TopHeader(state.isLoading, locationLabel, appDark,
-                                chooseLocation = { locationPicker = true }, onBack = { navigateTo(0) },
-                                onRefresh = ::refreshBrief,
-                                onThemeToggle = { scope.launch { preferences.setDarkOverride(!appDark) } })
-                            val updated = when (page) {
-                                1 -> state.weatherAt
-                                2 -> state.newsAt
-                                else -> 0L
-                            }
-                            if (updated > 0L) Box(Modifier.padding(horizontal = 18.dp)) { UpdatedAt(updated) }
-                        }
-                        when (page) {
-                            0 -> {
-                                val content = rememberBriefContent(state, personalRefresh)
-                                val saved = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
-                                if (summary) SummaryTab(state, content, onRefresh = ::refreshBrief, onDetail = ::navigateTo)
-                                else saved.SaveableStateProvider("today") {
-                                    DailyBriefFeed(state, content, onRefresh = ::refreshBrief,
-                                        dark = appDark, oled = isOled, weatherEnabled = weatherEnabled,
-                                        locationLabel = locationLabel, chooseLocation = { locationPicker = true },
-                                        layout = layout, edit = { editing = true },
-                                        onDetail = { if (it == 0) summary = true else navigateTo(it) },
-                                        onArticle = { articleTitle = it.title; articleUrl = it.url })
+            AnimatedContent(
+                targetState = showWelcome,
+                transitionSpec = {
+                    if (motion) fadeIn(tween(380)) togetherWith fadeOut(tween(260))
+                    else EnterTransition.None togetherWith ExitTransition.None
+                },
+                label = "WelcomeToBrief"
+            ) { welcomeVisible ->
+                if (welcomeVisible) {
+                    NowBriefWelcomeScreen(
+                        edition = edition,
+                        dark = appDark,
+                        oled = isOled,
+                        onStart = { showWelcome = false }
+                    )
+                } else {
+                    Column(
+                        Modifier
+                            .fillMaxSize()
+                            .samsungBriefBackdrop(palette)
+                    ) {
+                        HorizontalPager(
+                            state = pager,
+                            userScrollEnabled = false,
+                            modifier = Modifier.weight(1f).fillMaxWidth()
+                        ) { page ->
+                            val isEdgeToEdgeFeed = page == 0 && !summary
+                            Column(
+                                Modifier
+                                    .fillMaxSize()
+                                    .then(
+                                        if (isEdgeToEdgeFeed) Modifier
+                                        else Modifier.systemBarsPadding().displayCutoutPadding()
+                                    )
+                            ) {
+                                if (page in 1..4 || (page == 0 && summary)) {
+                                    TopHeader(
+                                        state.isLoading,
+                                        locationLabel,
+                                        appDark,
+                                        chooseLocation = { locationPicker = true },
+                                        onBack = { navigateTo(0) },
+                                        onRefresh = ::refreshBrief,
+                                        onThemeToggle = { scope.launch { preferences.setDarkOverride(!appDark) } }
+                                    )
+                                    val updated = when (page) {
+                                        1 -> state.weatherAt
+                                        2 -> state.newsAt
+                                        else -> 0L
+                                    }
+                                    if (updated > 0L) Box(Modifier.padding(horizontal = 18.dp)) { UpdatedAt(updated) }
+                                }
+                                when (page) {
+                                    0 -> {
+                                        val content = rememberBriefContent(state, personalRefresh, editionOverride)
+                                        val saved = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+                                        if (summary) SummaryTab(state, content, onRefresh = ::refreshBrief, onDetail = ::navigateTo)
+                                        else saved.SaveableStateProvider("today") {
+                                            DailyBriefFeed(
+                                                state = state,
+                                                content = content,
+                                                onRefresh = ::refreshBrief,
+                                                dark = appDark,
+                                                oled = isOled,
+                                                weatherEnabled = weatherEnabled,
+                                                locationLabel = locationLabel,
+                                                chooseLocation = { locationPicker = true },
+                                                layout = layout,
+                                                edit = { editing = true },
+                                                onDetail = { if (it == 0) summary = true else navigateTo(it) },
+                                                onArticle = { articleTitle = it.title; articleUrl = it.url },
+                                                onOpenSettings = ::openSettings
+                                            )
+                                        }
+                                    }
+                                    1 -> WeatherTab(state.weather, state.isLoading && weatherEnabled, weatherEnabled) { locationPicker = true }
+                                    2 -> NewsTab(state.news, state.isLoading, onRefresh = ::refreshBrief, onArticleClick = { url ->
+                                        articleTitle = state.news.firstOrNull { it.url == url }?.title ?: "Article"
+                                        articleUrl = url
+                                    })
+                                    3 -> VitalsTab(active = pager.currentPage == 3)
+                                    4 -> MoreScreen(appDark, preferences) { editing = true }
                                 }
                             }
-                            1 -> WeatherTab(state.weather, state.isLoading && weatherEnabled, weatherEnabled) { locationPicker = true }
-                            2 -> NewsTab(state.news, state.isLoading, onRefresh = ::refreshBrief, onArticleClick = { url ->
-                                articleTitle = state.news.firstOrNull { it.url == url }?.title ?: "Article"
-                                articleUrl = url
-                            })
-                            3 -> VitalsTab(active = pager.currentPage == 3)
-                            4 -> MoreScreen(appDark, preferences) { editing = true }
                         }
                     }
                 }
-                BriefNavigation(tabs, pager, ::navigateTo)
             }
         }
     }
@@ -557,8 +625,12 @@ private fun SummaryTab(state: BriefState, content: BriefContent,
         if (summary.newsSummary.isNotBlank()) item {
             Column(entrance.card(550)) {
                 SummaryCaption("Catch up on ", "today’s news")
-                Card(onClick = { onDetail(2) }, shape = RoundedCornerShape(22.dp),
-                    modifier = Modifier.fillMaxWidth()) {
+                Card(
+                    onClick = { onDetail(2) },
+                    shape = RoundedCornerShape(24.dp),
+                    elevation = CardDefaults.cardElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
                     Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         val stories = summary.newsSummary.split(" Also: ", limit = 2)
                         stories.forEachIndexed { i, story ->
@@ -583,7 +655,11 @@ private fun SummaryTab(state: BriefState, content: BriefContent,
 
         val focus = state.summary.focus
         if (focus != null && focus.goal.isNotBlank()) item {
-            Card(shape = RoundedCornerShape(26.dp), modifier = Modifier.fillMaxWidth()) {
+            Card(
+                shape = RoundedCornerShape(24.dp),
+                elevation = CardDefaults.cardElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Today’s focus", fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
                         letterSpacing = 0.sp, color = MaterialTheme.colorScheme.primary)
@@ -876,19 +952,33 @@ fun WeatherAnimIcon(condition: String, modifier: Modifier = Modifier) {
                 val moonR = r * 0.85f
                 drawCircle(Brush.radialGradient(listOf(Color(0x50D0D8FF), Color.Transparent),
                     Offset(cx,cy), moonR*2.2f), moonR*2.2f, Offset(cx, cy))
-                drawCircle(Color(0xFFEEF2FF), moonR, Offset(cx, cy))
-                drawCircle(Color(0xFFCDD5F8), moonR*0.88f, Offset(cx, cy))
-                drawCircle(Color(0xFF05101E), moonR*0.80f, Offset(cx + moonR*0.30f, cy - moonR*0.14f))
-                drawCircle(Color(0xFFB8C4EE).copy(alpha=0.4f), moonR*0.14f, Offset(cx - moonR*0.22f, cy + moonR*0.18f))
-                drawCircle(Color(0xFFB8C4EE).copy(alpha=0.2f), moonR*0.09f, Offset(cx - moonR*0.05f, cy - moonR*0.28f))
+                val crescent = Path.combine(
+                    PathOperation.Difference,
+                    Path().apply { addOval(Rect(Offset(cx, cy), moonR)) },
+                    Path().apply { addOval(Rect(Offset(cx + moonR * 0.34f, cy - moonR * 0.16f), moonR * 0.80f)) }
+                )
+                drawPath(
+                    crescent,
+                    Brush.linearGradient(
+                        listOf(Color(0xFFEEF2FF), Color(0xFFCDD5F8)),
+                        Offset(cx - moonR, cy - moonR),
+                        Offset(cx + moonR, cy + moonR)
+                    )
+                )
+                drawCircle(Color(0xFFB8C4EE).copy(alpha=0.38f), moonR*0.13f, Offset(cx - moonR*0.32f, cy + moonR*0.20f))
+                drawCircle(Color(0xFFB8C4EE).copy(alpha=0.22f), moonR*0.08f, Offset(cx - moonR*0.18f, cy - moonR*0.34f))
             }
 
             // ── CLOUDY NIGHT ──────────────────────────────────────────
             "cloudy_night" -> {
                 val moonCx = cx - r*0.25f; val moonCy = cy - r*0.35f; val mr = r*0.55f
                 drawCircle(Color(0xFFD0D8FF).copy(0.15f), mr*2f, Offset(moonCx, moonCy))
-                drawCircle(Color(0xFFCDD5F8), mr, Offset(moonCx, moonCy))
-                drawCircle(Color(0xFF05101E), mr*0.80f, Offset(moonCx + mr*0.28f, moonCy - mr*0.14f))
+                val crescent = Path.combine(
+                    PathOperation.Difference,
+                    Path().apply { addOval(Rect(Offset(moonCx, moonCy), mr)) },
+                    Path().apply { addOval(Rect(Offset(moonCx + mr * 0.32f, moonCy - mr * 0.16f), mr * 0.80f)) }
+                )
+                drawPath(crescent, Color(0xFFDCE2FA))
                 val cldCx = cx+r*0.18f; val cldCy = cy+r*0.22f; val cr = r*0.52f
                 val nc = Color(0xFF6B7A8D)
                 drawCircle(nc, cr,         Offset(cldCx, cldCy))
@@ -2007,6 +2097,8 @@ private fun isSystemApp(pm: android.content.pm.PackageManager, pkg: String): Boo
  * Sums ACTIVITY_RESUMED→ACTIVITY_PAUSED pairs per package since midnight.
  * Filters out launchers, system UI, and other non-user apps.
  */
+internal fun getScreenTimeMinutesToday(context: Context): Long = getScreenTimeToday(context).first
+
 private fun getScreenTimeToday(context: Context): Pair<Long, List<AppUsage>> {
     val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager
         ?: return Pair(0L, emptyList())

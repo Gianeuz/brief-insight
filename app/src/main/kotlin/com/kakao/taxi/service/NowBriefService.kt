@@ -105,6 +105,7 @@ class NowBriefService : Service() {
     private val scope = CoroutineScope(Dispatchers.Default)
     private var refreshJob: Job? = null
     private var tickJob: Job? = null
+    private var homeSyncJob: Job? = null
     private var unlockJob: Job? = null
     private var routines: Job? = null
     private var chipIndex = 0
@@ -213,6 +214,20 @@ class NowBriefService : Service() {
             startTickingMessages()
         }
         if (refreshJob?.isActive == true) return START_STICKY
+        homeSyncJob?.cancel()
+        homeSyncJob = scope.launch(Dispatchers.Default) {
+            var syncedPeriod: BriefArt? = null
+            while (true) {
+                val period = BriefArt.current()
+                if (syncedPeriod != period) {
+                    BriefHomeWidget.refresh(this@NowBriefService)
+                    if (syncedPeriod != null) com.kakao.taxi.BriefWidget.refresh(this@NowBriefService, false)
+                    syncedPeriod = period
+                }
+                val now = System.currentTimeMillis()
+                delay((60_000L - now % 60_000L).coerceAtLeast(1_000L))
+            }
+        }
         routines?.cancel()
         routines = scope.launch(Dispatchers.IO) {
             val runner = com.kakao.taxi.RoutineRunner(this@NowBriefService)
@@ -455,6 +470,7 @@ class NowBriefService : Service() {
         super.onDestroy()
         refreshJob?.cancel()
         tickJob?.cancel()
+        homeSyncJob?.cancel()
         stopForeground(STOP_FOREGROUND_REMOVE)
     }
 }

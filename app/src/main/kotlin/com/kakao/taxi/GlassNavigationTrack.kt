@@ -11,7 +11,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -39,7 +39,7 @@ internal fun GlassNavigationTrack(position: Float, count: Int, dragging: Boolean
         Color.White.copy(if (dark) .23f else .86f)
     ))
     // Capture just the track. The tab icons and labels stay sharp above the moving lens.
-    Box(modifier.shadow(3.dp, CircleShape).border(1.dp, rim, CircleShape)) {
+    Box(modifier.clip(CircleShape).border(1.dp, rim, CircleShape)) {
         Box(Modifier.matchParentSize().layerBackdrop(backdrop)
             .background(colors.surfaceContainerHighest)
             .background(Brush.linearGradient(listOf(

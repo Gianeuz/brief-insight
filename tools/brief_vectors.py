@@ -20,13 +20,13 @@ SVG.mkdir(exist_ok=True)
 TEXT_SCALE = 0.90
 # Greeting, greeting gradient, highlight gradient, sunrise gradient.
 THEMES = {
-    "morning": ("Morning brief", ("489FE6", "63DFD0"), ("547DCA", "478EA8"),
+    "morning": ("Morning brief", ("5B8FF7", "88D6C6"), ("547DCA", "478EA8"),
                 ("0878FA", "18AEFF", "2BDEFA")),
-    "afternoon": ("Good Afternoon", ("AF8D43", "61AF91"), ("AF8D43", "61AF91"),
+    "afternoon": ("Midday brief", ("6CB87D", "C9BE77"), ("6CB87D", "C9BE77"),
                   ("FFD553", "20B4CC", "00B9C7")),
-    "evening": ("Evening brief", ("7684E2", "D17BAB"), ("7684E2", "D17BAB"),
+    "evening": ("Evening brief", ("7D82E6", "9E638D"), ("7D82E6", "9E638D"),
                 ("8434FF", "EC71F6", "FFD698")),
-    "night": ("Late night recap", ("305EBF", "554CA9"), ("818DBD", "7E9999"),
+    "night": ("Late night recap", ("3754BA", "7A57B8"), ("5A6BA8", "6F7A99"),
               ("8434FF", "EC71F6", "FFD698")),
 }
 
