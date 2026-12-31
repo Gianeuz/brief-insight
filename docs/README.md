@@ -1,16 +1,17 @@
 # Brief Insight guides
 
-[Project overview](../README.md)
+[Project overview](../README.md) · [Latest release](https://github.com/Gianeuz/brief-insight/releases/latest) · [Troubleshooting](troubleshooting.md)
 
-1. [Install Now Brief, start the service and check for updates](installation.md)
-2. [Choose a style, set up home widgets and customize the lock-screen pill](customization.md)
-3. [Add the rotating widget in Samsung LockStar](lockscreen.md)
-4. [Adjust rotation, timing and card permissions](brief/smart-cards.md)
-5. [Use your own Gemini key](api-configuration.md)
-6. [Troubleshoot common problems](troubleshooting.md)
+## Using Now Brief
 
-See [Privacy](../PRIVACY.md) for feature-level data use and [Security](../SECURITY.md) for reporting guidance.
+- [Installation and updates](installation.md) — Check compatibility, open your first brief and enable ongoing notifications.
+- [Customization](customization.md) — Arrange your feed, choose widget styles and set your language.
+- [Lock-screen setup](lockscreen.md) — Add rotating highlights on supported devices.
+- [Smart cards](brief/smart-cards.md) — Choose which cards appear, in what order and for how long.
+- [Optional Gemini setup](api-configuration.md) — Add, test or remove your own API key.
 
-## Artwork
+Read the [privacy guide](../PRIVACY.md) to see what each feature shares. For security concerns, follow the [reporting instructions](../SECURITY.md).
 
-The [brief artwork](brief/) includes source SVGs. The generation utilities live in [tools](../tools). Run the vector utility before the motion utility. Each script lists its system dependencies.
+## Widget artwork
+
+The [artwork directory](brief/) contains the source SVGs used in the widget previews. To regenerate the assets, run [brief_vectors.py](../tools/brief_vectors.py) before [brief_motion.py](../tools/brief_motion.py). Use [brief_gradients.py](../tools/brief_gradients.py) for the animated lock-screen backgrounds. Each script lists its dependencies.

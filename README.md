@@ -1,118 +1,99 @@
-<p align="center"><img src="app/src/main/ic_launcher-playstore.png" width="96" alt="Now Brief app icon"></p>
+<p align="center">
+  <img src="app/src/main/ic_launcher-playstore.png" width="88" alt="Now Brief app icon">
+</p>
 
 <h1 align="center">Brief Insight</h1>
-<p align="center">Check local weather, Philippine headlines, upcoming events and daily activity in one Android app.<br>Look for <strong>Now Brief</strong> on your phone.</p>
 
 <p align="center">
-  <img alt="Android 12 and newer" src="https://img.shields.io/badge/Android-12%2B-20765B">
-  <img alt="Kotlin" src="https://img.shields.io/badge/Kotlin-Compose-6846B6">
-  <a href="#build-from-source"><img alt="Android build" src="https://img.shields.io/badge/Android-build-2463A3"></a>
-  <a href="LICENSE"><img alt="Apache 2.0" src="https://img.shields.io/badge/License-Apache%202.0-2865B4"></a>
+  A daily briefing for Android that brings together your forecast, headlines, calendar and activity.<br>
+  On your phone, look for <strong>Now Brief</strong>.
 </p>
 
 <p align="center">
-  <a href="https://github.com/Gianeuz/brief-insight/releases/latest"><strong>Latest APK</strong></a> ·
-  <a href="#update-now-brief">Update</a> ·
-  <a href="#open-your-first-brief">First launch</a> ·
-  <a href="#add-a-widget">Widgets</a> ·
-  <a href="docs/troubleshooting.md">Troubleshooting</a> ·
-  <a href="PRIVACY.md">Privacy</a>
+  <a href="https://github.com/Gianeuz/brief-insight/releases/latest"><strong>Download the latest APK</strong></a> ·
+  <a href="#get-started">Get started</a> ·
+  <a href="#widgets">Widgets</a> ·
+  <a href="docs/README.md">Guides</a> ·
+  <a href="PRIVACY.md">Privacy</a> ·
+  <a href="#build-from-source">Build from source</a>
 </p>
 
-## What’s new in [v2.1.0](https://github.com/Gianeuz/brief-insight/releases/tag/v2.1.0)
+## Your day at a glance
 
-- View a photo from Memorable moments full screen, then open it in Samsung Gallery.
-- Rotate between Classic icon and Original on the home screen. Existing Landscape home widgets switch to Original.
-- See animated gradients on the Classic lock-screen widget. The sparkle intro plays at most once every five minutes.
-- Evening lasts until 10 PM. Late Night runs from 10 PM until 4 AM.
+Now Brief changes with your phone’s local time. The greeting, colors and cards shift throughout the day.
 
-[Customize Today](docs/customization.md#today-feed) · [Weather setup](docs/installation.md#start-with-the-feed) · [Privacy guide](PRIVACY.md)
+| Widget preview | Local time | What you can check |
+| --- | --- | --- |
+| <img src="docs/brief/brief_morning_greeting.svg" alt="Morning brief" width="180"> | 4 AM – noon | Today’s forecast and your first appointments |
+| <img src="docs/brief/brief_afternoon_greeting.svg" alt="Midday brief" width="180"> | Noon – 5 PM | Upcoming events and progress toward your activity goals |
+| <img src="docs/brief/brief_evening_greeting.svg" alt="Evening brief" width="180"> | 5 PM – 10 PM | Recent photos and daily activity totals |
+| <img src="docs/brief/brief_night_greeting.svg" alt="Late night recap" width="180"> | 10 PM – 4 AM | Highlights from today and tomorrow’s forecast |
 
-## Update Now Brief
+## Get started
 
-**Already installed?** Keep Now Brief installed and choose **Update** when Android opens the signed APK. This preserves your settings and routines.
+Requires **Android 12 or newer**. Check [device and app compatibility](docs/installation.md#check-compatibility) before installing. Now Brief shares the application ID `com.kakao.taxi` with Kakao T, so the two apps cannot be installed together.
 
-Open **Settings → Software update → Check for updates**. From v1.4.0 onward, find **Settings** under **More**. On v1.3.3 or later, choose **Download APK**. On v1.3.1 or v1.3.2, choose **Update now** to open GitHub.
+1. Open the [latest release](https://github.com/Gianeuz/brief-insight/releases/latest) on your phone. Under **Assets**, download the signed `.apk` file.
+2. Open the file and follow Android’s installation prompts. Launch **Now Brief** and tap **Start Now brief** if the welcome screen appears.
+3. Tap **Choose location** to search for a city or use your device’s approximate location. A saved city works without location permission.
+4. Tap the gear to open **Settings**. Use **Content to include** to choose what appears in your brief.
 
-You can also download the signed APK from the [latest release](https://github.com/Gianeuz/brief-insight/releases/latest). If Android reports a conflict, [check compatibility](docs/installation.md#check-compatibility) before uninstalling anything.
+**Already installed?** Open **Settings → Software update → Check for updates**. Download the APK and choose **Update** to keep your settings and routines. If Android reports a conflict, [check the signing requirements](docs/installation.md#check-compatibility) before uninstalling anything.
 
-For background alerts on v1.3.3 or later, open Now Brief once, leave **Automatic update checks** on and allow notifications under **Settings → General**. Android schedules checks about every six hours when connected and may delay them to save power. [How update reminders work](docs/installation.md#update-through-github)
+[Update reminders](docs/installation.md#update-through-github) · [Release notes](https://github.com/Gianeuz/brief-insight/releases) · [Troubleshooting](docs/troubleshooting.md)
 
-## Open your first brief
+## Make it yours
 
-1. **Install on Android 12 or newer.** Check [device and app compatibility](docs/installation.md#check-compatibility), then open [Releases](https://github.com/Gianeuz/brief-insight/releases). Under **Assets**, download the signed `.apk` and open it on your phone. If you see only source archives, [build a debug APK](#build-from-source).
-2. **Find the feed.** From v1.4.0 onward, launch **Now Brief** to see **Today**. On v1.3.10, scroll past the widget previews and tap **Open NowBrief**. You can leave the service inactive and use local summaries without a Gemini key.
-3. **Get a local forecast.** Tap **Choose location**. Search for a city or choose **Use device location**. Tap the landscape to see hourly conditions, or scroll to **Full summary** for a detailed briefing.
+Use the list icon in **Settings** to jump to a section.
 
-## Add a widget
+- **AI & personalization** lets you set a preferred name, language and writing style. Local summaries work without an API key. For generated highlights and news explanations, [connect your own Gemini key](docs/api-configuration.md).
+- **Routines & commute** lets you schedule reminders and choose how early to leave for calendar events. [Enable ongoing updates](docs/installation.md#turn-on-ongoing-updates) to run routines.
+- **Health data** lets you choose a source for activity and sleep readings. Available metrics depend on your device and permissions.
+
+For a photo recap, tap **Use my photos** in **Memorable moments**. Tap a photo to see it full screen, then use the gallery button to browse more on your phone.
+
+### Privacy
+
+Your preferences, routines and cached brief are stored on your device. Fresh forecasts, headlines and update checks use the internet. If you enable Gemini, review [what gets shared](PRIVACY.md) before turning on [personal insights](PRIVACY.md#personal-insights). Now Brief never sends your photos to Gemini.
+
+## Widgets
 
 ### Home screen
 
-1. In **More → Home widget**, choose **Classic icon** or **Original**. Select both to rotate every 10 seconds.
-2. Turn off **Rotate styles** to keep the first style on screen. Uncheck either style to use the other one by itself.
-3. Tap **Preview widget** to check the time-of-day colors. On your launcher, open **Widgets → Now Brief** and add **Home · Classic icon and Original**.
-4. Under **Individual widgets**, choose **Default** to follow the home settings or **Rotate** to cycle both styles on that widget. You can set its tap destination separately.
+1. In **Settings → Home widget**, choose **Classic icon** or **Original**. To switch between them every 10 seconds, select both and enable **Rotate styles**.
+2. Open your launcher’s widget picker and choose **Now Brief → Home · Classic icon and Original**.
+3. Under **Individual widgets**, choose the style and tap destination for each widget separately.
 
-### Samsung lock screen
+### Lock screen
 
-1. Under **More → Lock screen**, tap **Customize**. Enable at least two cards, choose how long each stays visible and tap **Done**. Use **Next card** to check what others can see while your phone is locked.
-2. On a supported Galaxy device, enable **LockStar** in **Good Lock**. Open the lock-screen editor and choose **LockStar → App Widgets → Now Brief**.
-3. Select **Rotating highlights** and tap **Add widget**. Older versions call the wide greeting pill **Now Brief Gradient**. Drag it into place, save the layout and wake your phone to check it.
+On [supported devices](docs/lockscreen.md), open **Settings → Lock screen widget** to choose cards and set how long each stays visible. Preview the cards before adding **Rotating highlights** to your lock screen. Event titles and personal greetings may be visible while your phone is locked.
 
-[Widget styles and sizing](docs/customization.md) · [LockStar walkthrough](docs/lockscreen.md) · [Card order and timing](docs/brief/smart-cards.md)
+With animation enabled, the Classic gradient moves each time the screen wakes. The sparkle intro plays at most once every five minutes.
 
-## Show the ongoing brief notification
+[Widget customization](docs/customization.md) · [Card order and timing](docs/brief/smart-cards.md) · [Lock-screen setup](docs/lockscreen.md)
 
-1. Open **Settings → General → Notifications** and allow notifications.
-2. Open **More**. Leave **Lock-screen overlay** off for the standard notification. The optional floating chip requires permission to display over other apps.
-3. Tap **Start**. If Android opens permission settings, return and tap **Start** again. Look for **Active** and a **Stop** button. Stopping the service leaves your LockStar widget in place.
+## Build from source
 
-## Personalize your brief
-
-Tap the list icon at the top of **Settings** to jump to a section. With Gemini set up, connect your calendar and enable **AI & personalization → Personal insights → Calendar**. The planner matches event times on your phone so titles and locations stay private.
-
-| What you want | Where to go |
-| --- | --- |
-| Change your greeting or language | In [AI & personalization](docs/customization.md#routines-and-language), set a preferred name and choose English, Filipino or Taglish. Refresh the brief. |
-| Track a task or daily habit | Open **Today → My tasks** for your checklist. For habits, open **Personal insights → Tasks, goals, commute & profile → Track daily goals**. Due dates flag overdue items without scheduling alerts. |
-| Review your activity | Tap the daily activity card to open **Vitals**. If readings are missing, check [Health Connect access](docs/troubleshooting.md). |
-| Read local stories | Open **News** and tap a headline to read the publisher’s story. |
-| Get generated suggestions | [Connect a Gemini key](docs/api-configuration.md) and review [what gets shared](PRIVACY.md#personal-insights). |
-
-## Help and credits
-
-[All guides](docs/README.md) · [Troubleshooting](docs/troubleshooting.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
-
-Modified by **Gianeuz**, based on [NowBrief by MukulBolt9](https://github.com/MukulBolt9/xz). See [Apache 2.0](LICENSE), [NOTICE](NOTICE) and [bundled licenses](app/src/main/assets/licenses).
-
-<a name="build-from-source"></a>
-
-<details>
-<summary><strong>Build from source (Developers)</strong></summary>
-
-Install JDK 21 and Android SDK Platform 36. Set `ANDROID_HOME` or configure the SDK in Android Studio. From the repository root, run
+Install **JDK 21** and **Android SDK Platform 36**. Set `ANDROID_HOME` or configure the SDK in Android Studio. Run the Gradle wrapper from the repository root.
 
 ```bash
 ./gradlew :app:assembleDebug
 ```
 
-Open `app/build/outputs/apk/debug/app-debug.apk` on your phone. Read the [installation guide](docs/installation.md) before switching between debug and release builds because their signing certificates can differ.
+The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`. Debug and release builds can have different signing certificates. Check [compatibility](docs/installation.md#check-compatibility) before switching builds.
 
-To run unit tests and Android lint, use
+Run the unit tests and Android lint with the same wrapper.
 
 ```bash
 ./gradlew :app:testDebugUnitTest :app:lintDebug
 ```
 
-### Optional Rust processing
+<details>
+<summary><strong>Optional Rust build and tests</strong></summary>
 
-The default build uses Kotlin. The hybrid build uses the local JNI bridge in `RustCore.kt` for three operations. Each operation falls back to Kotlin if the library or its JNI method is unavailable.
+The default build uses Kotlin. The optional Rust library handles [heart rate percentiles](rust-core/src/health/heart_rate.rs), [sleep stage totals](rust-core/src/health/sleep.rs) and [smart card ranking](rust-core/src/personalization/ranking.rs). Each operation falls back to Kotlin if its native implementation is unavailable.
 
-- [Heart rate](rust-core/src/health/heart_rate.rs) uses a histogram for the 10th percentile. Readings outside 0–255 BPM use Kotlin sorting.
-- [Sleep](rust-core/src/health/sleep.rs) totals whole minutes per stage. Kotlin handles missing stages, session boundaries and efficiency.
-- [Smart cards](rust-core/src/personalization/ranking.rs) orders numeric priorities while preserving ties. Card text, priority rules, filtering and manual order stay in Kotlin.
-
-For a hybrid APK, install Rust with rustup (tested with Rust 1.88.0), then run these commands from the project root with JDK 21 and the Android SDK tools on your PATH.
+Install Rust with rustup and add the Android SDK command-line tools to your `PATH`. Gradle uses Cargo and the NDK to build the native libraries for four Android targets.
 
 ```bash
 sdkmanager "ndk;28.2.13676358"
@@ -120,15 +101,19 @@ rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-and
 ./gradlew -PrustCore=true :app:assembleDebug
 ```
 
-Gradle builds the four Android libraries with Cargo and the NDK. To enable this for Android Studio builds, set `rustCore=true` in your local Gradle properties.
-
-Run the Rust tests and compare the host JNI and Kotlin implementations on synthetic samples with
+For Android Studio builds, set `rustCore=true` in your local Gradle properties. Run the Rust tests and compare the JNI and Kotlin implementations on synthetic samples with these commands.
 
 ```bash
 cargo test --locked --manifest-path rust-core/Cargo.toml
 ./gradlew -PtestRust=true :app:testDebugUnitTest --tests '*HeartRateStatsTest' --tests '*RustCoreTest' --info
 ```
 
-The timing tests report median nanoseconds after warmup on the development computer. They include JNI calls, sleep stage packing and card rotation. They exclude Health Connect reads, heart-rate sample extraction and UI rendering. Profile on a phone before drawing conclusions about app speed.
+The timing tests measure processing on the development computer. They exclude Health Connect reads, sample extraction and UI rendering. Profile on a phone to assess app performance.
 
 </details>
+
+## Contributing and license
+
+Read the [contribution guide](CONTRIBUTING.md) to get started. Report security concerns through the [security policy](SECURITY.md).
+
+Modified by **Gianeuz** and based on [NowBrief by MukulBolt9](https://github.com/MukulBolt9/xz). Licensed under the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE) and [third-party licenses](app/src/main/assets/licenses/).
