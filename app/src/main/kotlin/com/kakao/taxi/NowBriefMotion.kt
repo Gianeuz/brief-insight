@@ -1,0 +1,592 @@
+// Modified by Gianeuz for Brief Insight (2026). See NOTICE.
+package com.kakao.taxi
+
+import android.os.Build
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+/**
+ * Exact Samsung One UI 7 Now Brief visual tokens matched frame-by-frame to
+ * Galaxy S25 Morning brief, Midday brief, Evening brief, and Night recap.
+ */
+internal data class SamsungBriefPalette(
+    val bgTop: Color,
+    val bgMid: Color,
+    val bgBottom: Color,
+    val orbPrimary: Color,
+    val orbSecondary: Color,
+    val ink: Color,
+    val inkSecondary: Color,
+    val inkMuted: Color,
+    val accent: Color,
+    val cardSurface: Color,
+    val cardBorder: Color,
+    val buttonSurface: Color,
+    val shimmerStart: Color,
+    val shimmerMid: Color,
+    val shimmerEnd: Color,
+    val isDark: Boolean
+)
+
+@Composable
+internal fun rememberSamsungPalette(
+    edition: Edition,
+    dark: Boolean,
+    oled: Boolean
+): SamsungBriefPalette {
+    val motion = LocalBriefMotion.current
+    val spec = if (motion) tween<Color>(650, easing = FastOutSlowInEasing) else snap()
+    val raw = samsungPaletteRaw(edition, dark, oled)
+    val bgTop by animateColorAsState(raw.bgTop, spec, label = "bgTop")
+    val bgMid by animateColorAsState(raw.bgMid, spec, label = "bgMid")
+    val bgBottom by animateColorAsState(raw.bgBottom, spec, label = "bgBottom")
+    val orbPrimary by animateColorAsState(raw.orbPrimary, spec, label = "orbPrimary")
+    val orbSecondary by animateColorAsState(raw.orbSecondary, spec, label = "orbSecondary")
+    val accent by animateColorAsState(raw.accent, spec, label = "accent")
+    return raw.copy(
+        bgTop = bgTop,
+        bgMid = bgMid,
+        bgBottom = bgBottom,
+        orbPrimary = orbPrimary,
+        orbSecondary = orbSecondary,
+        accent = accent
+    )
+}
+
+internal fun samsungPaletteRaw(edition: Edition, dark: Boolean, oled: Boolean): SamsungBriefPalette {
+    if (dark) {
+        val baseBottom = if (oled) Color(0xFF000000) else Color(0xFF0D1018)
+        val cardBg = if (oled) Color(0xFF15171D) else Color(0xE01C212E)
+        val cardStroke = Color.White.copy(alpha = if (oled) 0.09f else 0.11f)
+        val btnBg = Color.White.copy(alpha = 0.12f)
+        return when (edition) {
+            Edition.Morning -> SamsungBriefPalette(
+                bgTop = if (oled) Color(0xFF0A1424) else Color(0xFF182C4C),
+                bgMid = if (oled) Color(0xFF040911) else Color(0xFF131F36),
+                bgBottom = baseBottom,
+                orbPrimary = Color(0x303A88F5),
+                orbSecondary = Color(0x225CD6D6),
+                ink = Color(0xFFF6F8FF),
+                inkSecondary = Color(0xFFD2DAEA),
+                inkMuted = Color(0xFF9AA5BA),
+                accent = Color(0xFF7CB4FF),
+                cardSurface = cardBg,
+                cardBorder = cardStroke,
+                buttonSurface = btnBg,
+                shimmerStart = Color(0xFFFFDE73),
+                shimmerMid = Color(0xFF7DE0BE),
+                shimmerEnd = Color(0xFF7BB3FF),
+                isDark = true
+            )
+            Edition.Midday -> SamsungBriefPalette(
+                bgTop = if (oled) Color(0xFF0C1A14) else Color(0xFF1A3328),
+                bgMid = if (oled) Color(0xFF060E0A) else Color(0xFF15241D),
+                bgBottom = baseBottom,
+                orbPrimary = Color(0x2B4EC286),
+                orbSecondary = Color(0x24E2D078),
+                ink = Color(0xFFF5FAF6),
+                inkSecondary = Color(0xFFD0DDD4),
+                inkMuted = Color(0xFF97A99E),
+                accent = Color(0xFF7CD9A3),
+                cardSurface = cardBg,
+                cardBorder = cardStroke,
+                buttonSurface = btnBg,
+                shimmerStart = Color(0xFFF2D46E),
+                shimmerMid = Color(0xFF7CE0A8),
+                shimmerEnd = Color(0xFF70BA99),
+                isDark = true
+            )
+            Edition.Evening -> SamsungBriefPalette(
+                bgTop = if (oled) Color(0xFF140E26) else Color(0xFF2B224C),
+                bgMid = if (oled) Color(0xFF0A0714) else Color(0xFF1E1938),
+                bgBottom = baseBottom,
+                orbPrimary = Color(0x328F7CF7),
+                orbSecondary = Color(0x24E88EC6),
+                ink = Color(0xFFF8F6FF),
+                inkSecondary = Color(0xFFD8D3EC),
+                inkMuted = Color(0xFFA49DBB),
+                accent = Color(0xFF9DB2FF),
+                cardSurface = cardBg,
+                cardBorder = cardStroke,
+                buttonSurface = btnBg,
+                shimmerStart = Color(0xFFB59CFF),
+                shimmerMid = Color(0xFFF29BD1),
+                shimmerEnd = Color(0xFF83B2FF),
+                isDark = true
+            )
+            Edition.Night -> SamsungBriefPalette(
+                bgTop = if (oled) Color(0xFF0B0E22) else Color(0xFF181F44),
+                bgMid = if (oled) Color(0xFF050712) else Color(0xFF12162F),
+                bgBottom = baseBottom,
+                orbPrimary = Color(0x2E627CF5),
+                orbSecondary = Color(0x249E7DF2),
+                ink = Color(0xFFF5F7FF),
+                inkSecondary = Color(0xFFD0D6EC),
+                inkMuted = Color(0xFF99A1BD),
+                accent = Color(0xFF94ACFF),
+                cardSurface = cardBg,
+                cardBorder = cardStroke,
+                buttonSurface = btnBg,
+                shimmerStart = Color(0xFF8EA8FF),
+                shimmerMid = Color(0xFFC29CFF),
+                shimmerEnd = Color(0xFF6BB7FF),
+                isDark = true
+            )
+        }
+    }
+
+    // Light mode: exact Galaxy S25 One UI 7 dreamy luminous pastel backgrounds
+    val cardLight = Color.White.copy(alpha = 0.87f)
+    val borderLight = Color.White.copy(alpha = 0.78f)
+    val btnLight = Color.White.copy(alpha = 0.72f)
+    return when (edition) {
+        Edition.Morning -> SamsungBriefPalette(
+            bgTop = Color(0xFFC2E1FF),
+            bgMid = Color(0xFFD8EEFF),
+            bgBottom = Color(0xFFEAF6FF),
+            orbPrimary = Color(0x70A8D6FF),
+            orbSecondary = Color(0x55D4F7FF),
+            ink = Color(0xFF12151C),
+            inkSecondary = Color(0xFF2B313C),
+            inkMuted = Color(0xFF6E7582),
+            accent = Color(0xFF3E7CE0),
+            cardSurface = cardLight,
+            cardBorder = borderLight,
+            buttonSurface = btnLight,
+            shimmerStart = Color(0xFFF5C94C),
+            shimmerMid = Color(0xFF6BC49D),
+            shimmerEnd = Color(0xFF427EE0),
+            isDark = false
+        )
+        Edition.Midday -> SamsungBriefPalette(
+            bgTop = Color(0xFFD5EED2),
+            bgMid = Color(0xFFE6F3DA),
+            bgBottom = Color(0xFFF3F6E3),
+            orbPrimary = Color(0x66BFE8BF),
+            orbSecondary = Color(0x66FFF4C4),
+            ink = Color(0xFF141814),
+            inkSecondary = Color(0xFF2D342E),
+            inkMuted = Color(0xFF6D766F),
+            accent = Color(0xFF4D8A62),
+            cardSurface = cardLight,
+            cardBorder = borderLight,
+            buttonSurface = btnLight,
+            shimmerStart = Color(0xFFE9C44B),
+            shimmerMid = Color(0xFF67C18E),
+            shimmerEnd = Color(0xFF498566),
+            isDark = false
+        )
+        Edition.Evening -> SamsungBriefPalette(
+            bgTop = Color(0xFFD4D2FB),
+            bgMid = Color(0xFFE3DFFB),
+            bgBottom = Color(0xFFF1EDFD),
+            orbPrimary = Color(0x6BC4B8FF),
+            orbSecondary = Color(0x55F7D2F0),
+            ink = Color(0xFF151520),
+            inkSecondary = Color(0xFF2E2F3E),
+            inkMuted = Color(0xFF707285),
+            accent = Color(0xFF5573E3),
+            cardSurface = cardLight,
+            cardBorder = borderLight,
+            buttonSurface = btnLight,
+            shimmerStart = Color(0xFF9C84F5),
+            shimmerMid = Color(0xFF76B4A8),
+            shimmerEnd = Color(0xFF4F74E0),
+            isDark = false
+        )
+        Edition.Night -> SamsungBriefPalette(
+            bgTop = Color(0xFFC8D4FA),
+            bgMid = Color(0xFFDDDDFB),
+            bgBottom = Color(0xFFEEEBFE),
+            orbPrimary = Color(0x60A9B8FA),
+            orbSecondary = Color(0x55D5C4FA),
+            ink = Color(0xFF131624),
+            inkSecondary = Color(0xFF2C3042),
+            inkMuted = Color(0xFF6D7286),
+            accent = Color(0xFF4C6AE0),
+            cardSurface = cardLight,
+            cardBorder = borderLight,
+            buttonSurface = btnLight,
+            shimmerStart = Color(0xFF7D93F5),
+            shimmerMid = Color(0xFFAB87F5),
+            shimmerEnd = Color(0xFF4A78E6),
+            isDark = false
+        )
+    }
+}
+
+/**
+ * Ambient luminous One UI 7 mesh-like gradient canvas with softly breathing
+ * ambient color blooms (top-right and mid-left) matching the video backdrop.
+ */
+@Composable
+internal fun Modifier.samsungBriefBackdrop(palette: SamsungBriefPalette): Modifier {
+    val motion = LocalBriefMotion.current
+    val drift by if (motion) {
+        rememberInfiniteTransition(label = "ambientMesh").animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                tween(11_000, easing = FastOutSlowInEasing),
+                RepeatMode.Reverse
+            ),
+            label = "meshDrift"
+        )
+    } else {
+        remember { mutableFloatStateOf(0.5f) }
+    }
+
+    return this.drawBehind {
+        drawRect(
+            brush = Brush.verticalGradient(
+                colorStops = arrayOf(
+                    0.0f to palette.bgTop,
+                    0.52f to palette.bgMid,
+                    1.0f to palette.bgBottom
+                )
+            )
+        )
+        // Top-left & mid-right soft glowing orbs for One UI 7 atmospheric depth
+        val r1 = size.width * 0.88f
+        val c1 = Offset(
+            x = size.width * (0.18f + 0.10f * drift),
+            y = size.height * (0.09f + 0.04f * drift)
+        )
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(palette.orbPrimary, Color.Transparent),
+                center = c1,
+                radius = r1
+            ),
+            radius = r1,
+            center = c1
+        )
+        val r2 = size.width * 0.92f
+        val c2 = Offset(
+            x = size.width * (0.86f - 0.12f * drift),
+            y = size.height * (0.58f - 0.05f * drift)
+        )
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(palette.orbSecondary, Color.Transparent),
+                center = c2,
+                radius = r2
+            ),
+            radius = r2,
+            center = c2
+        )
+    }
+}
+
+/**
+ * Samsung Galaxy AI 4-point double sparkle glyph (seen above "Morning brief" / "Evening brief"
+ * during opening animation and inside Now brief settings preview).
+ */
+@Composable
+internal fun GalaxyAiSparkleIcon(
+    modifier: Modifier = Modifier.size(24.dp),
+    primaryColor: Color = Color(0xFF2D7BF6),
+    secondaryColor: Color = Color(0xFF5EB8FF)
+) {
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        val brush = Brush.linearGradient(
+            colors = listOf(primaryColor, secondaryColor),
+            start = Offset(0f, 0f),
+            end = Offset(w, h)
+        )
+        fun fourPointStar(cx: Float, cy: Float, rx: Float, ry: Float): Path = Path().apply {
+            moveTo(cx, cy - ry)
+            cubicTo(cx + rx * 0.14f, cy - ry * 0.24f, cx + rx * 0.24f, cy - ry * 0.14f, cx + rx, cy)
+            cubicTo(cx + rx * 0.24f, cy + ry * 0.14f, cx + rx * 0.14f, cy + ry * 0.24f, cx, cy + ry)
+            cubicTo(cx - rx * 0.14f, cy + ry * 0.24f, cx - rx * 0.24f, cy + ry * 0.14f, cx - rx, cy)
+            cubicTo(cx - rx * 0.24f, cy - ry * 0.14f, cx - rx * 0.14f, cy - ry * 0.24f, cx, cy - ry)
+            close()
+        }
+        // Main large 4-point Galaxy AI star
+        drawPath(fourPointStar(w * 0.56f, h * 0.52f, w * 0.40f, h * 0.44f), brush)
+        // Small upper-left companion star
+        drawPath(fourPointStar(w * 0.20f, h * 0.24f, w * 0.16f, h * 0.18f), brush)
+    }
+}
+
+/**
+ * Signature Samsung Now Brief opening animation:
+ * 1) Galaxy AI sparkle appears above title, scales + gently rotates, then dissolves cleanly.
+ * 2) Title sweeps from warm gold -> mint/sage -> blue -> crisp charcoal ink with soft blur-to-sharp reveal.
+ * 3) Subtitle softly blur-unveils right beneath it.
+ */
+@Composable
+internal fun SamsungBriefHeaderReveal(
+    title: String,
+    subtitle: String,
+    palette: SamsungBriefPalette,
+    replayKey: Any,
+    modifier: Modifier = Modifier
+) {
+    val motion = LocalBriefMotion.current
+    val progress = remember(replayKey, motion) { Animatable(if (motion) 0f else 1f) }
+    LaunchedEffect(replayKey, motion) {
+        if (motion) {
+            progress.snapTo(0f)
+            progress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 1280, easing = FastOutSlowInEasing)
+            )
+        } else {
+            progress.snapTo(1f)
+        }
+    }
+
+    val p = progress.value
+    // Sparkle appears 0..0.62 then dissolves cleanly
+    val sparkleAlpha = when {
+        !motion -> 0f
+        p < 0.14f -> (p / 0.14f).coerceIn(0f, 1f)
+        p < 0.48f -> 1f
+        p < 0.68f -> (1f - (p - 0.48f) / 0.20f).coerceIn(0f, 1f)
+        else -> 0f
+    }
+    val sparkleScale = if (!motion) 0f else 0.55f + 0.55f * ((p / 0.35f).coerceIn(0f, 1f))
+    val sparkleRot = if (!motion) 0f else -14f + 22f * p
+
+    // Title shimmer sweep 0.0 -> 0.78 settles smoothly into pure ink
+    val titleReveal = if (!motion) 1f else (p / 0.72f).coerceIn(0f, 1f)
+    val titleInkBlend = if (!motion) 1f else ((p - 0.42f) / 0.34f).coerceIn(0f, 1f)
+    val titleBlurDp = if (!motion || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) 0.dp
+        else ((1f - (p / 0.56f).coerceIn(0f, 1f)) * 7f).dp
+
+    // Subtitle unveils softly slightly after title
+    val subProgress = if (!motion) 1f else ((p - 0.24f) / 0.58f).coerceIn(0f, 1f)
+    val subBlurDp = if (!motion || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) 0.dp
+        else ((1f - subProgress) * 5.5f).dp
+
+    val titleBrush = remember(titleReveal, titleInkBlend, palette) {
+        if (titleInkBlend >= 0.99f) {
+            SolidColor(palette.ink)
+        } else {
+            val c1 = lerp(palette.shimmerEnd, palette.ink, titleInkBlend)
+            val c2 = lerp(palette.shimmerMid, palette.ink, titleInkBlend)
+            val c3 = lerp(palette.shimmerStart, palette.ink, titleInkBlend)
+            val shift = (titleReveal - 0.35f) * 620f
+            Brush.linearGradient(
+                colors = listOf(c1, c2, c3, c1),
+                start = Offset(shift, 0f),
+                end = Offset(shift + 520f, 60f)
+            )
+        }
+    }
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        // Reserve subtle headroom for the dissolving Galaxy AI sparkle above the title
+        Box(Modifier.height(22.dp), contentAlignment = Alignment.BottomStart) {
+            if (sparkleAlpha > 0.01f) {
+                GalaxyAiSparkleIcon(
+                    modifier = Modifier
+                        .size(20.dp)
+                        .graphicsLayer {
+                            alpha = sparkleAlpha
+                            scaleX = sparkleScale
+                            scaleY = sparkleScale
+                            rotationZ = sparkleRot
+                        },
+                    primaryColor = palette.accent,
+                    secondaryColor = palette.shimmerMid
+                )
+            }
+        }
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = title,
+            style = TextStyle(
+                brush = titleBrush,
+                fontSize = 34.sp,
+                lineHeight = 40.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.6).sp
+            ),
+            modifier = Modifier
+                .graphicsLayer {
+                    alpha = if (motion) (p / 0.25f).coerceIn(0.15f, 1f) else 1f
+                    translationY = if (motion) (1f - titleReveal) * 8.dp.toPx() else 0f
+                }
+                .then(if (titleBlurDp > 0.2.dp) Modifier.blur(titleBlurDp) else Modifier)
+        )
+        if (subtitle.isNotBlank()) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = subtitle,
+                color = lerp(palette.accent, palette.inkSecondary, subProgress),
+                fontSize = 17.5.sp,
+                lineHeight = 23.sp,
+                fontWeight = FontWeight.Normal,
+                letterSpacing = (-0.15).sp,
+                modifier = Modifier
+                    .graphicsLayer {
+                        alpha = subProgress
+                        translationY = if (motion) (1f - subProgress) * 6.dp.toPx() else 0f
+                    }
+                    .then(if (subBlurDp > 0.2.dp) Modifier.blur(subBlurDp) else Modifier)
+            )
+        }
+    }
+}
+
+/**
+ * Narrative caption above Samsung Now Brief cards, e.g.:
+ *   "Here's your " + [energy score] + " for today."
+ * Features Samsung's signature soft luminous horizontal glint across the accented phrase.
+ */
+@Composable
+internal fun SamsungNarrativeCaption(
+    prefix: String,
+    highlight: String,
+    suffix: String = "",
+    palette: SamsungBriefPalette,
+    shimmerKey: Any = highlight,
+    modifier: Modifier = Modifier
+) {
+    val motion = LocalBriefMotion.current
+    val glint = remember(shimmerKey, motion) { Animatable(if (motion) 0f else 1f) }
+    LaunchedEffect(shimmerKey, motion) {
+        if (motion) {
+            glint.snapTo(0f)
+            kotlinx.coroutines.delay(220L)
+            glint.animateTo(1f, tween(980, easing = FastOutSlowInEasing))
+        } else {
+            glint.snapTo(1f)
+        }
+    }
+
+    val g = glint.value
+    val highlightSpan = if (!motion || g >= 0.99f) {
+        SpanStyle(color = palette.accent, fontWeight = FontWeight.Medium)
+    } else {
+        val beamCenter = -120f + g * 580f
+        val sheenColor = if (palette.isDark) Color.White else Color(0xFFD6EAFF)
+        SpanStyle(
+            brush = Brush.linearGradient(
+                colors = listOf(palette.accent, sheenColor, palette.accent),
+                start = Offset(beamCenter - 90f, 0f),
+                end = Offset(beamCenter + 90f, 0f)
+            ),
+            fontWeight = FontWeight.Medium
+        )
+    }
+
+    Text(
+        text = buildAnnotatedString {
+            append(prefix)
+            withStyle(highlightSpan) { append(highlight) }
+            append(suffix)
+        },
+        color = palette.ink,
+        fontSize = 16.5.sp,
+        lineHeight = 23.sp,
+        letterSpacing = (-0.15).sp,
+        modifier = modifier.padding(start = 4.dp, end = 4.dp, bottom = 12.dp)
+    )
+}
+
+/**
+ * Samsung One UI 7 frosted card container (24.dp corners, subtle rim, press spring).
+ */
+@Composable
+internal fun SamsungBriefCard(
+    palette: SamsungBriefPalette,
+    modifier: Modifier = Modifier,
+    backgroundColor: Color = palette.cardSurface,
+    borderColor: Color = palette.cardBorder,
+    cornerRadius: Dp = 24.dp,
+    onClick: (() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val motion = LocalBriefMotion.current
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (motion && pressed && onClick != null) 0.982f else 1f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = 540f),
+        label = "cardPress"
+    )
+    val shape = RoundedCornerShape(cornerRadius)
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .then(
+                if (onClick != null) {
+                    Modifier.clip(shape).clickable(
+                        interactionSource = interaction,
+                        indication = androidx.compose.material3.ripple(),
+                        onClick = onClick
+                    )
+                } else Modifier
+            ),
+        shape = shape,
+        color = backgroundColor,
+        contentColor = palette.ink,
+        border = BorderStroke(0.75.dp, borderColor),
+        shadowElevation = if (palette.isDark) 0.dp else 1.5.dp
+    ) {
+        Column(content = content)
+    }
+}
+
+/**
+ * Frosted circular footer action button matching the bottom-right (!) and gear buttons
+ * in Samsung Now Brief (00:23, 02:16, 03:18).
+ */
+@Composable
+internal fun SamsungFooterCircleButton(
+    palette: SamsungBriefPalette,
+    contentDescription: String,
+    onClick: () -> Unit,
+    icon: @Composable () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = palette.buttonSurface,
+        contentColor = palette.ink,
+        border = BorderStroke(0.75.dp, palette.cardBorder),
+        shadowElevation = if (palette.isDark) 0.dp else 2.dp,
+        modifier = Modifier.size(44.dp)
+    ) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            icon()
+        }
+    }
+}

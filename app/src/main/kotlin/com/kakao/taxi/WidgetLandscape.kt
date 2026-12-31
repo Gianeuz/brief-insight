@@ -71,25 +71,55 @@ internal fun Context.widgetArtwork(
         setShadowLayer(2f, 0f, 1f, 0xaa0b1c32.toInt())
     }
     if (original) {
-        val ratio = 232f / 105f
-        val height = minOf(h, w / ratio)
-        val width = height * ratio
-        val stacked = h - height >= 36
-        if (stacked || w - width > 65) {
-            c.drawRoundRect(0f, 0f, w, h, radius, radius, Paint().apply { color = art.color })
-            paint.textSize = minOf(18f, w * .085f)
-            val space = if (stacked) w - 16 else w - width - 14
-            val text = TextUtils.ellipsize(day, paint, space, TextUtils.TruncateAt.END).toString()
-            c.drawText(text, (if (stacked) w else w + width) / 2 - paint.measureText(text) / 2,
-                (if (stacked) h + height else h) / 2 + paint.textSize / 3, paint)
+        // Exact Samsung One UI 7 Home screen Now Brief pill (00:31):
+        // Full pastel horizontal capsule with centered clock time over greeting ("08:45 AM / Good morning")
+        val pillRadius = minOf(w, h) / 2f
+        val gradientColors = when (art) {
+            BriefArt.MORNING -> intArrayOf(0xFFA2CEFF.toInt(), 0xFFC0E5FF.toInt(), 0xFFD4FBF2.toInt())
+            BriefArt.AFTERNOON -> intArrayOf(0xFFC8F3DA.toInt(), 0xFFE6F3CE.toInt(), 0xFFFCE6BC.toInt())
+            BriefArt.EVENING -> intArrayOf(0xFFC8BFFF.toInt(), 0xFFE5C5F6.toInt(), 0xFFFBD6D0.toInt())
+            BriefArt.NIGHT -> intArrayOf(0xFFA7BEFF.toInt(), 0xFFC1BFFF.toInt(), 0xFFDFD0FF.toInt())
         }
-        val left = if (w - width > 65) 0 else ((w - width) / 2).toInt()
-        val top = if (stacked) 0 else ((h - height) / 2).toInt()
-        getDrawable(art.homeArtwork())?.apply {
-            setBounds(left, top, left + width.toInt(), top + height.toInt())
-            draw(c)
+        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(0f, 0f, w, h * 0.25f, gradientColors, floatArrayOf(0f, 0.52f, 1f), Shader.TileMode.CLAMP)
         }
-        return bitmap to art.title
+        c.drawRoundRect(RectF(0f, 0f, w, h), pillRadius, pillRadius, bgPaint)
+        val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1.2f
+            color = 0x88FFFFFF.toInt()
+        }
+        c.drawRoundRect(RectF(0.6f, 0.6f, w - 0.6f, h - 0.6f), pillRadius, pillRadius, borderPaint)
+
+        val clockText = java.text.SimpleDateFormat("hh:mm a", java.util.Locale.getDefault()).format(java.util.Date())
+        val greetingLabel = when (art) {
+            BriefArt.MORNING -> "Good morning"
+            BriefArt.AFTERNOON -> "Good afternoon"
+            BriefArt.EVENING -> "Good evening"
+            BriefArt.NIGHT -> "Good night"
+        }
+        val timePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFF28313D.toInt()
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create(Typeface.DEFAULT, 500, false)
+            textSize = minOf(h * 0.165f, w * 0.085f, 16f)
+        }
+        val greetPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFF0E1218.toInt()
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create(Typeface.DEFAULT, 700, false)
+            textSize = minOf(h * 0.24f, w * 0.12f, 22f)
+        }
+        val maxTextW = w * 0.82f
+        if (greetPaint.measureText(greetingLabel) > maxTextW) {
+            greetPaint.textSize = maxOf(11f, greetPaint.textSize * maxTextW / greetPaint.measureText(greetingLabel))
+        }
+        val safeGreeting = TextUtils.ellipsize(greetingLabel, greetPaint, maxTextW, TextUtils.TruncateAt.END).toString()
+        val timeY = h * 0.37f - (timePaint.ascent() + timePaint.descent()) / 2f
+        val greetY = h * 0.64f - (greetPaint.ascent() + greetPaint.descent()) / 2f
+        c.drawText(clockText, w / 2f, timeY, timePaint)
+        c.drawText(safeGreeting, w / 2f, greetY, greetPaint)
+        return bitmap to "$clockText, $greetingLabel"
     }
     c.clipPath(Path().apply { addRoundRect(0f, 0f, w, h, radius, radius, Path.Direction.CW) })
     widgetScene(art, options, data).draw(c, w, h, 0f)
