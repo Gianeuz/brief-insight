@@ -17,7 +17,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.edit
 import com.kakao.taxi.service.BriefArt
 
-internal val widgetModes = listOf("Default", "Original", "Classic", "Auto", "Compact", "Expanded", "Weather", "Overview", "Tasks")
+internal val widgetModes = listOf("Default", "Original", "Classic", HomeChoice.ROTATE, "Weather", "Overview", "Tasks")
 internal val widgetPages = listOf("Today", "Weather", "News", "Vitals", "More")
 internal const val WIDGET_PAGE = "widgetPage"
 
@@ -26,7 +26,11 @@ internal data class WidgetChoice(val mode: String, val page: Int) {
     fun encode() = "$mode|$page"
     companion object {
         fun read(raw: String?): WidgetChoice {
-            val mode = raw?.substringBefore('|')?.takeIf { it in widgetModes } ?: "Default"
+            val saved = raw?.substringBefore('|')
+            val mode = when (saved) {
+                "Auto", "Compact", "Expanded", "Landscape" -> HomeChoice.ORIGINAL
+                else -> saved?.takeIf { it in widgetModes } ?: "Default"
+            }
             val page = raw?.substringAfter('|', "")?.toIntOrNull()?.takeIf { it in widgetPages.indices } ?: 0
             return WidgetChoice(mode, page)
         }
@@ -37,7 +41,7 @@ internal val Context.widgetChoices get() = getSharedPreferences("home_instances"
 internal fun Context.widgetChoice(id: Int) = WidgetChoice.read(widgetChoices.getString(id.toString(), null))
 
 @Composable
-internal fun WidgetEditor(default: String) {
+internal fun WidgetEditor(default: HomeChoice) {
     val context = LocalContext.current
     val manager = AppWidgetManager.getInstance(context)
     var active by remember { mutableStateOf<Int?>(null) }
@@ -61,13 +65,13 @@ internal fun WidgetEditor(default: String) {
         style = MaterialTheme.typography.bodySmall)
     instances.forEach { (id, name, size) ->
         val choice = context.widgetChoice(id)
-        val base = if (name == "Home") default else name
+        val base = if (name == "Home") default.layout else name
         OutlinedButton({ active = id }, Modifier.fillMaxWidth()) {
             Text("$name #$id · ${size.width} × ${size.height} dp\n${choice.resolved(base)} → ${widgetPages[choice.page]}")
         }
         if (active == id) key(id) {
             var draft by remember { mutableStateOf(choice) }
-            val mode = draft.resolved(base)
+            val mode = previewStyle(draft.resolved(base), default.primary)
             val preview = remember(mode, size) {
                 val options = SlideOptions.load(context)
                 context.widgetArtwork(BriefArt.current(), options, context.widgetSky(options), size, mode).first
@@ -80,6 +84,7 @@ internal fun WidgetEditor(default: String) {
                         Text("Layout", style = MaterialTheme.typography.titleSmall)
                         BriefChoices(widgetModes, draft.mode) { draft = draft.copy(mode = widgetModes[it]) }
                         Text(if (mode == "Tasks") "Shows counts only. Task titles stay off the widget."
+                            else if (draft.resolved(base) == HomeChoice.ROTATE) "Classic icon and Original switch every 10 seconds."
                             else "Default follows the $name widget settings.", style = MaterialTheme.typography.bodySmall)
                         Text("Open on tap", style = MaterialTheme.typography.titleSmall)
                         BriefChoices(widgetPages, widgetPages[draft.page]) { draft = draft.copy(page = it) }

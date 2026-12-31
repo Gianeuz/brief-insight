@@ -7,6 +7,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.PixelFormat
+import android.graphics.drawable.Animatable
+import android.graphics.drawable.LayerDrawable
+import android.graphics.drawable.BitmapDrawable
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
@@ -18,6 +21,13 @@ import android.widget.ImageView
 import androidx.core.content.ContextCompat
 import com.kakao.taxi.NowBriefActivity
 import com.kakao.taxi.BriefWidget
+import com.kakao.taxi.lockMotionLayer
+import com.kakao.taxi.settledLockLayer
+import com.kakao.taxi.LockSparkle
+import com.kakao.taxi.Slide
+import com.kakao.taxi.SlideOptions
+import com.kakao.taxi.gradientResource
+import com.kakao.taxi.slideText
 import kotlin.math.roundToInt
 
 internal class BriefOverlay(private val context: Context) {
@@ -108,7 +118,36 @@ internal class BriefOverlay(private val context: Context) {
             }
         }
         val animate = BriefWidget.animationsEnabled(context) && android.animation.ValueAnimator.areAnimatorsEnabled()
-        view.setImageResource(theme.frame(detail, animate))
+        val options = SlideOptions.load(context)
+        val gradient = options.gradientResource(theme, animate)
+        val intro = animate && pill == null && LockSparkle.Overlay.claim(context)
+        val layer = if (intro) theme.lockMotionLayer() else theme.settledLockLayer()
+        if (gradient != 0) {
+            val background = requireNotNull(context.getDrawable(gradient)).apply {
+                alpha = options.opacity * 255 / 100
+            }
+            val label = if (detail) Slide("Now Brief", "Get today’s highlight") else Slide(theme.title)
+            val resources = context.resources
+            val text = BitmapDrawable(resources, slideText(options, label, resources.displayMetrics.density))
+            val icon = requireNotNull(context.getDrawable(layer))
+            view.setImageDrawable(LayerDrawable(arrayOf(background, text, icon)))
+        } else if (animate) {
+            // Keep the text and background when swapping the badge.
+            val greeting = context.getDrawable(theme.frame(detail, true)) as LayerDrawable
+            val motion = context.getDrawable(layer) as LayerDrawable
+            val badge = motion.getDrawable(1)
+            greeting.setDrawable(1, badge)
+            view.setImageDrawable(greeting)
+            (badge as? Animatable)?.start()
+        } else {
+            view.setImageResource(theme.frame(detail, animate))
+        }
+        if (animate && pill == null) {
+            view.alpha = 0f
+            view.scaleX = 0.93f
+            view.scaleY = 0.93f
+            view.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(480L).start()
+        }
         view.contentDescription = if (detail) "Now Brief. Get today’s highlight" else theme.title
         if (pill == null) {
             val density = context.resources.displayMetrics.density

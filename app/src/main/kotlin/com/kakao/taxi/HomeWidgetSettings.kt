@@ -6,8 +6,7 @@ import android.widget.ImageView
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -23,33 +22,45 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.kakao.taxi.service.BriefArt
 import com.kakao.taxi.ui.theme.currentPeriod
 
-// Keep older homeLayout values working and remember the size when switching styles.
 internal data class HomeChoice(
-    val original: Boolean,
-    val size: String,
-    val classicIcon: Boolean = false
+    val primary: String = ORIGINAL,
+    val both: Boolean = false,
+    val rotate: Boolean = false
 ) {
-    val layout get() = when {
-        !original -> size
-        classicIcon -> CLASSIC
-        else -> ORIGINAL
+    val layout get() = if (both && rotate) ROTATE else primary
+    val other get() = if (primary == CLASSIC) ORIGINAL else CLASSIC
+
+    fun toggle(style: String) = when {
+        both -> HomeChoice(if (style == primary) other else primary)
+        style == primary -> this
+        else -> copy(both = true, rotate = true)
     }
 
     companion object {
         const val ORIGINAL = "Original"
         const val CLASSIC = "Classic"
-        val sizes = listOf("Auto", "Compact", "Expanded")
-        fun fromSaved(layout: String?, previousSize: String?) = HomeChoice(
-            original = layout !in sizes,
-            size = layout?.takeIf { it in sizes }
-                ?: previousSize?.takeIf { it in sizes } ?: "Auto",
-            classicIcon = layout == CLASSIC
-        )
+        const val ROTATE = "Rotate"
+
+        fun fromSaved(layout: String?, both: Boolean = false, rotate: Boolean = false) =
+            HomeChoice(if (layout == CLASSIC) CLASSIC else ORIGINAL, both, both && rotate)
     }
 }
 
 internal fun Context.homeChoice() = getSharedPreferences("brief", 0).let {
-    HomeChoice.fromSaved(it.getString("homeLayout", null), it.getString("landscapeSize", null))
+    HomeChoice.fromSaved(it.getString("homeLayout", null), it.getBoolean("homeBoth", false),
+        it.getBoolean("homeRotate", false))
+}
+
+@Composable
+internal fun previewStyle(mode: String, first: String = HomeChoice.CLASSIC): String {
+    if (mode != HomeChoice.ROTATE) return mode
+    val style by produceState(first, first) {
+        while (true) {
+            kotlinx.coroutines.delay(10_000L)
+            value = HomeChoice(value).other
+        }
+    }
+    return style
 }
 
 @Composable
@@ -78,135 +89,76 @@ internal fun HomeWidgetOptions() {
         if (choice == value) return
         choice = value
         context.getSharedPreferences("brief", 0).edit()
-            .putString("homeLayout", value.layout).putString("landscapeSize", value.size).apply()
+            .putString("homeLayout", value.primary).putBoolean("homeBoth", value.both)
+            .putBoolean("homeRotate", value.rotate).remove("landscapeSize").apply()
         BriefHomeWidget.refresh(context)
     }
     Column(Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         @Composable
-        fun Option(
-            label: String,
-            mode: String,
-            selected: Boolean,
-            modifier: Modifier,
-            previewModifier: Modifier = Modifier.fillMaxWidth(),
-            onSelect: () -> Unit
-        ) {
+        fun Option(label: String, mode: String, modifier: Modifier) {
+            val selected = choice.both || choice.primary == mode
             val colors = MaterialTheme.colorScheme
             Surface(
-                modifier = modifier.selectable(selected, role = Role.RadioButton, onClick = onSelect),
+                modifier = modifier.toggleable(selected, role = Role.Checkbox,
+                    enabled = !selected || choice.both) { save(choice.toggle(mode)) },
                 shape = RoundedCornerShape(18.dp),
                 color = if (selected) colors.secondaryContainer else colors.surface,
                 border = BorderStroke(if (selected) 2.dp else 1.dp,
                     if (selected) colors.primary else colors.outlineVariant)
             ) {
                 Column(Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    HomeArt(
-                        art = art,
-                        options = options,
-                        data = data,
-                        mode = mode,
-                        large = mode !in listOf(HomeChoice.ORIGINAL, HomeChoice.CLASSIC) && choice.size == "Expanded",
-                        modifier = previewModifier
-                    )
+                    HomeArt(art, options, data, mode)
                     Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(selected, onClick = null)
+                        Checkbox(selected, onCheckedChange = null)
                         Spacer(Modifier.width(6.dp))
                         Text(label, style = MaterialTheme.typography.labelLarge)
                     }
                 }
             }
         }
-        val isClassic = choice.original && choice.classicIcon
-        val isGreeting = choice.original && !choice.classicIcon
-        val isLandscape = !choice.original
-        BoxWithConstraints(Modifier.fillMaxWidth().selectableGroup()) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
             val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale
-            val wide = maxWidth >= 110.dp + 180.dp * scale
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (wide) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Option(
-                            label = "Classic icon",
-                            mode = HomeChoice.CLASSIC,
-                            selected = isClassic,
-                            modifier = Modifier.weight(1f)
-                        ) { save(choice.copy(original = true, classicIcon = true)) }
-                        Option(
-                            label = "Original",
-                            mode = HomeChoice.ORIGINAL,
-                            selected = isGreeting,
-                            modifier = Modifier.weight(1f)
-                        ) { save(choice.copy(original = true, classicIcon = false)) }
-                    }
-                } else {
-                    Option(
-                        label = "Classic icon",
-                        mode = HomeChoice.CLASSIC,
-                        selected = isClassic,
-                        modifier = Modifier.fillMaxWidth()
-                    ) { save(choice.copy(original = true, classicIcon = true)) }
-                    Option(
-                        label = "Original",
-                        mode = HomeChoice.ORIGINAL,
-                        selected = isGreeting,
-                        modifier = Modifier.fillMaxWidth()
-                    ) { save(choice.copy(original = true, classicIcon = false)) }
+            if (maxWidth >= 110.dp + 180.dp * scale) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Option("Classic icon", HomeChoice.CLASSIC, Modifier.weight(1f))
+                    Option("Original", HomeChoice.ORIGINAL, Modifier.weight(1f))
                 }
-                Option(
-                    label = "Landscape",
-                    mode = choice.size,
-                    selected = isLandscape,
-                    modifier = Modifier.fillMaxWidth(),
-                    previewModifier = Modifier.widthIn(max = 220.dp).fillMaxWidth()
-                ) { save(choice.copy(original = false)) }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Option("Classic icon", HomeChoice.CLASSIC, Modifier.fillMaxWidth())
+                    Option("Original", HomeChoice.ORIGINAL, Modifier.fillMaxWidth())
+                }
             }
         }
-        if (isClassic) {
-            Text("Classic pill with the original icon and colors synced to the time of day.",
-                style = MaterialTheme.typography.bodySmall)
-        } else if (isGreeting) {
-            Text("Time and greeting pill synced to the time of day.",
-                style = MaterialTheme.typography.bodySmall)
-        } else {
-            BriefChoices(HomeChoice.sizes, choice.size) { save(choice.copy(size = HomeChoice.sizes[it])) }
-            if (choice.size == "Auto") Text("Resize the widget to switch between compact and expanded.",
-                style = MaterialTheme.typography.bodySmall)
+        Row(Modifier.fillMaxWidth().toggleable(choice.rotate, enabled = choice.both, role = Role.Switch) {
+            save(choice.copy(rotate = it))
+        }, verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                Text("Rotate styles", style = MaterialTheme.typography.titleMedium)
+                Text(when {
+                    !choice.both -> "Select both styles to switch every 10 seconds."
+                    choice.rotate -> "Switches every 10 seconds."
+                    choice.primary == HomeChoice.CLASSIC -> "Paused on Classic icon."
+                    else -> "Paused on Original."
+                }, style = MaterialTheme.typography.bodySmall)
+            }
+            Switch(checked = choice.rotate, onCheckedChange = null, enabled = choice.both)
         }
         OutlinedButton({ preview = true }, Modifier.fillMaxWidth()) { Text("Preview widget") }
-        WidgetEditor(choice.layout)
+        WidgetEditor(choice)
     }
     if (preview) AlertDialog(
         onDismissRequest = { preview = false },
-        title = {
-            Text(when {
-                choice.original && choice.classicIcon -> "Classic icon"
-                choice.original -> "Original"
-                else -> "Landscape"
-            })
-        },
+        title = { Text(if (choice.rotate) "Rotating styles" else "Widget preview") },
         text = {
+            val style = previewStyle(choice.layout, choice.primary)
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 for (period in BriefArt.entries) {
-                    Text(when (period) {
-                        BriefArt.MORNING -> "Morning  ·  4 AM – Noon"
-                        BriefArt.AFTERNOON -> "Afternoon  ·  Noon – 5 PM"
-                        BriefArt.EVENING -> "Evening  ·  5 PM – 9 PM"
-                        BriefArt.NIGHT -> "Night  ·  9 PM – 4 AM"
-                    }, style = MaterialTheme.typography.titleSmall)
-                    if (choice.layout != "Expanded") Box(Modifier.width(164.dp)) {
-                        HomeArt(
-                            art = period,
-                            options = options,
-                            data = data,
-                            mode = choice.layout,
-                            large = false,
-                            clockOverride = period.sampleClock()
-                        )
-                    }
-                    if (choice.layout == "Auto" || choice.layout == "Expanded") {
-                        HomeArt(period, options, data, choice.layout, true)
+                    Text(period.scheduleLabel, style = MaterialTheme.typography.titleSmall)
+                    Box(Modifier.width(164.dp)) {
+                        HomeArt(period, options, data, style, clockOverride = period.sampleClock())
                     }
                 }
             }
@@ -221,17 +173,12 @@ private fun HomeArt(
     options: SlideOptions,
     data: WidgetSky,
     mode: String,
-    large: Boolean,
     modifier: Modifier = Modifier.fillMaxWidth(),
     clockOverride: String? = null
 ) {
     val context = LocalContext.current
-    val image = remember(art, mode, large, data, options.adaptive, clockOverride) {
-        when (mode) {
-            HomeChoice.CLASSIC -> context.widgetArtwork(art, options, data, WidgetSize(232, 105), HomeChoice.CLASSIC).first
-            HomeChoice.ORIGINAL -> context.widgetArtwork(art, options, data, WidgetSize(232, 105), HomeChoice.ORIGINAL, clockOverride).first
-            else -> context.homeImage(art, options, data, large)
-        }
+    val image = remember(art, mode, data, options.adaptive, clockOverride) {
+        context.widgetArtwork(art, options, data, WidgetSize(232, 105), mode, clockOverride).first
     }
     AndroidView(factory = { ImageView(it) }, modifier = modifier.aspectRatio(232f / 105f),
         update = { it.setImageBitmap(image) })

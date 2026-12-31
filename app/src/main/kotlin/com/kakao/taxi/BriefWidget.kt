@@ -42,6 +42,45 @@ class BriefWidget : AppWidgetProvider() {
                 request = scope.launch { safely { sampleData(app) } }
         }
 
+        // Refresh the two animation layers independently without restarting card rotation.
+        private var wakeJob: Job? = null
+
+        internal fun onLockScreenWake(app: Context) {
+            wakeJob?.cancel()
+            wakeJob = scope.launch {
+                safely {
+                    val manager = AppWidgetManager.getInstance(app)
+                    val locked = ids(app).filter { manager.getAppWidgetOptions(it).isLockWidget() }.toIntArray()
+                    if (locked.isEmpty() || !animationsEnabled(app) ||
+                        !app.getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked) return@safely
+                    val art = BriefArt.current()
+                    val options = SlideOptions.load(app)
+                    val gradient = options.gradientResource(art, true)
+                    currentCoroutineContext().ensureActive()
+                    val intro = LockSparkle.Widget.claim(app)
+                    val wake = RemoteViews(app.packageName, R.layout.brief_lock_frame).apply {
+                        if (gradient != 0) {
+                            // Force a fresh drawable even if the host retained the previous resource ID.
+                            setImageViewResource(R.id.slide_background, 0)
+                            setImageViewResource(R.id.slide_background, gradient)
+                            setInt(R.id.slide_background, "setImageAlpha", options.opacity * 255 / 100)
+                        }
+                        setImageViewResource(R.id.slide_icon, if (intro) art.lockMotionLayer() else art.settledLockLayer())
+                    }
+                    manager.partiallyUpdateAppWidget(locked, wake)
+                    if (intro) {
+                        // Keep the host's cached view from replaying the intro on reattachment.
+                        delay(6000L)
+                        if (animationsEnabled(app)) {
+                            val settled = RemoteViews(app.packageName, R.layout.brief_lock_frame)
+                            settled.setImageViewResource(R.id.slide_icon, BriefArt.current().settledLockLayer())
+                            manager.partiallyUpdateAppWidget(locked, settled)
+                        }
+                    }
+                }
+            }
+        }
+
         private suspend fun safely(work: suspend () -> Unit) {
             try {
                 work()
@@ -192,11 +231,23 @@ class BriefWidget : AppWidgetProvider() {
                 val backgroundBudget = budget - uniqueSlides.size * slideViewport.pixelCount(scale)
                 val images = uniqueSlides.associateWith { slideText(o, it, scale) }
                 val views = RemoteViews(app.packageName, layout)
-                val background = if (lock) slideBackground(app, art, o, animate, scale)
-                    else rotatingBackground(app, art, o, animate, size, backgroundBudget)
-                views.setImageViewBitmap(R.id.slide_background, background)
+                val gradient = o.gradientResource(art, lock && animate)
+                if (gradient != 0) {
+                    views.setImageViewResource(R.id.slide_background, gradient)
+                    views.setInt(R.id.slide_background, "setImageAlpha", o.opacity * 255 / 100)
+                } else {
+                    val background = if (lock) slideBackground(app, art, o, animate, scale)
+                        else rotatingBackground(app, art, o, animate, size, backgroundBudget)
+                    views.setImageViewBitmap(R.id.slide_background, background)
+                    // The launcher may reuse a view whose previous drawable had custom opacity.
+                    views.setInt(R.id.slide_background, "setImageAlpha", 255)
+                }
                 views.removeAllViews(R.id.brief_widget)
-                views.setImageViewResource(R.id.slide_icon, if (animate) art.motionLayer() else 0)
+                views.setImageViewResource(R.id.slide_icon, when {
+                    !animate -> 0
+                    lock -> art.settledLockLayer()
+                    else -> art.motionLayer()
+                })
                 views.setOnClickPendingIntent(R.id.slide_container, open)
                 slides.forEach { (slide, duration) ->
                     val image = images.getValue(slide)

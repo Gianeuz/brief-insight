@@ -2,12 +2,15 @@
 package com.kakao.taxi
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.ContentUris
 import android.content.Context
+import android.content.Intent
 import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
+import android.widget.Toast
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -16,7 +19,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.rounded.PhotoLibrary
@@ -44,6 +46,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 internal fun galleryPermission(): String =
@@ -133,15 +136,26 @@ internal class OrganicMomentBlobShape : Shape {
 }
 
 @Composable
-private fun rememberMomentBitmap(uri: Uri?): ImageBitmap? {
+private fun rememberMomentBitmap(uri: Uri?, viewport: IntSize? = null): ImageBitmap? {
     val context = LocalContext.current
-    val bitmap by produceState<ImageBitmap?>(null, uri) {
+    val bitmap by produceState<ImageBitmap?>(null, uri, viewport) {
         value = if (uri == null) null else withContext(Dispatchers.IO) {
             runCatching {
                 val source = ImageDecoder.createSource(context.contentResolver, uri)
                 ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
-                    val maxDim = maxOf(info.size.width, info.size.height)
-                    decoder.setTargetSampleSize(maxOf(1, maxDim / 540))
+                    val width = info.size.width
+                    val height = info.size.height
+                    if (viewport == null) {
+                        decoder.setTargetSampleSize(maxOf(1, maxOf(width, height) / 540))
+                    } else {
+                        val scale = minOf(viewport.width.toFloat() / width, viewport.height.toFloat() / height)
+                        if (scale < 1f) {
+                            decoder.setTargetSize(
+                                (width * scale).roundToInt().coerceAtLeast(1),
+                                (height * scale).roundToInt().coerceAtLeast(1)
+                            )
+                        }
+                    }
                 }.asImageBitmap()
             }.getOrNull()
         }
@@ -256,43 +270,85 @@ internal fun SamsungMemorableMomentsCollage(
         }
     }
 
-    // Lightbox viewer for real captured moments
-    previewIndex?.let { idx ->
-        val bmp = listOf(bmp0, bmp1, bmp2).getOrNull(idx)
-        if (bmp != null) {
-            Dialog(
-                onDismissRequest = { previewIndex = null },
-                properties = DialogProperties(usePlatformDefaultWidth = false)
-            ) {
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.88f))
-                        .clickable { previewIndex = null },
-                    contentAlignment = Alignment.Center
+    previewIndex?.let { index ->
+        photos.getOrNull(index)?.let { photo ->
+            val thumbnail = when (index) {
+                0 -> bmp0
+                1 -> bmp1
+                else -> bmp2
+            }
+            MomentViewer(photo.uri, thumbnail, onClose = { previewIndex = null })
+        }
+    }
+}
+
+@Composable
+private fun MomentViewer(uri: Uri, thumbnail: ImageBitmap?, onClose: () -> Unit) {
+    val context = LocalContext.current
+    var showControls by remember(uri) { mutableStateOf(true) }
+    Dialog(
+        onDismissRequest = onClose,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+    ) {
+        BoxWithConstraints(
+            Modifier.fillMaxSize().background(Color.Black)
+                .clickable(onClickLabel = "Toggle photo controls") { showControls = !showControls },
+            contentAlignment = Alignment.Center
+        ) {
+            val photo = rememberMomentBitmap(uri, IntSize(constraints.maxWidth, constraints.maxHeight))
+                ?: thumbnail
+            if (photo != null) {
+                Image(
+                    bitmap = photo,
+                    contentDescription = "Memorable moment",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Text("Photo unavailable", color = Color.White)
+            }
+            if (showControls) {
+                IconButton(
+                    onClick = onClose,
+                    modifier = Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(16.dp)
+                        .background(Color.Black.copy(alpha = 0.65f), CircleShape)
                 ) {
-                    Image(
-                        bitmap = bmp,
-                        contentDescription = "Memorable moment",
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier
-                            .fillMaxWidth(0.92f)
-                            .clip(RoundedCornerShape(24.dp))
-                    )
-                    IconButton(
-                        onClick = { previewIndex = null },
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .statusBarsPadding()
-                            .padding(16.dp)
-                            .background(Color.White.copy(alpha = 0.2f), CircleShape)
-                    ) {
-                        Icon(Icons.Default.Close, "Close", tint = Color.White)
-                    }
+                    Icon(Icons.Default.Close, "Close", tint = Color.White)
+                }
+                Button(
+                    onClick = { context.openMomentInGallery(uri) },
+                    modifier = Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(16.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black)
+                ) {
+                    Icon(Icons.Rounded.PhotoLibrary, null, Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Open in Samsung Gallery")
                 }
             }
         }
     }
+}
+
+private fun Context.openMomentInGallery(uri: Uri) {
+    val samsungGallery = "com.sec.android.gallery3d"
+    val viewPhoto = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "image/*")
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    val options = listOf(
+        Intent(viewPhoto).setPackage(samsungGallery),
+        Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(samsungGallery),
+        viewPhoto
+    )
+    for (intent in options) {
+        try {
+            startActivity(intent)
+            return
+        } catch (_: ActivityNotFoundException) {
+            continue
+        } catch (_: SecurityException) {
+            continue
+        }
+    }
+    Toast.makeText(this, "Unable to open Gallery", Toast.LENGTH_SHORT).show()
 }
 
 @Composable

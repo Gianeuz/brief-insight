@@ -1,6 +1,7 @@
 // Modified by Gianeuz for Brief Insight (2026). See NOTICE.
 package com.kakao.taxi.data.repository
 
+import com.kakao.taxi.service.BriefArt
 import android.Manifest
 import com.kakao.taxi.routinePrefs
 import android.content.Context
@@ -201,7 +202,7 @@ class NowBriefRepository(
             hour < 4  -> listOf("Still up? Rest well", "Burning the midnight oil", "Late night, take care")
             hour < 12 -> listOf("Good morning", "Rise and shine", "Morning! Let's make it great", "Good morning! Ready for today?")
             hour < 17 -> listOf("Good afternoon", "Hope your day's going well", "Afternoon! Keep the momentum")
-            hour < 21 -> listOf("Good evening", "Evening! Time to unwind", "Good evening! How was your day?")
+            hour < BriefArt.NIGHT_START -> listOf("Good evening", "Evening! Time to unwind", "Good evening! How was your day?")
             else      -> listOf("Time to relax", "Good night! Rest up", "Winding down for the night")
         }
         return greetings.random()
@@ -646,7 +647,7 @@ class NowBriefRepository(
                 hour < 6  -> MusicRecommendation("Clair de Lune", "Claude Debussy", "Peaceful · Calm", reason = "Perfect for late nights")
                 hour < 12 -> MusicRecommendation("Here Comes the Sun", "The Beatles", "Uplifting · Morning", reason = "A sunny start to the day")
                 hour < 17 -> MusicRecommendation("Lovely Day", "Bill Withers", "Happy · Bright", reason = "Keep your afternoon bright")
-                hour < 21 -> MusicRecommendation("Golden Hour", "JVKE", "Warm · Evening", reason = "Wind down with warm vibes")
+                hour < BriefArt.NIGHT_START -> MusicRecommendation("Golden Hour", "JVKE", "Warm · Evening", reason = "Wind down with warm vibes")
                 else      -> MusicRecommendation("Night Owl", "Galimatias", "Mellow · Night", reason = "Ease into a restful night")
             }
             val choice = context.routinePrefs.getString("language", "English")

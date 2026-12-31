@@ -9,27 +9,35 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 
 class HomeChoiceTest {
-    @Test fun existingLayoutsArePreserved() {
-        for (layout in listOf("Original", "Classic", "Compact", "Expanded", "Auto")) {
-            assertEquals(layout, HomeChoice.fromSaved(layout, null).layout)
+    @Test fun removedLayoutsFallBackToOriginalAndKeepTapAction() {
+        assertEquals("Original", HomeChoice.fromSaved(null).layout)
+        for (layout in listOf("Compact", "Expanded", "Auto", "Landscape")) {
+            assertEquals("Original", HomeChoice.fromSaved(layout).layout)
+            assertEquals(WidgetChoice("Original", 3), WidgetChoice.read("$layout|3"))
+            assertTrue(layout !in widgetModes)
         }
     }
 
-    @Test fun freshInstallStartsWithOriginalAndOffersAutoForLandscape() {
-        val choice = HomeChoice.fromSaved(null, null)
-        assertEquals("Original", choice.layout)
-        assertEquals("Auto", choice.copy(original = false).layout)
+    @Test fun eitherStyleCanStartRotationAndRemainSelectedWhenPaused() {
+        for (first in listOf("Original", "Classic")) {
+            val single = HomeChoice.fromSaved(first)
+            assertEquals(single, single.toggle(first))
+            val both = single.toggle(single.other)
+            assertEquals("Rotate", both.layout)
+            assertEquals(both, HomeChoice.fromSaved(first, true, true))
+            val paused = both.copy(rotate = false)
+            assertEquals(first, paused.layout)
+            assertTrue(paused.both)
+            assertEquals(single, paused.toggle(single.other))
+            assertEquals(HomeChoice(single.other), both.toggle(first))
+        }
     }
 
-    @Test fun switchingBackRestoresTheLastLandscapeSize() {
-        val original = HomeChoice.fromSaved("Original", "Expanded")
-        assertEquals("Original", original.layout)
-        assertEquals("Expanded", original.copy(original = false).layout)
-
-        val classic = HomeChoice.fromSaved("Classic", "Compact")
-        assertTrue(classic.original && classic.classicIcon)
-        assertEquals("Classic", classic.layout)
-        assertEquals("Compact", classic.copy(original = false).layout)
+    @Test fun rotationSupportsDefaultsAndIndividualOverrides() {
+        assertEquals("Rotate", WidgetChoice.read(null).resolved("Rotate"))
+        assertEquals("Original", WidgetChoice.read("Original|0").resolved("Rotate"))
+        assertEquals("Rotate", WidgetChoice.read("Rotate|2").resolved("Original"))
+        assertEquals("Rotate|2", WidgetChoice.read("Rotate|2").encode())
     }
 
     @Test fun classicWidgetModeRoundTripsForIndividualWidgets() {
@@ -47,10 +55,10 @@ class HomeChoiceTest {
         assertEquals(epoch(31, 4), nextBriefPeriodMillis(at(31, 1, 30)))
         assertEquals(epoch(31, 12), nextBriefPeriodMillis(at(31, 4, 0)))
         assertEquals(epoch(31, 17), nextBriefPeriodMillis(at(31, 13, 10)))
-        assertEquals(epoch(31, 21), nextBriefPeriodMillis(at(31, 18, 45)))
+        assertEquals(epoch(31, 22), nextBriefPeriodMillis(at(31, 21, 59)))
         assertEquals(
             ZonedDateTime.of(2027, 1, 1, 4, 0, 0, 0, zone).toInstant().toEpochMilli(),
-            nextBriefPeriodMillis(at(31, 22, 15))
+            nextBriefPeriodMillis(at(31, 22, 0))
         )
 
         assertEquals(R.drawable.brief_home_morning, BriefArt.atHour(8).homeArtwork())

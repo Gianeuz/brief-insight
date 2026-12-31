@@ -37,6 +37,15 @@ class TodayInsightsTest {
         assertEquals(1, weeklyComparisons(recent + previous.map { it.copy(steps = null) }, today).size)
     }
 
+    @Test fun dailyHighlightsSkipDaylightButKeepWeatherAlerts() {
+        for (sun in listOf("Sunrise at 6:20 am", "Sunset at 5:38 pm")) {
+            val signals = Signals(sun = sun)
+            assertEquals(0, signals.dailyHighlights("day", "A", null).size)
+            val rain = signals.copy(outlook = "Rain near 3 PM")
+            assertEquals(SlideKind.Alert, rain.dailyHighlights("day", "A", null).single().fact.source)
+        }
+    }
+
     @Test fun dismissalsSurviveMinorChangesButNotEscalations() {
         fun battery(level: Int, scope: String = "morning") =
             Signals(battery = level).dailyHighlights(scope, "", null).single().id

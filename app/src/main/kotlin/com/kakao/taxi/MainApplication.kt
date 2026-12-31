@@ -2,6 +2,11 @@
 package com.kakao.taxi
 
 import android.app.Application
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import androidx.core.content.ContextCompat
 import org.koin.android.ext.koin.androidContext
 import org.koin.android.ext.koin.androidLogger
 import org.koin.core.context.startKoin
@@ -24,6 +29,13 @@ class MainApplication : Application() {
             androidContext(this@MainApplication)
             modules(appModule)
         }
+
+        // Android delivers screen wakes only to dynamically registered receivers.
+        ContextCompat.registerReceiver(this, object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                if (intent.action == Intent.ACTION_SCREEN_ON) BriefWidget.onLockScreenWake(applicationContext)
+            }
+        }, IntentFilter(Intent.ACTION_SCREEN_ON), ContextCompat.RECEIVER_NOT_EXPORTED)
 
         // On upgrade, retire the old meter channel and its group together.
         getSystemService(NotificationManager::class.java).deleteNotificationChannelGroup("nowbrief_live_channel")

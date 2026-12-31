@@ -37,13 +37,24 @@ internal enum class BriefArt(
         else -> greeting
     }
 
+    val scheduleLabel: String
+        get() = when (this) {
+            MORNING -> "Morning  ·  4 AM – Noon"
+            AFTERNOON -> "Afternoon  ·  Noon – 5 PM"
+            EVENING -> "Evening  ·  5 PM – $nightStartLabel"
+            NIGHT -> "Late night  ·  $nightStartLabel – 4 AM"
+        }
+
     companion object {
+        const val NIGHT_START = 22
+        private val nightStartLabel = "${NIGHT_START - 12} PM"
+
         fun current() = atHour(LocalTime.now().hour)
 
         fun atHour(hour: Int) = when (hour) {
             in 4..11 -> MORNING
             in 12..16 -> AFTERNOON
-            in 17..20 -> EVENING
+            in 17 until NIGHT_START -> EVENING
             else -> NIGHT
         }
     }

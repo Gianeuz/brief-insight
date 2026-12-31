@@ -1,7 +1,9 @@
 // Modified by Gianeuz for Brief Insight (2026). See NOTICE.
 package com.kakao.taxi
 
-import android.os.Build
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
@@ -250,7 +252,7 @@ internal fun samsungPaletteRaw(edition: Edition, dark: Boolean, oled: Boolean): 
  * ambient color blooms (top-right and mid-left) matching the video backdrop.
  */
 @Composable
-internal fun Modifier.samsungBriefBackdrop(palette: SamsungBriefPalette): Modifier {
+internal fun Modifier.samsungBriefBackdrop(palette: SamsungBriefPalette, opening: BriefOpening = BriefOpening.Still): Modifier {
     val motion = LocalBriefMotion.current
     val drift by if (motion) {
         rememberInfiniteTransition(label = "ambientMesh").animateFloat(
@@ -276,10 +278,22 @@ internal fun Modifier.samsungBriefBackdrop(palette: SamsungBriefPalette): Modifi
                 )
             )
         )
+        // The opening light travels diagonally behind the heading, then fades into the ambient drift.
+        val sweep = opening.sweep
+        if (sweep < 1f) {
+            val center = Offset(size.width * (-.28f + 1.65f * sweep), size.height * (.56f - .52f * sweep))
+            val radius = size.width * .82f
+            val light = if (palette.isDark) palette.shimmerMid.copy(alpha = .18f)
+                else lerp(palette.shimmerMid, Color.White, .88f).copy(alpha = .72f)
+            drawCircle(
+                Brush.radialGradient(listOf(light, light.copy(alpha = 0f)), center, radius),
+                radius, center, alpha = kotlin.math.sin(sweep * Math.PI).toFloat()
+            )
+        }
         // Top-left & mid-right soft glowing orbs for One UI 7 atmospheric depth
         val r1 = size.width * 0.88f
         val c1 = Offset(
-            x = size.width * (0.18f + 0.10f * drift),
+            x = size.width * (0.18f + 0.10f * drift + .64f * (1f - sweep)),
             y = size.height * (0.09f + 0.04f * drift)
         )
         drawCircle(
@@ -294,7 +308,7 @@ internal fun Modifier.samsungBriefBackdrop(palette: SamsungBriefPalette): Modifi
         val r2 = size.width * 0.92f
         val c2 = Offset(
             x = size.width * (0.86f - 0.12f * drift),
-            y = size.height * (0.58f - 0.05f * drift)
+            y = size.height * (0.58f - 0.05f * drift - .32f * (1f - sweep))
         )
         drawCircle(
             brush = Brush.radialGradient(
@@ -352,61 +366,28 @@ internal fun SamsungBriefHeaderReveal(
     title: String,
     subtitle: String,
     palette: SamsungBriefPalette,
-    replayKey: Any,
-    animate: Boolean = true,
-    onRevealFinished: () -> Unit = {},
+    opening: BriefOpening,
     modifier: Modifier = Modifier
 ) {
-    val motion = LocalBriefMotion.current && animate
-    val progress = remember(replayKey, motion) { Animatable(if (motion) 0f else 1f) }
-    LaunchedEffect(replayKey, motion) {
-        if (motion) {
-            progress.snapTo(0f)
-            progress.animateTo(
-                targetValue = 1f,
-                animationSpec = tween(durationMillis = 1280, easing = FastOutSlowInEasing)
-            )
-            onRevealFinished()
-        } else {
-            progress.snapTo(1f)
-        }
-    }
+    val p = opening.header
+    fun phase(start: Float, end: Float) = ((p - start) / (end - start)).coerceIn(0f, 1f)
+    val sparkleAlpha = phase(0f, .09f) * (1f - phase(.52f, .76f))
+    val sparkleScale = .65f + .5f * sparkleAlpha
+    val sparkleRot = -18f + p * 95f
+    val titleReveal = phase(0f, .32f)
+    val titleBlurDp = ((1f - titleReveal) * 3f).dp
+    val subProgress = phase(.43f, .97f)
+    val subBlurDp = ((1f - subProgress) * 4f).dp
 
-    val p = progress.value
-    // Sparkle appears 0..0.62 then dissolves cleanly
-    val sparkleAlpha = when {
-        !motion -> 0f
-        p < 0.14f -> (p / 0.14f).coerceIn(0f, 1f)
-        p < 0.48f -> 1f
-        p < 0.68f -> (1f - (p - 0.48f) / 0.20f).coerceIn(0f, 1f)
-        else -> 0f
-    }
-    val sparkleScale = if (!motion) 0f else 0.55f + 0.55f * ((p / 0.35f).coerceIn(0f, 1f))
-    val sparkleRot = if (!motion) 0f else -14f + 22f * p
-
-    // Title shimmer sweep 0.0 -> 0.78 settles smoothly into pure ink
-    val titleReveal = if (!motion) 1f else (p / 0.72f).coerceIn(0f, 1f)
-    val titleInkBlend = if (!motion) 1f else ((p - 0.42f) / 0.34f).coerceIn(0f, 1f)
-    val titleBlurDp = if (!motion || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) 0.dp
-        else ((1f - (p / 0.56f).coerceIn(0f, 1f)) * 7f).dp
-
-    // Subtitle unveils softly slightly after title
-    val subProgress = if (!motion) 1f else ((p - 0.24f) / 0.58f).coerceIn(0f, 1f)
-    val subBlurDp = if (!motion || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) 0.dp
-        else ((1f - subProgress) * 5.5f).dp
-
-    val titleBrush = remember(titleReveal, titleInkBlend, palette) {
-        if (titleInkBlend >= 0.99f) {
-            SolidColor(palette.ink)
-        } else {
-            val c1 = lerp(palette.shimmerEnd, palette.ink, titleInkBlend)
-            val c2 = lerp(palette.shimmerMid, palette.ink, titleInkBlend)
-            val c3 = lerp(palette.shimmerStart, palette.ink, titleInkBlend)
-            val shift = (titleReveal - 0.35f) * 620f
-            Brush.linearGradient(
-                colors = listOf(c1, c2, c3, c1),
-                start = Offset(shift, 0f),
-                end = Offset(shift + 520f, 60f)
+    // Move the color stops in dp so the sweep has the same speed on dense screens.
+    val span = with(LocalDensity.current) { 420.dp.toPx() }
+    val titleBrush = remember(p, span, palette) {
+        if (p >= .96f) SolidColor(palette.ink) else {
+            val edge = span * (1.9f * p - 1f)
+            Brush.horizontalGradient(
+                listOf(palette.ink, palette.shimmerEnd, palette.shimmerMid,
+                    palette.shimmerStart, palette.shimmerStart.copy(alpha = 0f)),
+                startX = edge, endX = edge + span
             )
         }
     }
@@ -441,8 +422,8 @@ internal fun SamsungBriefHeaderReveal(
             ),
             modifier = Modifier
                 .graphicsLayer {
-                    alpha = if (motion) (p / 0.25f).coerceIn(0.15f, 1f) else 1f
-                    translationY = if (motion) (1f - titleReveal) * 8.dp.toPx() else 0f
+                    alpha = titleReveal
+                    translationY = (1f - titleReveal) * 3.dp.toPx()
                 }
                 .then(if (titleBlurDp > 0.2.dp) Modifier.blur(titleBlurDp) else Modifier)
         )
@@ -458,8 +439,9 @@ internal fun SamsungBriefHeaderReveal(
                 modifier = Modifier
                     .graphicsLayer {
                         alpha = subProgress
-                        translationY = if (motion) (1f - subProgress) * 6.dp.toPx() else 0f
+                        translationY = (1f - subProgress) * 3.dp.toPx()
                     }
+                    .drawWithContent { clipRect(right = size.width * subProgress) { this@drawWithContent.drawContent() } }
                     .then(if (subBlurDp > 0.2.dp) Modifier.blur(subBlurDp) else Modifier)
             )
         }

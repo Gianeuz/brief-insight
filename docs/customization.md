@@ -65,15 +65,15 @@ Start the live brief under **More** and allow notifications. Open **More → Set
 
 ## Home screen
 
-1. Open **More → Home widget**. The **Original** pill is the default. Choose **Landscape** for an illustrated forecast.
-2. Pick **Auto**, **Compact** or **Expanded** where available. Try **Preview widget** before placing it.
-3. Long-press an empty part of your home screen, choose **Widgets** and expand **Now Brief**. Add **Home · Original or Landscape**. The dedicated weather and daily overview widgets are separate choices.
-4. Resize the widget on your launcher. Auto adapts to the available space. Weather requires recent forecast data.
+1. In **More → Home widget**, choose **Classic icon** or **Original**. Select both to rotate every 10 seconds.
+2. Turn off **Rotate styles** to keep the first style on screen. Uncheck either style to use the other one by itself.
+3. Tap **Preview widget** to check the time-of-day colors. On your launcher, open **Widgets → Now Brief** and add **Home · Classic icon and Original**.
+4. Under **Individual widgets**, choose **Default** to follow the home settings or **Rotate** to cycle both styles on that widget. You can set its tap destination separately.
 
 ## Lock screen
 
 1. In **More** find **Lock screen** and tap **Customize**. Adjust **Pill height** to leave room for the clock and media controls.
-2. Select **Classic**, **Landscape**, **Glass** or **Minimal**. Adjust opacity and wallpaper colors to taste.
+2. Select **Classic**, **Landscape**, **Glass** or **Minimal**. For a moving time-of-day gradient, choose **Classic**, turn off **Match wallpaper colors**, and enable **Animate icon and gradient**. The gradient animates on each wake. The sparkle intro plays at most once every five minutes. Reduce motion and Battery Saver pause the effect.
 3. Under **Available cards**, enable what you need. In **Card rotation**, drag the handles or use the arrows. Tap a timer to change how long a card stays visible.
 4. Turn **Smart rotation** off to keep manual ordering. Use **Next card** to preview, then **Done**. Changes apply to all copies of the rotating widget.
 5. Follow [Add the widget to LockStar](lockscreen.md). See [card timing and permissions](brief/smart-cards.md) for details.
@@ -84,7 +84,7 @@ Open **Settings → General**. Choose **System**, **Light** or **Dark**. The sun
 
 Cards fade and rise in sequence each time you open the brief, even if you already viewed that edition. Tap **Full summary** to see the opening cards animate there too. Gemini suggestions fade in as they arrive, even after the rest of the brief is visible. When weather or news finishes loading, it won’t restart your personal request. **Reduce motion** and Battery Saver skip the entrance.
 
-The late-night recap runs from 9 PM until 4 AM and stays the same edition across midnight.
+The late-night recap runs from 10 PM until 4 AM and stays the same edition across midnight.
 
 The forecast card plays a short sunrise or sunset when it comes into view. The sun settles according to the forecast location’s daylight times. Clouds, rain, snow and mist move with the reported weather. Scrolling the sky off screen pauses it. **Reduce motion** keeps the scene still.
 

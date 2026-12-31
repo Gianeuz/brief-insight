@@ -1,6 +1,10 @@
 // Modified by Gianeuz for Brief Insight (2026). See NOTICE.
 package com.kakao.taxi.updates
 
+import com.kakao.taxi.ui.settings.SectionDivider
+import com.kakao.taxi.ui.settings.SettingRow
+import com.kakao.taxi.ui.settings.SettingSwitch
+import com.kakao.taxi.ui.settings.SettingsLink
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -20,7 +24,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.kakao.taxi.BuildConfig
 import com.kakao.taxi.data.repository.dataStore
-import com.kakao.taxi.ui.settings.SettingSwitch
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.Mutex
@@ -162,24 +165,29 @@ internal fun SoftwareUpdate() {
     SettingSwitch(
         value = prefs[automatic] ?: true,
         title = { Text("Automatic update checks") },
-        summary = { Text("Check on open and periodically in the background. Allow notifications for release alerts.") },
+        summary = { Text("Check when you open the app and in the background. Allow notifications for alerts.") },
         onValueChange = { on -> context.persist { it[automatic] = on } }
     )
-    Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Current version · " + BuildConfig.VERSION_NAME, style = MaterialTheme.typography.bodyMedium)
-        OutlinedButton({
+    SectionDivider()
+    SettingRow(
+        title = { Text(if (busy) "Checking for updates…" else "Check for updates") },
+        summary = {
+            Text("Current version · " + BuildConfig.VERSION_NAME)
+            if (result.message.isNotBlank()) Text(result.message, color = MaterialTheme.colorScheme.primary)
+        },
+        onClick = if (busy) null else ({
             busy = true
             result = Check()
             scope.launch {
                 try { result = context.checkLatest(true) } finally { busy = false }
             }
-        }, enabled = !busy) { Text(if (busy) "Checking…" else "Check for updates") }
-        if (result.message.isNotBlank()) Text(result.message, style = MaterialTheme.typography.bodyMedium)
-        FlowRow {
-            TextButton({ context.openPage("$PROJECT/releases") }) { Text("What’s new") }
-            TextButton({ context.openPage(PROJECT) }) { Text("View on GitHub") }
-        }
-    }
+            Unit
+        })
+    )
+    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+    SectionDivider()
+    SettingsLink("What’s new") { context.openPage("$PROJECT/releases") }
+    SectionDivider()
+    SettingsLink("View on GitHub") { context.openPage(PROJECT) }
     result.update?.let { UpdateDialog(it) { result = Check() } }
 }

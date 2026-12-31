@@ -19,13 +19,14 @@
   <a href="PRIVACY.md">Privacy</a>
 </p>
 
-## What’s new in [v1.6.1](https://github.com/Gianeuz/brief-insight/releases/tag/v1.6.1)
+## What’s new in [v2.1.0](https://github.com/Gianeuz/brief-insight/releases/tag/v2.1.0)
 
-- Keep usable headlines when a saved forecast or another article is damaged.
-- Handle reminders around midnight, ignore malformed routines and avoid carrying yesterday’s sensor total into today.
-- Update the sunset countdown for the selected city, skip expired hourly weather alerts and keep dismissed news answers closed.
+- View a photo from Memorable moments full screen, then open it in Samsung Gallery.
+- Rotate between Classic icon and Original on the home screen. Existing Landscape home widgets switch to Original.
+- See animated gradients on the Classic lock-screen widget. The sparkle intro plays at most once every five minutes.
+- Evening lasts until 10 PM. Late Night runs from 10 PM until 4 AM.
 
-[Stability checks](docs/testing-1.6.1.md) · [Customize Today](docs/customization.md#today-feed) · [Weather setup](docs/installation.md#start-with-the-feed) · [Privacy guide](PRIVACY.md)
+[Customize Today](docs/customization.md#today-feed) · [Weather setup](docs/installation.md#start-with-the-feed) · [Privacy guide](PRIVACY.md)
 
 ## Update Now Brief
 
@@ -47,9 +48,10 @@ For background alerts on v1.3.3 or later, open Now Brief once, leave **Automatic
 
 ### Home screen
 
-1. In **More → Home widget**, choose **Original** for a compact greeting or **Landscape** for an illustrated forecast. Tap **Preview widget**.
-2. Long-press an empty spot on your home screen. Open **Widgets → Now Brief** and add **Home · Original or Landscape**.
-3. Drag the edges to resize it. With **Landscape → Auto**, the artwork adapts to the available space.
+1. In **More → Home widget**, choose **Classic icon** or **Original**. Select both to rotate every 10 seconds.
+2. Turn off **Rotate styles** to keep the first style on screen. Uncheck either style to use the other one by itself.
+3. Tap **Preview widget** to check the time-of-day colors. On your launcher, open **Widgets → Now Brief** and add **Home · Classic icon and Original**.
+4. Under **Individual widgets**, choose **Default** to follow the home settings or **Rotate** to cycle both styles on that widget. You can set its tap destination separately.
 
 ### Samsung lock screen
 
