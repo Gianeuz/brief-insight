@@ -92,7 +92,7 @@ internal fun rememberBriefContent(state: BriefState, personalRefresh: Int): Brie
     val welcome = preferredGreeting(edition)
     val w = state.weather
     val stepAccess = context.allowed(Manifest.permission.ACTIVITY_RECOGNITION)
-    val reading = rememberDailyActivity(agenda.date, if (stepAccess) rememberStepCount() else null)
+    val reading = rememberDailyActivity(agenda.date, if (stepAccess) rememberStepCount(agenda.date) else null)
     val daily = reading.daily
     val steps = daily.steps
     val fresh = state.hasFreshWeather(agenda.now)

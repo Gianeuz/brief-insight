@@ -22,9 +22,16 @@ internal data class Routine(
     val wifi: String = ""
 ) {
     val scheduled get() = trigger == Trigger.Daily || trigger == Trigger.Weekdays
-    fun due(time: LocalDateTime): Boolean = enabled && scheduled &&
-        (trigger != Trigger.Weekdays || time.dayOfWeek.value <= 5) &&
-        time.hour * 60 + time.minute - minute in 0..4
+    fun due(time: LocalDateTime) = scheduledDate(time) != null
+
+    // Attribute a delayed check to the original schedule, including its weekday and deduplication key.
+    fun scheduledDate(time: LocalDateTime): java.time.LocalDate? {
+        if (!enabled || !scheduled || minute !in 0..1439) return null
+        val elapsed = time.hour * 60 + time.minute - minute
+        if (Math.floorMod(elapsed, 1440) >= 5) return null
+        val date = if (elapsed < 0) time.toLocalDate().minusDays(1) else time.toLocalDate()
+        return date.takeUnless { trigger == Trigger.Weekdays && it.dayOfWeek.value > 5 }
+    }
 }
 
 internal fun TodayEvent.inPerson() = time != null && place.isNotBlank() &&

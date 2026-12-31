@@ -42,7 +42,7 @@ internal fun Context.chooseWeatherPlace(city: WeatherPlace?) {
         if (city == null) remove("citySelection")
         else putString("citySelection", "${city.cityId}|${city.latitude}|${city.longitude}|${city.name}")
         // Never show the previous city's widget while the new forecast is loading.
-        listOf("weather", "details", "skyCode", "sun", "alert", "forecastTime", "forecastCity").forEach { remove(it) }
+        listOf("weather", "details", "skyCode", "sun", "alert", "alertUntil", "forecastTime", "forecastCity").forEach { remove(it) }
     }
 }
 

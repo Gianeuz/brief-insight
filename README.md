@@ -19,13 +19,13 @@
   <a href="PRIVACY.md">Privacy</a>
 </p>
 
-## What’s new in [v1.6.0](https://github.com/Gianeuz/brief-insight/releases/tag/v1.6.0)
+## What’s new in [v1.6.1](https://github.com/Gianeuz/brief-insight/releases/tag/v1.6.1)
 
-- **Philippine updates** lists upcoming holidays, shows separate PAGASA and DOE check times and filters loaded headlines by topic and place.
-- In **More → Home widget → Individual widgets**, preview each installed widget and choose what to display and which tab to open. The Tasks layout shows counts only.
-- In **More → Settings → Routines & commute**, add extra time for a rainy trip or set a routine to notify you only when tasks are due or overdue.
+- Keep usable headlines when a saved forecast or another article is damaged.
+- Handle reminders around midnight, ignore malformed routines and avoid carrying yesterday’s sensor total into today.
+- Update the sunset countdown for the selected city, skip expired hourly weather alerts and keep dismissed news answers closed.
 
-[Set up v1.6.0](docs/customization.md#new-in-v160) · [Customize Today](docs/customization.md#today-feed) · [Weather setup](docs/installation.md#start-with-the-feed) · [Privacy guide](PRIVACY.md)
+[Stability checks](docs/testing-1.6.1.md) · [Customize Today](docs/customization.md#today-feed) · [Weather setup](docs/installation.md#start-with-the-feed) · [Privacy guide](PRIVACY.md)
 
 ## Update Now Brief
 

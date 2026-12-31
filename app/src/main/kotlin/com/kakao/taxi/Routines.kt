@@ -17,9 +17,23 @@ import java.util.Date
 
 internal val Context.routinePrefs get() = getSharedPreferences("routines", Context.MODE_PRIVATE)
 
-internal fun Context.routines(): List<Routine> = runCatching {
-    Gson().fromJson(routinePrefs.getString("items", "[]"), Array<Routine>::class.java).toList()
-}.getOrDefault(emptyList())
+internal fun Context.routines(): List<Routine> = decodeRoutines(routinePrefs.getString("items", null))
+
+internal fun decodeRoutines(raw: String?): List<Routine> {
+    if (raw.isNullOrBlank()) return emptyList()
+    val rows = runCatching { com.google.gson.JsonParser.parseString(raw).asJsonArray }.getOrNull()
+        ?: return emptyList()
+    val gson = Gson()
+    return rows.mapNotNull { row ->
+        runCatching {
+            val rule = gson.fromJson(row, Routine::class.java)
+            require(rule.id > 0 && rule.minute in 0..1439)
+            require(rule.action != RoutineAction.Note || rule.note.isNotBlank())
+            require(rule.trigger != Trigger.Home || rule.wifi.isNotBlank())
+            rule.copy()
+        }.getOrNull()
+    }.distinctBy { it.id }
+}
 
 internal fun Context.clockLabel(time: Long): String = DateFormat.getTimeFormat(this).format(Date(time))
 
@@ -51,7 +65,6 @@ internal class RoutineRunner(private val app: Context) {
         if (rules.isEmpty() && lead == 0) return
         val now = System.currentTimeMillis()
         val local = LocalDateTime.now()
-        val date = local.toLocalDate().toString()
         val alarm = app.getSystemService(AlarmManager::class.java).nextAlarmClock?.triggerTime ?: 0L
         val alarmDue = previousAlarm > 0 && now - previousAlarm in 0..300000L
         // A cancelled alarm disappears before its trigger. Allow a small clock-app handoff window.
@@ -67,13 +80,15 @@ internal class RoutineRunner(private val app: Context) {
         val weather = state.weather
         val fresh = !weather.defaultCity && weather.forecast.isNotEmpty() && now - state.weatherAt in 0..5400000L
         for (rule in rules) {
+            val date = if (rule.scheduled) (rule.scheduledDate(local) ?: continue).toString()
+                else local.toLocalDate().toString()
             if (prefs.getString("sent_${rule.id}", null) == date) continue
             val due = when (rule.trigger) {
                 Trigger.Alarm -> alarmDue
                 Trigger.Headphones -> headphones == false && connected == true
                 Trigger.Home -> wifi != network && network == rule.wifi && local.hour >= 16
                 Trigger.Battery -> !battery.isCharging && level in 0..20
-                else -> rule.due(local)
+                Trigger.Daily, Trigger.Weekdays -> true
             }
             if (!due) continue
             val message = when (rule.action) {
@@ -83,7 +98,7 @@ internal class RoutineRunner(private val app: Context) {
                     "${weather.cityName} · ${weather.temperature.toInt()}°C · ${weather.condition}  ${weather.outlook()}"
                     else "Open your weather outlook"
                 RoutineAction.Music -> state.summary.music?.let { "${it.title} · ${it.artist}" } ?: "Explore today’s music"
-                RoutineAction.Bedtime -> weather.preview(local.toLocalDate())?.let {
+                RoutineAction.Bedtime -> weather.preview(local.toLocalDate())?.takeIf { fresh }?.let {
                     "Tomorrow · ${it.condition} · ${it.low}–${it.high}°C"
                 } ?: "Check tomorrow’s schedule before bed"
                 RoutineAction.Tasks -> prefs.items(Insight.Tasks).dueReminder(local.toLocalDate()) ?: continue

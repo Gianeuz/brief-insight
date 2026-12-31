@@ -4,15 +4,18 @@ package com.kakao.taxi
 import com.kakao.taxi.data.model.WeatherData
 import java.time.LocalDate
 
-internal fun WeatherData.outlook(): String {
-    val storm = forecast.firstOrNull { it.code >= 95 }
-    val rain = forecast.firstOrNull { it.code in 51..67 || it.code in 80..82 }
-    return when {
-        storm != null -> "Storms near ${storm.time}"
-        rain != null -> "Rain near ${rain.time}"
-        rainChance >= 60 -> "$rainChance% chance of rain"
-        else -> ""
-    }
+internal data class ForecastAlert(val label: String, val expires: Long = Long.MAX_VALUE)
+
+internal fun WeatherData.outlook(now: Long = System.currentTimeMillis()) = forecastAlert(now).label
+
+internal fun WeatherData.forecastAlert(now: Long): ForecastAlert {
+    val remaining = forecast.filter { it.startsAt == 0L || it.startsAt > now - 3_600_000L }
+    val storm = remaining.firstOrNull { it.code in 95..99 }
+    val rain = remaining.firstOrNull { it.code in 51..67 || it.code in 80..82 }
+    val hour = storm ?: rain
+    if (hour == null) return ForecastAlert(if (rainChance >= 60) "$rainChance% chance of rain" else "")
+    val label = if (storm != null) "Storms near ${hour.time}" else "Rain near ${hour.time}"
+    return ForecastAlert(label, if (hour.startsAt > 0) hour.startsAt + 3_600_000L else Long.MAX_VALUE)
 }
 
 internal fun WeatherData.preview(today: LocalDate) =
@@ -79,4 +82,16 @@ internal fun rotateCards(
     else null
     val ranked = order?.map { candidates[it] } ?: candidates.sortedByDescending { score(it.first) }
     return ranked.distinctBy { it.second }
+}
+
+internal data class SunPosition(val night: Boolean, val progress: Float, val label: String)
+
+internal fun WeatherData.sunPosition(now: Long): SunPosition? {
+    if (sunriseAt <= 0 || sunsetAt <= sunriseAt) return null
+    if (now < sunriseAt) return SunPosition(true, 0f, "Sunrise at $sunrise")
+    if (now >= sunsetAt) return SunPosition(true, 1f, "After sunset")
+    val minutes = (sunsetAt - now + 59_999L) / 60_000L
+    val hours = if (minutes >= 60) "${minutes / 60}h " else ""
+    return SunPosition(false, (now - sunriseAt).toFloat() / (sunsetAt - sunriseAt),
+        "$hours${minutes % 60}m until sunset")
 }

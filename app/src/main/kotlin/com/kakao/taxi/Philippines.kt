@@ -25,8 +25,8 @@ import java.time.format.DateTimeFormatter
 
 internal val coverageTopics = listOf("All", "Suspensions", "Weather", "Fuel")
 private val coveragePatterns = listOf(
-    "class(es)? (suspend|suspension)|work suspension|(suspend|suspension).*(class|work)|walang ?pasok|work suspended|no classes",
-    "typhoon|heat index|pagasa|rainfall|flood|tropical (storm|cyclone|depression)|bagyo|habagat",
+    """\b(?:class(?:es)?|work)\s+(?:suspend(?:ed)?|suspensions?)\b|\b(?:suspend(?:ed|s|ing)?|suspension)\b.*\b(?:class(?:es)?|work)\b|walang ?pasok|no classes""",
+    """typhoon|heat index|pagasa|rainfall|\bflood(?:s|ing)?\b(?![ -]control)|tropical (storm|cyclone|depression)|bagyo|habagat""",
     "fuel price|pump price|oil price|diesel|gasoline|kerosene"
 )
 internal val localTopic = Regex(coveragePatterns.joinToString("|"), RegexOption.IGNORE_CASE)
