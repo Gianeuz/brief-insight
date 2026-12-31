@@ -108,15 +108,13 @@ private fun drawSlideBackground(canvas: Canvas, context: Context, art: BriefArt,
     val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     val minimal = o.style == "Minimal"
     val glass = o.style == "Glass"
-    val (start, mid, end) = if (o.adaptive) {
-        val a = context.getColor(android.R.color.system_accent1_600)
-        val b = context.getColor(android.R.color.system_accent3_500)
-        Triple(a, a, b)
+    val (start, end) = if (o.adaptive) {
+        context.getColor(android.R.color.system_accent1_600) to context.getColor(android.R.color.system_accent3_500)
     } else when (art) {
-        BriefArt.MORNING -> Triple(0xff5b8ff7.toInt(), 0xff68bae8.toInt(), 0xff88d6c6.toInt())
-        BriefArt.AFTERNOON -> Triple(0xff6cb87d.toInt(), 0xff9ac27a.toInt(), 0xffc9be77.toInt())
-        BriefArt.EVENING -> Triple(0xff7d82e6.toInt(), 0xff9c78c4.toInt(), 0xff9e638d.toInt())
-        BriefArt.NIGHT -> Triple(0xff3754ba.toInt(), 0xff5950b8.toInt(), 0xff7a57b8.toInt())
+        BriefArt.MORNING -> 0xff409ce3.toInt() to 0xff4bc6bb.toInt()
+        BriefArt.AFTERNOON -> 0xffaf8d43.toInt() to 0xff61af91.toInt()
+        BriefArt.EVENING -> 0xff7684e2.toInt() to 0xffd17bab.toInt()
+        BriefArt.NIGHT -> 0xff305ebf.toInt() to 0xff554ca9.toInt()
     }
     val alpha = o.opacity * 255 / 100
     if (o.style == "Landscape") {
@@ -128,8 +126,7 @@ private fun drawSlideBackground(canvas: Canvas, context: Context, art: BriefArt,
     } else if (glass) {
         drawGlassCapsule(canvas, start, end, alpha)
     } else {
-        paint.shader = if (minimal) LinearGradient(0f, 0f, 384f, 80f, start, start, Shader.TileMode.CLAMP)
-        else LinearGradient(0f, 0f, 384f, 52f, intArrayOf(start, mid, end), floatArrayOf(0f, 0.52f, 1f), Shader.TileMode.CLAMP)
+        paint.shader = LinearGradient(0f, 0f, 384f, 80f, start, if (minimal) start else end, Shader.TileMode.CLAMP)
         paint.alpha = alpha
         canvas.drawRoundRect(RectF(1f, 1f, 383f, 103f), 52f, 52f, paint)
     }
