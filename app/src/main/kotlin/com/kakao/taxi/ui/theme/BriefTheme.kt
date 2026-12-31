@@ -89,28 +89,24 @@ internal fun briefColors(isDarkTheme: Boolean, isOledTheme: Boolean) =
 internal fun briefBackground(isDarkTheme: Boolean, isOledTheme: Boolean): Brush {
     val period = currentPeriod()
     val top = when (period) {
-        BriefArt.MORNING -> if (isDarkTheme) 0xFF182C4C else 0xFFC2E1FF
-        BriefArt.AFTERNOON -> if (isDarkTheme) 0xFF1A3328 else 0xFFD5EED2
-        BriefArt.EVENING -> if (isDarkTheme) 0xFF2B224C else 0xFFD4D2FB
-        BriefArt.NIGHT -> if (isDarkTheme) 0xFF181F44 else 0xFFC8D4FA
+        BriefArt.MORNING -> if (isDarkTheme) 0xFF304B78 else 0xFFBADFFF
+        BriefArt.AFTERNOON -> if (isDarkTheme) 0xFF20565A else 0xFFBAEEE8
+        BriefArt.EVENING -> if (isDarkTheme) 0xFF583753 else 0xFFFFCFB8
+        BriefArt.NIGHT -> if (isDarkTheme) 0xFF292955 else 0xFFC4CBFF
     }
     val middle = when (period) {
-        BriefArt.MORNING -> if (isDarkTheme) 0xFF131F36 else 0xFFD8EEFF
-        BriefArt.AFTERNOON -> if (isDarkTheme) 0xFF15241D else 0xFFE6F3DA
-        BriefArt.EVENING -> if (isDarkTheme) 0xFF1E1938 else 0xFFE3DFFB
-        BriefArt.NIGHT -> if (isDarkTheme) 0xFF12162F else 0xFFDDDDFB
-    }
-    val bottom = when (period) {
-        BriefArt.MORNING -> if (isDarkTheme) 0xFF0D1018 else 0xFFEAF6FF
-        BriefArt.AFTERNOON -> if (isDarkTheme) 0xFF0D1018 else 0xFFF3F6E3
-        BriefArt.EVENING -> if (isDarkTheme) 0xFF0D1018 else 0xFFF1EDFD
-        BriefArt.NIGHT -> if (isDarkTheme) 0xFF0D1018 else 0xFFEEEBFE
+        BriefArt.MORNING -> if (isDarkTheme) 0xFF27364F else 0xFFDBEFFC
+        BriefArt.AFTERNOON -> if (isDarkTheme) 0xFF283E44 else 0xFFFFF1CF
+        BriefArt.EVENING -> if (isDarkTheme) 0xFF372E51 else 0xFFFFDEEB
+        BriefArt.NIGHT -> if (isDarkTheme) 0xFF212037 else 0xFFE5DFFF
     }
     val oled = isDarkTheme && isOledTheme
     val start by animateColorAsState(if (oled) Color.Black else Color(top), label = "Sky")
     val center by animateColorAsState(if (oled) Color.Black else Color(middle), label = "Horizon")
-    val end by animateColorAsState(if (oled) Color.Black else Color(bottom), label = "Base")
-    return Brush.verticalGradient(listOf(start, center, end))
+    val end by animateColorAsState(if (oled) Color.Black else if (isDarkTheme) Color(0xFF10131C)
+        else Color(0xFFF5F6FA), label = "Base")
+    val background = listOf(start, center, end)
+    return Brush.verticalGradient(background)
 }
 
 @Composable

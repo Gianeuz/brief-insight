@@ -217,26 +217,16 @@ fun NowBriefScreen(repo: NowBriefRepository, preferences: DataStoreRepository, i
 
     var summary by rememberSaveable { mutableStateOf(false) }
     var editing by rememberSaveable { mutableStateOf(false) }
-    var showWelcome by remember { mutableStateOf(!NowBriefPrefs.isWelcomeDone(context)) }
     LaunchedEffect(widgetRequest) {
         widgetRequest?.let { (page, _) ->
             articleUrl = null
             locationPicker = false
             summary = false
             editing = false
-            showWelcome = false
             pager.scrollToPage(page)
         }
     }
-    LifecycleResumeEffect(context) {
-        if (!NowBriefPrefs.isWelcomeDone(context)) {
-            showWelcome = true
-        }
-        onPauseOrDispose {}
-    }
-    val editionOverride = rememberEditionOverride()
-    val edition = editionOverride ?: briefEdition()
-    val palette = rememberSamsungPalette(edition, appDark, isOled)
+    val edition = briefEdition()
     val layouts = context.getSharedPreferences("feed_layouts", 0)
     val layout = remember(editing, edition) { FeedLayout.decode(layouts.getString(edition.name, null), edition) }
     if (editing) MaterialTheme(colorScheme = briefColors(appDark, isOled)) {
@@ -258,99 +248,55 @@ fun NowBriefScreen(repo: NowBriefRepository, preferences: DataStoreRepository, i
             else pager.scrollToPage(index)
         }
     }
-    fun openSettings(destination: String? = null) {
-        val intent = Intent(context, com.kakao.taxi.ui.settings.SettingsActivity::class.java)
-        if (destination != null) intent.putExtra("settings_dest", destination)
-        context.startActivity(intent)
-    }
-    androidx.activity.compose.BackHandler((summary || pager.currentPage != 0) && articleUrl == null && !editing && !showWelcome) {
+    androidx.activity.compose.BackHandler((summary || pager.currentPage != 0) && articleUrl == null && !editing) {
         navigateTo(0)
     }
     LaunchedEffect(pager.settledPage) { if (pager.settledPage != 0) summary = false }
     val colors = briefColors(appDark, isOled)
+    val sky = if (appDark) briefBackground(true, isOled)
+        else Brush.verticalGradient(feedColors(edition, rememberLandscape(state.weather)))
     MaterialTheme(colorScheme = colors) {
         CompositionLocalProvider(LocalContentColor provides colors.onSurface) {
-            AnimatedContent(
-                targetState = showWelcome,
-                transitionSpec = {
-                    if (motion) fadeIn(tween(380)) togetherWith fadeOut(tween(260))
-                    else EnterTransition.None togetherWith ExitTransition.None
-                },
-                label = "WelcomeToBrief"
-            ) { welcomeVisible ->
-                if (welcomeVisible) {
-                    NowBriefWelcomeScreen(
-                        edition = edition,
-                        dark = appDark,
-                        oled = isOled,
-                        onStart = { showWelcome = false }
-                    )
-                } else {
-                    Column(
-                        Modifier
-                            .fillMaxSize()
-                            .samsungBriefBackdrop(palette)
-                            .systemBarsPadding()
-                            .displayCutoutPadding()
-                    ) {
-                        HorizontalPager(
-                            state = pager,
-                            userScrollEnabled = false,
-                            modifier = Modifier.weight(1f).fillMaxWidth()
-                        ) { page ->
-                            Column(Modifier.fillMaxSize()) {
-                                if (page in 1..4 || (page == 0 && summary)) {
-                                    TopHeader(
-                                        state.isLoading,
-                                        locationLabel,
-                                        appDark,
-                                        chooseLocation = { locationPicker = true },
-                                        onBack = { navigateTo(0) },
-                                        onRefresh = ::refreshBrief,
-                                        onThemeToggle = { scope.launch { preferences.setDarkOverride(!appDark) } }
-                                    )
-                                    val updated = when (page) {
-                                        1 -> state.weatherAt
-                                        2 -> state.newsAt
-                                        else -> 0L
-                                    }
-                                    if (updated > 0L) Box(Modifier.padding(horizontal = 18.dp)) { UpdatedAt(updated) }
-                                }
-                                when (page) {
-                                    0 -> {
-                                        val content = rememberBriefContent(state, personalRefresh, editionOverride)
-                                        val saved = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
-                                        if (summary) SummaryTab(state, content, onRefresh = ::refreshBrief, onDetail = ::navigateTo)
-                                        else saved.SaveableStateProvider("today") {
-                                            DailyBriefFeed(
-                                                state = state,
-                                                content = content,
-                                                onRefresh = ::refreshBrief,
-                                                dark = appDark,
-                                                oled = isOled,
-                                                weatherEnabled = weatherEnabled,
-                                                locationLabel = locationLabel,
-                                                chooseLocation = { locationPicker = true },
-                                                layout = layout,
-                                                edit = { editing = true },
-                                                onDetail = { if (it == 0) summary = true else navigateTo(it) },
-                                                onArticle = { articleTitle = it.title; articleUrl = it.url },
-                                                onOpenSettings = ::openSettings
-                                            )
-                                        }
-                                    }
-                                    1 -> WeatherTab(state.weather, state.isLoading && weatherEnabled, weatherEnabled) { locationPicker = true }
-                                    2 -> NewsTab(state.news, state.isLoading, onRefresh = ::refreshBrief, onArticleClick = { url ->
-                                        articleTitle = state.news.firstOrNull { it.url == url }?.title ?: "Article"
-                                        articleUrl = url
-                                    })
-                                    3 -> VitalsTab(active = pager.currentPage == 3)
-                                    4 -> MoreScreen(appDark, preferences) { editing = true }
+            Column(Modifier.fillMaxSize().background(sky).systemBarsPadding().displayCutoutPadding()) {
+                HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth()) { page ->
+                    Column(Modifier.fillMaxSize()) {
+                        if (page in 1..3 || (page == 0 && summary)) {
+                            TopHeader(state.isLoading, locationLabel, appDark,
+                                chooseLocation = { locationPicker = true }, onBack = { navigateTo(0) },
+                                onRefresh = ::refreshBrief,
+                                onThemeToggle = { scope.launch { preferences.setDarkOverride(!appDark) } })
+                            val updated = when (page) {
+                                1 -> state.weatherAt
+                                2 -> state.newsAt
+                                else -> 0L
+                            }
+                            if (updated > 0L) Box(Modifier.padding(horizontal = 18.dp)) { UpdatedAt(updated) }
+                        }
+                        when (page) {
+                            0 -> {
+                                val content = rememberBriefContent(state, personalRefresh)
+                                val saved = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+                                if (summary) SummaryTab(state, content, onRefresh = ::refreshBrief, onDetail = ::navigateTo)
+                                else saved.SaveableStateProvider("today") {
+                                    DailyBriefFeed(state, content, onRefresh = ::refreshBrief,
+                                        dark = appDark, oled = isOled, weatherEnabled = weatherEnabled,
+                                        locationLabel = locationLabel, chooseLocation = { locationPicker = true },
+                                        layout = layout, edit = { editing = true },
+                                        onDetail = { if (it == 0) summary = true else navigateTo(it) },
+                                        onArticle = { articleTitle = it.title; articleUrl = it.url })
                                 }
                             }
+                            1 -> WeatherTab(state.weather, state.isLoading && weatherEnabled, weatherEnabled) { locationPicker = true }
+                            2 -> NewsTab(state.news, state.isLoading, onRefresh = ::refreshBrief, onArticleClick = { url ->
+                                articleTitle = state.news.firstOrNull { it.url == url }?.title ?: "Article"
+                                articleUrl = url
+                            })
+                            3 -> VitalsTab(active = pager.currentPage == 3)
+                            4 -> MoreScreen(appDark, preferences) { editing = true }
                         }
                     }
                 }
+                BriefNavigation(tabs, pager, ::navigateTo)
             }
         }
     }
@@ -2061,8 +2007,6 @@ private fun isSystemApp(pm: android.content.pm.PackageManager, pkg: String): Boo
  * Sums ACTIVITY_RESUMED→ACTIVITY_PAUSED pairs per package since midnight.
  * Filters out launchers, system UI, and other non-user apps.
  */
-internal fun getScreenTimeMinutesToday(context: Context): Long = getScreenTimeToday(context).first
-
 private fun getScreenTimeToday(context: Context): Pair<Long, List<AppUsage>> {
     val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager
         ?: return Pair(0L, emptyList())

@@ -150,9 +150,10 @@ internal fun HomeWidgetOptions() {
 private fun HomeArt(art: BriefArt, options: SlideOptions, data: WidgetSky, original: Boolean, large: Boolean) {
     val context = LocalContext.current
     val image = remember(art, original, large, data, options.adaptive) {
-        if (original) context.widgetArtwork(art, options, data, WidgetSize(232, 105), "Original").first
-        else context.homeImage(art, options, data, large)
+        if (original) null else context.homeImage(art, options, data, large)
     }
     AndroidView(factory = { ImageView(it) }, modifier = Modifier.fillMaxWidth().aspectRatio(232f / 105f),
-        update = { it.setImageBitmap(image) })
+        update = {
+            if (image == null) it.setImageResource(art.homeArtwork()) else it.setImageBitmap(image)
+        })
 }

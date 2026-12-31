@@ -67,19 +67,18 @@ class SettingsActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val initialDest = intent.getStringExtra("settings_dest")
         setContent {
             val (dark, isOledTheme) = rememberBriefTheme(
                 viewModel.darkOverride, viewModel.isOledThemeEnabled
             ) ?: return@setContent
             BriefTheme(dark, isOledTheme) {
-                SettingsScreen(dark = dark, oled = isOledTheme, initialDest = initialDest)
+                SettingsScreen()
             }
         }
     }
 
     @Composable
-    fun SettingsScreen(dark: Boolean = false, oled: Boolean = false, initialDest: String? = null) {
+    fun SettingsScreen() {
         val lifecycle = LocalLifecycleOwner.current.lifecycle
         DisposableEffect(lifecycle) {
             val observer = LifecycleEventObserver { _, event ->
@@ -91,20 +90,6 @@ class SettingsActivity : ComponentActivity() {
             onDispose {
                 lifecycle.removeObserver(observer)
             }
-        }
-
-        var showContentToInclude by rememberSaveable { mutableStateOf(initialDest == "content") }
-        androidx.activity.compose.BackHandler(showContentToInclude) {
-            if (initialDest == "content") finish() else showContentToInclude = false
-        }
-        if (showContentToInclude) {
-            ContentToIncludeScreen(
-                dark = dark,
-                onBack = {
-                    if (initialDest == "content") finish() else showContentToInclude = false
-                }
-            )
-            return
         }
 
         val sections = listOf(
@@ -137,32 +122,14 @@ class SettingsActivity : ComponentActivity() {
         val scope = rememberCoroutineScope()
         val focus = LocalFocusManager.current
         var menu by remember { mutableStateOf(false) }
-
-        LaunchedEffect(initialDest) {
-            if (initialDest == "routines") {
-                // Index 0 is the Now brief primary settings block; Routines is section index 3 -> item 4
-                list.scrollToItem(4)
-            }
-        }
-
-        val bgColor = when {
-            dark && oled -> Color.Black
-            dark -> Color(0xFF0E1016)
-            else -> Color(0xFFF2F2F5)
-        }
-        val cardSurface = if (dark) Color(0xFF17181E) else Color.White
-
         Scaffold(
-            containerColor = bgColor,
+            containerColor = Color.Transparent,
             contentColor = MaterialTheme.colorScheme.onSurface,
             topBar = {
                 TopAppBar(
                     title = {
-                        Text(
-                            "Now brief settings",
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
+                        Text(stringResource(R.string.title_settings), style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.SemiBold)
                     },
                     navigationIcon = {
                         IconButton(onClick = { finish() }) {
@@ -175,7 +142,7 @@ class SettingsActivity : ComponentActivity() {
                                 Icon(Icons.AutoMirrored.Rounded.FormatListBulleted, "Jump to section")
                             }
                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false },
-                                containerColor = cardSurface) {
+                                containerColor = MaterialTheme.colorScheme.surface) {
                                 sections.forEachIndexed { index, section ->
                                     DropdownMenuItem(
                                         text = { Text(section.title) },
@@ -183,14 +150,14 @@ class SettingsActivity : ComponentActivity() {
                                         onClick = {
                                             menu = false
                                             focus.clearFocus()
-                                            scope.launch { list.scrollToItem(index + 1) }
+                                            scope.launch { list.scrollToItem(index) }
                                         }
                                     )
                                 }
                             }
                         }
                     },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = bgColor)
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
                 )
             }
         ) { padding ->
@@ -198,21 +165,11 @@ class SettingsActivity : ComponentActivity() {
                 state = list,
                 modifier = Modifier.padding(padding).consumeWindowInsets(padding).imePadding()
                     .fillMaxSize().wrapContentWidth().widthIn(max = 680.dp),
-                contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 28.dp),
+                contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                item("now_brief_primary") {
-                    NowBriefPrimarySettingsCards(
-                        dark = dark,
-                        onOpenContentToInclude = { showContentToInclude = true },
-                        onReplayWelcome = {
-                            com.kakao.taxi.NowBriefPrefs.setWelcomeDone(this@SettingsActivity, false)
-                            finish()
-                        }
-                    )
-                }
                 items(sections.size) { index ->
-                    SettingsCard(sections[index], cardSurface)
+                    SettingsCard(sections[index])
                 }
             }
         }
@@ -227,12 +184,12 @@ private class Section(
 )
 
 @Composable
-private fun SettingsCard(section: Section, containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+private fun SettingsCard(section: Section) {
     val colors = MaterialTheme.colorScheme
     val dark = colors.surface.luminance() < 0.5f
     val tint = if (dark) androidx.compose.ui.graphics.lerp(section.accent, Color.White, 0.6f) else section.accent
-    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(26.dp),
-        colors = CardDefaults.cardColors(containerColor = containerColor, contentColor = colors.onSurface)) {
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(contentColor = colors.onSurface)) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
