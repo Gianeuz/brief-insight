@@ -32,10 +32,7 @@ import kotlinx.coroutines.launch
 import org.koin.android.ext.android.inject
 import com.kakao.taxi.NowBriefActivity
 import com.kakao.taxi.R
-import com.kakao.taxi.data.repository.DataStoreRepository
-import com.kakao.taxi.data.repository.HealthConnectRepository
 import com.kakao.taxi.data.repository.NowBriefRepository
-import com.kakao.taxi.data.repository.dataStore
 import java.util.Calendar
 
 class NowBriefService : Service() {
@@ -102,7 +99,6 @@ class NowBriefService : Service() {
     }
 
     private val briefRepository: NowBriefRepository by inject()
-    private val healthRepository: HealthConnectRepository by inject()
     private val notificationManager by lazy {
         getSystemService(NOTIFICATION_SERVICE) as NotificationManager
     }
@@ -111,7 +107,6 @@ class NowBriefService : Service() {
     private var tickJob: Job? = null
     private var unlockJob: Job? = null
     private var routines: Job? = null
-    private var hcJob: Job? = null
     private var chipIndex = 0
     private var overlay: BriefOverlay? = null
     private var overlayMode = false
@@ -229,7 +224,6 @@ class NowBriefService : Service() {
             }
         }
         startPeriodicRefresh()
-        startPeriodicHealthSnapshot()   // force HC parse immediately
         return START_STICKY
     }
 
@@ -316,49 +310,6 @@ class NowBriefService : Service() {
             }
         }
     }
-
-    /**
-     * Fires HC snapshot immediately on service start, then:
-     *  • Every 15 min: refresh snapshot (steps, HR, SpO₂, etc.)
-     *  • On day change (midnight): force-reset step baseline + immediate snapshot
-     *    so the day's step counter starts from 0 correctly.
-     *
-     * Day-change detection: compare last-snapshot date stored in DataStore to today.
-     * This works even if the phone was off at midnight.
-     */
-    private fun startPeriodicHealthSnapshot() {
-        hcJob?.cancel()
-        hcJob = scope.launch(Dispatchers.IO) {
-            val ds = DataStoreRepository(this@NowBriefService.dataStore)
-
-            // ── Ring-1: immediate on service start ────────────────────
-            runCatching { healthRepository.snapshot() }
-                .onSuccess { ds.setLastSnapshotDate(todayDateStr()) }
-                .onFailure { Log.e(TAG, "hc initial: ${it.javaClass.simpleName}") }
-
-            // ── Periodic loop ─────────────────────────────────────────
-            while (true) {
-                delay(15 * 60 * 1000L)  // every 15 min
-
-                // Day-change check: if DataStore date ≠ today → midnight crossed
-                if (ds.isNewDay()) {
-                    Log.d(TAG, "Day change detected — resetting step baseline, forcing HC re-fetch")
-                    // Reset step baseline: HC steps come from todayStart() so they auto-reset.
-                    // Sensor steps need the DataStore baseline reset (getDailySteps handles this
-                    // automatically on first call of the new day, but we reset explicitly here
-                    // so the sensor composable gets 0 immediately rather than waiting for a read).
-                    ds.resetStepBaseline(0L)   // 0 = unknown until next sensor event; getDailySteps handles reboot case
-                    ds.setLastSnapshotDate(todayDateStr())
-                }
-
-                runCatching { healthRepository.snapshot() }
-                    .onFailure { Log.e(TAG, "hc periodic: ${it.javaClass.simpleName}") }
-            }
-        }
-    }
-
-    private fun todayDateStr(): String =
-        java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault()).format(java.util.Date())
 
     private fun startPeriodicRefresh() {
         refreshJob?.cancel()
@@ -504,7 +455,6 @@ class NowBriefService : Service() {
         super.onDestroy()
         refreshJob?.cancel()
         tickJob?.cancel()
-        hcJob?.cancel()
         stopForeground(STOP_FOREGROUND_REMOVE)
     }
 }

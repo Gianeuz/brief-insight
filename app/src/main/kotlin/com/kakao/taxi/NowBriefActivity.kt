@@ -62,6 +62,8 @@ import com.kakao.taxi.data.repository.canShowForecast
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.kakao.taxi.ui.theme.PixelPulseTheme
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.ensureActive
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -206,8 +208,11 @@ fun NowBriefScreen(repo: NowBriefRepository, preferences: DataStoreRepository, i
         state.weather.lastKnown -> "Last known · ${state.weather.cityName}"
         else -> state.weather.cityName
     }
-    LaunchedEffect(Unit) {
-        while (true) { kotlinx.coroutines.delay(5 * 60 * 1000L); repo.refreshQuoteAndMusic() }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle, repo) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) { kotlinx.coroutines.delay(5 * 60 * 1000L); repo.refreshQuoteAndMusic() }
+        }
     }
 
     var summary by rememberSaveable { mutableStateOf(false) }
@@ -411,16 +416,24 @@ fun ArticleViewer(url: String, title: String, isNeo: Boolean, onClose: () -> Uni
     }
 }
 
+@Composable
+private fun rememberMinute(): Long {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    return produceState(System.currentTimeMillis(), lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                value = System.currentTimeMillis()
+                kotlinx.coroutines.delay(60_000L - value % 60_000L)
+            }
+        }
+    }.value
+}
+
 // ─── TOP HEADER ───────────────────────────────────────────────────────
 @Composable
 private fun TopHeader(isLoading: Boolean, cityName: String, isDark: Boolean, chooseLocation: () -> Unit, onBack: () -> Unit,
                       onRefresh: () -> Unit, onThemeToggle: () -> Unit) {
-    val now by produceState(Date()) {
-        while (true) {
-            value = Date()
-            kotlinx.coroutines.delay(60000L - System.currentTimeMillis() % 60000L)
-        }
-    }
+    val now = Date(rememberMinute())
     val colors = MaterialTheme.colorScheme
     val locale = Locale.getDefault()
     Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp),
@@ -1114,39 +1127,17 @@ fun WeatherAnimIcon(condition: String, modifier: Modifier = Modifier) {
 // ═══════════════════════════════════════════════════════════════════════
 
 @Composable
-fun SunArcCard(sunrise: String, sunset: String) {
-    val tod  = remember { getTimeOfDay() }
-    val hour = remember { currentHour() }
-    val now  = remember { Calendar.getInstance() }
-    val sdf  = remember { SimpleDateFormat("h:mm a", Locale.getDefault()) }
-
-    // Parse sunrise/sunset to fractional hours (e.g. 6:30 AM → 6.5)
-    fun parseHour(s: String): Float {
-        return try {
-            val c = Calendar.getInstance(); c.time = sdf.parse(s)!!
-            c.get(Calendar.HOUR_OF_DAY) + c.get(Calendar.MINUTE) / 60f
-        } catch (_: Exception) { if ("am" in s.lowercase()) 6f else 18f }
+private fun SunArcCard(weather: WeatherData) {
+    val sunrise = weather.sunrise
+    val sunset = weather.sunset
+    val position = weather.sunPosition(rememberMinute()) ?: run {
+        Text("Sunrise $sunrise · Sunset $sunset")
+        return
     }
-    val sunriseH = remember { parseHour(sunrise) }
-    val sunsetH  = remember { parseHour(sunset) }
-    val nowH     = remember { now.get(Calendar.HOUR_OF_DAY) + now.get(Calendar.MINUTE) / 60f }
-
-    val isNight  = tod == TimeOfDay.NIGHT
-    val rawProg  = if (isNight) 1f else ((nowH - sunriseH) / (sunsetH - sunriseH)).coerceIn(0f, 1f)
-    val animProg by animateFloatAsState(rawProg, tween(1400, easing = FastOutSlowInEasing), label = "arcP")
-
-    // Countdown label
-    val label = remember {
-        when {
-            isNight -> "Nighttime \u2022 Sunrise at $sunrise"
-            nowH >= sunsetH -> "Nighttime \u2022 Sunrise at $sunrise"
-            else -> {
-                val minLeft = ((sunsetH - nowH) * 60).toInt()
-                val h = minLeft / 60; val m = minLeft % 60
-                "${if (h > 0) "${h}h " else ""}${m}m until sunset"
-            }
-        }
-    }
+    val isNight = position.night
+    val label = position.label
+    val animProg by animateFloatAsState(position.progress,
+        if (LocalBriefMotion.current) tween(1400, easing = FastOutSlowInEasing) else snap(), label = "arcP")
 
     val inf = if (LocalBriefMotion.current) rememberInfiniteTransition(label = "arcInf") else null
     val sparkle by (inf?.animateFloat(0f, 1f, infiniteRepeatable(tween(1800, easing = LinearEasing)), "sparkle") ?: remember { mutableFloatStateOf(0f) })
@@ -1330,7 +1321,7 @@ fun WeatherTab(weather: WeatherData, isLoading: Boolean, enabled: Boolean, choos
         item { Column { SummaryCaption("Local ", "conditions"); WeatherGrid(weather) } }
 
         // ── Full SunArcCard (replaces old sunrise/sunset row) ──────────
-        item { Column { SummaryCaption("Sunrise and ", "sunset"); SunArcCard(weather.sunrise, weather.sunset) } }
+        item { Column { SummaryCaption("Sunrise and ", "sunset"); SunArcCard(weather) } }
 
         // ── Air quality ────────────────────────────────────────────────
         if (weather.airQualityLabel.isNotBlank()) item {
@@ -1423,6 +1414,7 @@ private fun NewsTab(news: List<NewsArticle>, isLoading: Boolean, onRefresh: () -
     var searchQuery    by remember { mutableStateOf("") }
     var aiAnswer       by remember { mutableStateOf("") }
     var aiLoading      by remember { mutableStateOf(false) }
+    var answerJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     val scope          = rememberCoroutineScope()
 
     val grouped = news.drop(1).groupBy { it.category }
@@ -1443,9 +1435,19 @@ private fun NewsTab(news: List<NewsArticle>, isLoading: Boolean, onRefresh: () -
         aiLoading = true
         aiAnswer = ""
         scope.launch { list.animateScrollToItem(0) }
-        scope.launch {
-            try { aiAnswer = smartNewsAnswer(query, news) }
-            finally { aiLoading = false }
+        answerJob = scope.launch {
+            try {
+                val response = smartNewsAnswer(query, news)
+                ensureActive()
+                aiAnswer = response
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                ensureActive()
+                aiAnswer = ruleBasedNewsAnswer(query, news)
+            } finally {
+                if (coroutineContext[kotlinx.coroutines.Job]?.isActive == true) aiLoading = false
+            }
         }
     }
     Column(Modifier.fillMaxSize().imePadding()) {
@@ -1459,7 +1461,12 @@ private fun NewsTab(news: List<NewsArticle>, isLoading: Boolean, onRefresh: () -
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(if (aiLoading) "Thinking…" else "Smart answer", Modifier.weight(1f),
                                 color = colors.primary, style = MaterialTheme.typography.titleMedium)
-                            IconButton(onClick = { aiAnswer = ""; aiLoading = false }) {
+                            IconButton(onClick = {
+                                answerJob?.cancel()
+                                aiAnswer = ""
+                                aiLoading = false
+                                trendingQuery = ""
+                            }) {
                                 Icon(Icons.Default.Close, "Dismiss answer")
                             }
                         }
@@ -1581,31 +1588,30 @@ private fun NewsCard(article: NewsArticle, ai: AiOptions?, onClick: () -> Unit) 
 suspend fun smartNewsAnswer(query: String, news: List<NewsArticle>): String =
     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
 
-        fun get(urlStr: String, timeoutMs: Int = 5000): org.json.JSONObject? = try {
-            val conn = java.net.URL(urlStr).openConnection() as java.net.HttpURLConnection
-            conn.connectTimeout = timeoutMs; conn.readTimeout = timeoutMs
-            conn.setRequestProperty("User-Agent", "NowBriefApp/1.0 (Android; educational)")
-            conn.setRequestProperty("Accept-Language", "en")
-            if (conn.responseCode == 200)
-                org.json.JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
-            else null
-        } catch (_: Exception) { null }
-
-        fun getArr(urlStr: String, timeoutMs: Int = 5000): org.json.JSONArray? = try {
-            val conn = java.net.URL(urlStr).openConnection() as java.net.HttpURLConnection
-            conn.connectTimeout = timeoutMs; conn.readTimeout = timeoutMs
-            conn.setRequestProperty("User-Agent", "NowBriefApp/1.0 (Android; educational)")
-            conn.setRequestProperty("Accept-Language", "en")
-            if (conn.responseCode == 200)
-                org.json.JSONArray(conn.inputStream.bufferedReader().use { it.readText() })
-            else null
-        } catch (_: Exception) { null }
+        fun fetch(url: String): String? {
+            ensureActive()
+            val connection = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+            return try {
+                connection.connectTimeout = 5000
+                connection.readTimeout = 5000
+                connection.setRequestProperty("User-Agent", "NowBriefApp/1.0 (Android; educational)")
+                connection.setRequestProperty("Accept-Language", "en")
+                if (connection.responseCode == 200)
+                    connection.inputStream.bufferedReader().use { it.readText() }
+                else null
+            } catch (_: java.io.IOException) {
+                null
+            } finally {
+                connection.disconnect()
+            }
+        }
+        fun get(url: String) = fetch(url)?.let { runCatching { org.json.JSONObject(it) }.getOrNull() }
+        fun getArr(url: String) = fetch(url)?.let { runCatching { org.json.JSONArray(it) }.getOrNull() }
 
         fun encode(s: String) = java.net.URLEncoder.encode(s, "UTF-8")
 
         val newsHit   = ruleBasedNewsAnswer(query, news)
-        val hasNews   = !newsHit.startsWith("No matches") && !newsHit.startsWith("No articles") &&
-                        !newsHit.startsWith("No articles")
+        val hasNews   = !newsHit.startsWith("No matches") && !newsHit.startsWith("No articles")
         val newsSnip  = if (hasNews) "\n\nFrom today's news: $newsHit" else ""
 
         // ── Step 1: DuckDuckGo Instant Answer ─────────────────────────────
@@ -2116,32 +2122,43 @@ private fun AppUsageBar(app: AppUsage, maxMinutes: Long, index: Int) {
 // ── Step counter (SensorManager live listener) ─────────────────────────
 
 @Composable
-fun rememberStepCount(): Int {
-    val context   = LocalContext.current
-    var cumulative by remember { mutableStateOf(-1L) }
-    var dailySteps by remember { mutableStateOf(0) }
-    val dataStoreRepo = remember { DataStoreRepository(context.dataStore) }
+fun rememberStepCount(day: java.time.LocalDate = java.time.LocalDate.now()): Int {
+    val context = LocalContext.current
+    val repo = remember { DataStoreRepository(context.dataStore) }
+    var steps by remember(day) { mutableIntStateOf(-1) }
     val scope = rememberCoroutineScope()
-
-    DisposableEffect(Unit) {
-        val sm     = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
-        val sensor = sm?.getDefaultSensor(Sensor.TYPE_STEP_COUNTER)
+    LifecycleResumeEffect(context, day) {
+        val manager = context.getSystemService(SensorManager::class.java)
+        val sensor = manager.getDefaultSensor(Sensor.TYPE_STEP_COUNTER)
+        var last = -1L
+        var pending: kotlinx.coroutines.Job? = null
         val listener = object : SensorEventListener {
-            override fun onSensorChanged(e: SensorEvent) {
-                val raw = e.values[0].toLong()
-                if (raw == cumulative) return
-                cumulative = raw
-                scope.launch {
-                    val daily = dataStoreRepo.getDailySteps(raw)
-                    dailySteps = daily.toInt().coerceAtLeast(0)
+            override fun onSensorChanged(event: SensorEvent) {
+                val raw = event.values.firstOrNull()?.takeIf { it.isFinite() && it >= 0 }?.toLong() ?: return
+                if (raw == last) return
+                last = raw
+                pending = scope.launch {
+                    try {
+                        val daily = repo.getDailySteps(raw)
+                        if (raw == last) steps = daily.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
+                    } catch (_: java.io.IOException) {
+                        if (raw == last) last = -1L
+                    }
                 }
             }
-            override fun onAccuracyChanged(s: Sensor, a: Int) {}
+            override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
         }
-        if (sensor != null) sm.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_NORMAL)
-        onDispose { sm?.unregisterListener(listener) }
+        val registered = sensor != null && context.allowed(Manifest.permission.ACTIVITY_RECOGNITION) &&
+            try { manager.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_NORMAL) }
+            catch (_: SecurityException) { false }
+        if (!registered) steps = -1
+        onPauseOrDispose {
+            last = -1L
+            pending?.cancel()
+            if (registered) manager.unregisterListener(listener)
+        }
     }
-    return dailySteps
+    return steps
 }
 
 // ── Main VitalsTab ─────────────────────────────────────────────────────
@@ -2190,9 +2207,11 @@ fun VitalsTab(active: Boolean) {
     }
 
     // Sensor step fallback
-    val sensorSteps = if (hasActivity) rememberStepCount() else -1
+    val clock = java.time.Instant.ofEpochMilli(rememberMinute()).atZone(java.time.ZoneId.systemDefault())
+    val day = clock.toLocalDate()
+    val sensorSteps = if (hasActivity && active) rememberStepCount(day) else -1
 
-    val dailyActivity = rememberDailyActivity(java.time.LocalDate.now(), sensorSteps).daily
+    val dailyActivity = rememberDailyActivity(day, sensorSteps).daily
     val stepCount = dailyActivity.steps ?: -1
 
     val screenUsage by produceState<Pair<Long, List<AppUsage>>?>(null, hasUsage, active) {
@@ -2203,7 +2222,7 @@ fun VitalsTab(active: Boolean) {
     }
     val (totalScreenMin, topApps) = screenUsage ?: (0L to emptyList())
 
-    val hour: Int  = remember { Calendar.getInstance().get(Calendar.HOUR_OF_DAY) }
+    val hour = clock.hour
     // HC: check on first open + every ON_RESUME (catches permission granted while app was closed)
     val lifecycleOwner = LocalLifecycleOwner.current
     suspend fun checkAndLoadHc() {
@@ -3357,8 +3376,8 @@ fun VitalsTab(active: Boolean) {
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically) {
                                         Column {
-                                            if (nap.sessionStart != null)
-                                                Text("${fmt.format(java.util.Date(nap.sessionStart.toEpochMilli()))} – ${fmt.format(java.util.Date(nap.sessionEnd!!.toEpochMilli()))}",
+                                            if (nap.sessionStart != null && nap.sessionEnd != null)
+                                                Text("${fmt.format(java.util.Date(nap.sessionStart.toEpochMilli()))} – ${fmt.format(java.util.Date(nap.sessionEnd.toEpochMilli()))}",
                                                     fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface)
                                             Text("${nap.actualMinutes}m sleep / ${nap.totalMinutes}m in bed",
                                                 fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)

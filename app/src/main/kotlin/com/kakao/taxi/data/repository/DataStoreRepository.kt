@@ -50,11 +50,9 @@ class DataStoreRepository(private val dataStore: DataStore<Preferences>) {
         val KEY_HC_GRANTED = booleanPreferencesKey("key_hc_granted")
 
         // Step counter — daily baseline (sensor TYPE_STEP_COUNTER is cumulative since boot)
-        // Store the cumulative value at midnight so daily steps = current − baseline
-        val KEY_STEP_BASELINE       = longPreferencesKey("key_step_baseline")    // cumulative value at midnight
+        // Store the first cumulative reading of the day so daily steps = current − baseline
+        val KEY_STEP_BASELINE       = longPreferencesKey("key_step_baseline")    // first cumulative reading of the day
         val KEY_STEP_BASELINE_DATE  = stringPreferencesKey("key_step_baseline_date") // "yyyy-MM-dd" of baseline
-        // Last HC snapshot date — used by service to detect day change and force re-fetch
-        val KEY_LAST_SNAPSHOT_DATE  = stringPreferencesKey("key_last_snapshot_date") // "yyyy-MM-dd"
 
         // ── Health aggregator (multi-source fallback) ──────────────────────
         // User-selected source mode: "auto" | "health_connect" | "device_sensors"
@@ -261,65 +259,18 @@ class DataStoreRepository(private val dataStore: DataStore<Preferences>) {
     }
 
     // ── Step counter daily baseline ───────────────────────────────────
-    // TYPE_STEP_COUNTER is cumulative since last boot. We store the baseline
-    // at midnight so: today_steps = current_cumulative − baseline.
-    // If the device rebooted (cumulative < baseline), treat baseline = 0.
 
-    private fun todayDateStr(): String =
-        java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault()).format(java.util.Date())
-
-    /**
-     * Returns daily step count from sensor: current cumulative minus midnight baseline.
-     * Call with the raw TYPE_STEP_COUNTER value.
-     * Automatically saves a new baseline when the date changes.
-     */
+    // The first real counter reading of each day establishes its baseline.
     suspend fun getDailySteps(currentCumulative: Long): Long {
         if (currentCumulative < 0L) return -1L
-        val prefs    = dataStore.data.first()
-        val today    = todayDateStr()
-        val savedDate = prefs[KEY_STEP_BASELINE_DATE] ?: ""
-        val baseline  = prefs[KEY_STEP_BASELINE] ?: 0L
-
-        return when {
-            savedDate != today -> {
-                // New day — set baseline to current reading; steps today = 0 at this moment
-                dataStore.edit { p ->
-                    p[KEY_STEP_BASELINE]      = currentCumulative
-                    p[KEY_STEP_BASELINE_DATE] = today
-                }
-                0L
-            }
-            currentCumulative < baseline -> {
-                // Device rebooted — counter reset; treat baseline as 0 for this reading
-                dataStore.edit { p ->
-                    p[KEY_STEP_BASELINE]      = 0L
-                    p[KEY_STEP_BASELINE_DATE] = today
-                }
-                currentCumulative
-            }
-            else -> currentCumulative - baseline
+        val today = java.time.LocalDate.now().toString()
+        val prefs = dataStore.edit { p ->
+            val baseline = stepBaseline(p[KEY_STEP_BASELINE_DATE], today, p[KEY_STEP_BASELINE], currentCumulative)
+            p[KEY_STEP_BASELINE] = baseline
+            p[KEY_STEP_BASELINE_DATE] = today
         }
+        return currentCumulative - requireNotNull(prefs[KEY_STEP_BASELINE])
     }
-
-    /** Force-reset the step baseline to now (call at midnight or first launch of day). */
-    suspend fun resetStepBaseline(currentCumulative: Long) {
-        dataStore.edit { p ->
-            p[KEY_STEP_BASELINE]      = currentCumulative.coerceAtLeast(0L)
-            p[KEY_STEP_BASELINE_DATE] = todayDateStr()
-        }
-    }
-
-    // ── Last HC snapshot date — day-change detection in service ───────
-
-    suspend fun getLastSnapshotDate(): String =
-        dataStore.data.first()[KEY_LAST_SNAPSHOT_DATE] ?: ""
-
-    suspend fun setLastSnapshotDate(date: String) {
-        dataStore.edit { p -> p[KEY_LAST_SNAPSHOT_DATE] = date }
-    }
-
-    /** Returns true if [getLastSnapshotDate] is not today — triggers a fresh HC fetch. */
-    suspend fun isNewDay(): Boolean = getLastSnapshotDate() != todayDateStr()
 
     // ── Health aggregator: source mode, cache, sensor fallback ─────────────
 
@@ -357,3 +308,10 @@ class DataStoreRepository(private val dataStore: DataStore<Preferences>) {
         dataStore.edit { p -> p[KEY_STEALTH_MODE] = enabled }
     }
 }
+
+internal fun stepBaseline(savedDate: String?, today: String, baseline: Long?, reading: Long): Long =
+    when {
+        savedDate != today || baseline == null || baseline < 0 -> reading
+        reading < baseline -> 0L // A reboot reset the cumulative counter.
+        else -> baseline
+    }

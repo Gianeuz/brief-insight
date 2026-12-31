@@ -70,7 +70,7 @@ class BriefWidget : AppWidgetProvider() {
             val p = app.getSharedPreferences("brief", 0)
             if ((SlideKind.Weather in options || SlideKind.Alert in options) &&
                 app.canShowForecast() &&
-                System.currentTimeMillis() - p.getLong("forecastTime", 0) > 25 * 60000L) {
+                System.currentTimeMillis() - p.getLong("forecastTime", 0) !in 0L..1_500_000L) {
                 koin.get<NowBriefRepository>().widgetWeather()?.let { cacheWeather(app, it); changed = true }
             }
             if (changed) {
@@ -81,14 +81,15 @@ class BriefWidget : AppWidgetProvider() {
 
         fun cacheWeather(app: Context, w: WeatherData) {
             if (w.defaultCity || w.forecast.isEmpty() || w.cityId != app.manualCity()?.cityId || !app.canShowForecast()) return
-            val alert = w.outlook()
+            val alert = w.forecastAlert(System.currentTimeMillis())
             app.getSharedPreferences("brief", 0).edit()
                 .putString("forecastCity", w.cityId)
                 .putString("weather", "${w.temperature.roundToInt()}°C · ${w.condition}")
                 .putString("details", "Rain ${w.rainChance}% · Humidity ${w.humidity}%")
                 .putInt("skyCode", w.forecast.first().code)
                 .putString("sun", w.nextSunEvent)
-                .putString("alert", alert).putLong("forecastTime", System.currentTimeMillis()).apply()
+                .putString("alert", alert.label).putLong("alertUntil", alert.expires)
+                .putLong("forecastTime", System.currentTimeMillis()).apply()
             BriefHomeWidget.refresh(app)
         }
 
@@ -112,7 +113,8 @@ class BriefWidget : AppWidgetProvider() {
             val steps = if (SlideKind.Steps in o.cards && app.allowed(Manifest.permission.ACTIVITY_RECOGNITION) &&
                 p.getString("stepDay", "") == today.toString()) p.getLong("steps", 0) else null
             fun weather(key: String) = if (local) p.getString(key, "").orEmpty() else ""
-            val signals = app.signals(now, events, steps, weather("alert"), weather("sun"), o.cards)
+            val alert = if (now < p.getLong("alertUntil", Long.MAX_VALUE)) weather("alert") else ""
+            val signals = app.signals(now, events, steps, alert, weather("sun"), o.cards)
             val highlights = signals.highlights()
             val available = o.order.filter { it in o.cards }.mapNotNull { kind ->
                 val slide = when (kind) {
