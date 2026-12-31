@@ -232,6 +232,7 @@ internal fun BriefOpening(
  */
 @Composable
 internal fun DailyBriefFeed(
+    opening: BriefOpening,
     state: BriefState,
     content: BriefContent,
     onRefresh: () -> Unit,
@@ -252,7 +253,7 @@ internal fun DailyBriefFeed(
     val w = state.weather
     val palette = rememberSamsungPalette(edition, dark, oled)
     val categories = rememberEnabledCategories()
-    val entrance = rememberBriefEntrance(edition, ready)
+    val entrance = opening.cards
     val list = rememberLazyListState()
     val compact = layout.compact
     val gap = if (compact) 16.dp else 22.dp
@@ -261,12 +262,10 @@ internal fun DailyBriefFeed(
 
     // Scroll back to top and replay Galaxy AI reveal once when switching edition
     var displayedEdition by rememberSaveable { mutableStateOf(edition.name) }
-    var revealedEdition by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(edition) {
         if (displayedEdition != edition.name) {
             list.scrollToItem(0)
             displayedEdition = edition.name
-            revealedEdition = null
         }
     }
 
@@ -393,11 +392,9 @@ internal fun DailyBriefFeed(
                                 title = edition.title,
                                 subtitle = subtitleText,
                                 palette = palette,
-                                replayKey = edition.name,
-                                animate = revealedEdition != edition.name,
-                                onRevealFinished = { revealedEdition = edition.name }
+                                opening = opening
                             )
-                            state.error?.let { message ->
+                            if (opening.showCards) state.error?.let { message ->
                                 Spacer(Modifier.height(10.dp))
                                 SamsungBriefCard(palette = palette, onClick = onRefresh) {
                                     Text(
@@ -410,6 +407,8 @@ internal fun DailyBriefFeed(
                             }
                         }
                     }
+
+                    if (!opening.showCards) return@LazyColumn
 
                     // ════════════════════════════════════════════════════════
                     // EDITION-AUTHENTIC HERO FLOW (Matches Samsung S25 video!)
@@ -588,7 +587,7 @@ internal fun DailyBriefFeed(
                     // ── DEPARTURE / TRAVEL ─────────────────────────────────
                     if (showTravel && FeedCard.Trip in layout.visible) {
                         item("trip_card") {
-                            TripCard(agenda.events.orEmpty() + agenda.tomorrow.orEmpty(), agenda.now, state)
+                            Box(entrance.card(600)) { TripCard(agenda.events.orEmpty() + agenda.tomorrow.orEmpty(), agenda.now, state) }
                         }
                     }
 
@@ -629,7 +628,7 @@ internal fun DailyBriefFeed(
                     // ── PHILIPPINE LOCAL UPDATES ───────────────────────────
                     if (showStories && FeedCard.Philippines in layout.visible) {
                         item("ph_updates") {
-                            PhilippinesCard(news, agenda.now, onArticle)
+                            Box(entrance.card(720)) { PhilippinesCard(news, agenda.now, onArticle) }
                         }
                     }
 
@@ -645,7 +644,7 @@ internal fun DailyBriefFeed(
                     // ── WEEKLY RECAP ───────────────────────────────────────
                     if (showHealth && FeedCard.Week in layout.visible && (edition == Edition.Evening || edition == Edition.Night)) {
                         item("week_card") {
-                            WeekCard(agenda.date, daily.steps, tasks) { onDetail(3) }
+                            Box(entrance.card(760)) { WeekCard(agenda.date, daily.steps, tasks) { onDetail(3) } }
                         }
                     }
 
@@ -715,6 +714,7 @@ internal fun DailyBriefFeed(
             Row(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
+                    .then(entrance.detail(380))
                     .padding(end = 18.dp + endInset, bottom = 14.dp + bottomInset),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -1522,7 +1522,7 @@ private fun TomorrowPreview(agenda: Agenda, state: BriefState, preparation: Stri
 @Composable
 private fun GeminiLabel(label: String, color: Color = accent) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-        GeminiSparkle(color, 17.dp)
+        GeminiHighlightSparkles()
         Text(label, color = color, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold)
     }
 }

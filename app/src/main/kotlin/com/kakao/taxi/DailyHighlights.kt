@@ -32,7 +32,8 @@ import androidx.compose.ui.unit.sp
 internal data class DailyHighlight(val fact: Highlight, val id: String, val event: TodayEvent? = null)
 
 internal fun Signals.dailyHighlights(scope: String, city: String, next: TodayEvent?) =
-    highlights().map { fact ->
+    // Keep sunrise and sunset in the forecast and widget, outside Smart Highlights.
+    copy(sun = "").highlights().map { fact ->
         // Ignore routine reading changes, but resurface a more urgent alert or a new event.
         val detail = when (fact.source) {
             SlideKind.Events -> "${next?.id}:${next?.begin}"

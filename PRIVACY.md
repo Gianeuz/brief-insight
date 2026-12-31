@@ -16,6 +16,7 @@ Now Brief uses local Android storage for settings, routines, cached content and 
 
 ## Permissions and on-device data
 
+- With photo access, Memorable moments shows up to three recent images on your device. Now Brief does not upload them to Gemini. Tapping **Open in Samsung Gallery** lets Samsung Gallery or an available image viewer read the selected photo.
 - Calendar can supply event titles, times and places for cards and reminders. Home Wi-Fi routines may use the network name. Usage access supports local screen-time and sleep estimates.
 - Health Connect and activity recognition support steps, sleep, heart rate, exercise duration, activity calories, distance and oxygen readings where available. The app reads Health Connect records. It does not write records back. General Gemini summaries exclude health, calendar, battery and Wi-Fi data.
 - Notifications and the foreground service support the ongoing brief and reminders. Optional overlay access displays a floating chip. An optional notification listener supports counts. Android grants broad access to notifications, including their contents. The app counts dismissible entries without reading message text or saving notifications. You can revoke notification access in Android settings. Battery optimization settings can affect background refreshes.

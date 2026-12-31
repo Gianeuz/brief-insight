@@ -96,18 +96,38 @@ def sunset(t, shapes):
            f'translate(-52 0)">{shapes[2]}</g>')
 
 
-def encode(name, art, draw):
+def lock_intro(draw):
+    """Orbit three glints, then reveal the period badge and hold on its final frame."""
+    def frames(t, shapes):
+        reveal = pulse(t, 1.88, 2.48, 6, 7)
+        if reveal < 1:
+            # Offset the pulses so the dominant glint passes from blue to mint.
+            for i, color in enumerate(("#136DFF", "#2BF3CF", "#5ADFFF")):
+                phase = t*3.15 + i*2*pi/3
+                radius = (10 + 6*(1-cos(t*pi))) * (1-reveal)
+                x, y = 52 + radius*cos(phase), 52 + radius*cos(phase-pi/2)
+                size = (9 + 5*cos(phase*2-i)) * (1-reveal)
+                yield (f'<g transform="translate({x} {y}) scale({size})" opacity="{1-reveal}">'
+                       f'<path fill="{color}" d="M0 -1Q.15 -.15 1 0Q.15 .15 0 1Q-.15 .15 -1 0Q-.15 -.15 0 -1Z"/></g>')
+        if reveal:
+            badge = ''.join(draw(min(3.99, max(0, t-2)), shapes))
+            scale = .62 + .38*reveal + .06*pulse(t, 2.24, 2.48, 2.5, 2.83)
+            yield layer(badge, 52, 52, scale, opacity=reveal)
+    return frames
+
+
+def encode(name, art, draw, seconds=4, side=SIDE, loops=0):
     svg = ET.parse(ROOT / f"docs/brief/brief_{art}.svg")
     ET.register_namespace("", "http://www.w3.org/2000/svg")
     defs = ''.join(ET.tostring(g, encoding="unicode") for g in svg.findall('{*}linearGradient')[1:])
     shapes = [ET.tostring(p, encoding="unicode") for p in svg.findall('{*}path')[1:]]
-    head = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{SIDE}" height="{SIDE}" viewBox="0 0 104 104">'
+    head = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{side}" height="{side}" viewBox="0 0 104 104">'
             f'<defs>{defs}<radialGradient id="glow"><stop stop-color="white"/>'
             '<stop offset="1" stop-color="white" stop-opacity="0"/></radialGradient></defs>')
     with Popen(['ffmpeg', '-y', '-v', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgba',
-                '-s', f'{SIDE}x{SIDE}', '-r', str(FPS), '-i', '-', '-c:v', 'libwebp_anim',
-                '-lossless', '1', '-loop', '0', str(OUT / f'brief_motion_{name}.webp')], stdin=PIPE) as proc:
-        for frame in range(4 * FPS):
+                '-s', f'{side}x{side}', '-r', str(FPS), '-i', '-', '-c:v', 'libwebp_anim',
+                '-lossless', '1', '-loop', str(loops), str(OUT / f'brief_motion_{name}.webp')], stdin=PIPE) as proc:
+        for frame in range(seconds * FPS):
             data = head + ''.join(draw(frame / FPS, shapes)) + '</svg>'
             pixels = Rsvg.Handle.new_from_data(data.encode()).get_pixbuf()
             proc.stdin.write(pixels.get_pixels())
@@ -119,3 +139,5 @@ if __name__ == "__main__":
     for period, draw in (("morning", sunrise), ("afternoon", clouds), ("evening", sunset)):
         encode(period, period + "_greeting", draw)
     encode("stars", "night_highlight", stars)
+    for period, draw in (("morning", sunrise), ("afternoon", clouds), ("evening", sunset), ("night", sunset)):
+        encode("lock_" + period, period + "_greeting", lock_intro(draw), seconds=6, side=208, loops=1)

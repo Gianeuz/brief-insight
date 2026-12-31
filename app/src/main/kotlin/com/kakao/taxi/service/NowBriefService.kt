@@ -283,7 +283,7 @@ class NowBriefService : Service() {
             hour < 4  -> "Good night"
             hour < 12 -> "Good morning"
             hour < 17 -> "Good afternoon"
-            hour < 21 -> "Good evening"
+            hour < BriefArt.NIGHT_START -> "Good evening"
             else      -> "Good night"
         }
     }

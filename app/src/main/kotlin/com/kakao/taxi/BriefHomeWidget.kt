@@ -18,7 +18,7 @@ import java.time.ZonedDateTime
 internal const val ACTION_HOME_WIDGET_TIME_SYNC = "com.kakao.taxi.action.HOME_WIDGET_TIME_SYNC"
 
 internal fun nextBriefPeriodMillis(now: ZonedDateTime): Long {
-    val boundaries = listOf(4, 12, 17, 21)
+    val boundaries = listOf(4, 12, 17, BriefArt.NIGHT_START)
     val nextHour = boundaries.firstOrNull { it > now.hour }
     val target = if (nextHour != null) {
         now.withHour(nextHour).withMinute(0).withSecond(0).withNano(0)
@@ -76,10 +76,11 @@ open class BriefHomeWidget : AppWidgetProvider() {
             val options = SlideOptions.load(context)
             val data = context.widgetSky(options)
             val art = BriefArt.current()
+            val home = context.homeChoice()
             val default = when (type) {
                 WeatherWidget::class.java -> "Weather"
                 OverviewWidget::class.java -> "Overview"
-                else -> context.homeChoice().layout
+                else -> home.layout
             }
             ids.forEach { id ->
                 val choice = context.widgetChoice(id)
@@ -89,26 +90,35 @@ open class BriefHomeWidget : AppWidgetProvider() {
                     .putExtra(WIDGET_PAGE, choice.page).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP),
                     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
                 val size = manager.getAppWidgetOptions(id).widgetSize()
-                val views = if (mode == HomeChoice.ORIGINAL) {
-                    val greetingLabel = art.greetingLabel()
-                    val clockDp = minOf(size.height * 0.175f, size.width * 0.085f, 15f).coerceAtLeast(10f)
-                    val greetDp = minOf(size.height * 0.25f, size.width * 0.115f, 21f).coerceAtLeast(12f)
-                    RemoteViews(context.packageName, R.layout.brief_home_greeting).apply {
-                        setInt(R.id.brief_home_container, "setBackgroundResource", art.greetingPillBackground())
-                        setTextViewTextSize(R.id.brief_home_clock, TypedValue.COMPLEX_UNIT_DIP, clockDp)
-                        setTextViewText(R.id.brief_home_greeting, greetingLabel)
-                        setTextViewTextSize(R.id.brief_home_greeting, TypedValue.COMPLEX_UNIT_DIP, greetDp)
-                        setContentDescription(R.id.brief_home_container, "$greetingLabel · Open ${widgetPages[choice.page]}")
-                        setOnClickPendingIntent(R.id.brief_home_container, open)
-                    }
-                } else {
-                    val (bitmap, description) = context.widgetArtwork(art, options, data, size, mode)
-                    RemoteViews(context.packageName, R.layout.brief_home).apply {
-                        setImageViewBitmap(R.id.brief_home, bitmap)
-                        setContentDescription(R.id.brief_home, "$description · Open ${widgetPages[choice.page]}")
-                        setOnClickPendingIntent(R.id.brief_home, open)
+                fun styleView(style: String): RemoteViews {
+                    return if (style == HomeChoice.ORIGINAL) {
+                        val greetingLabel = art.greetingLabel()
+                        val clockDp = minOf(size.height * 0.175f, size.width * 0.085f, 15f).coerceAtLeast(10f)
+                        val greetDp = minOf(size.height * 0.25f, size.width * 0.115f, 21f).coerceAtLeast(12f)
+                        RemoteViews(context.packageName, R.layout.brief_home_greeting).apply {
+                            setInt(R.id.brief_home_container, "setBackgroundResource", art.greetingPillBackground())
+                            setTextViewTextSize(R.id.brief_home_clock, TypedValue.COMPLEX_UNIT_DIP, clockDp)
+                            setTextViewText(R.id.brief_home_greeting, greetingLabel)
+                            setTextViewTextSize(R.id.brief_home_greeting, TypedValue.COMPLEX_UNIT_DIP, greetDp)
+                            setContentDescription(R.id.brief_home_container, "$greetingLabel · Open ${widgetPages[choice.page]}")
+                            setOnClickPendingIntent(R.id.brief_home_container, open)
+                        }
+                    } else {
+                        val (bitmap, description) = context.widgetArtwork(art, options, data, size, style)
+                        RemoteViews(context.packageName, R.layout.brief_home).apply {
+                            setImageViewBitmap(R.id.brief_home, bitmap)
+                            setContentDescription(R.id.brief_home, "$description · Open ${widgetPages[choice.page]}")
+                            setOnClickPendingIntent(R.id.brief_home, open)
+                        }
                     }
                 }
+                val views = if (mode == HomeChoice.ROTATE) {
+                    RemoteViews(context.packageName, R.layout.brief_home_rotate).apply {
+                        removeAllViews(R.id.home_flipper)
+                        addView(R.id.home_flipper, styleView(home.primary))
+                        addView(R.id.home_flipper, styleView(home.other))
+                    }
+                } else styleView(mode)
                 manager.updateAppWidget(id, views)
             }
         }

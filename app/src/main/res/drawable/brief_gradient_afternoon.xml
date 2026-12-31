@@ -1,0 +1,3 @@
+<animated-image xmlns:android="http://schemas.android.com/apk/res/android"
+    android:src="@drawable/brief_flow_afternoon"
+    android:autoStart="true" android:repeatCount="infinite" />

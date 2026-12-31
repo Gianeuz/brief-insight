@@ -82,6 +82,25 @@ internal fun greeting(art: BriefArt, name: String): Slide {
     return Slide("$welcome, ${name.trim()}")
 }
 
+// The animated palettes contain the Classic colors. Keep the user's wallpaper palette intact.
+@androidx.annotation.DrawableRes
+internal fun SlideOptions.gradientResource(art: BriefArt, motionAllowed: Boolean): Int {
+    if (!motion || !motionAllowed || style != "Classic" || adaptive || opacity == 0) return 0
+    return when (art) {
+        BriefArt.MORNING -> R.drawable.brief_gradient_morning
+        BriefArt.AFTERNOON -> R.drawable.brief_gradient_afternoon
+        BriefArt.EVENING -> R.drawable.brief_gradient_evening
+        BriefArt.NIGHT -> R.drawable.brief_gradient_night
+    }
+}
+
+internal fun BriefArt.lockMotionLayer() = when (this) {
+    BriefArt.MORNING -> R.drawable.brief_lock_morning
+    BriefArt.AFTERNOON -> R.drawable.brief_lock_afternoon
+    BriefArt.EVENING -> R.drawable.brief_lock_evening
+    BriefArt.NIGHT -> R.drawable.brief_lock_night
+}
+
 internal fun BriefArt.motionLayer() = when (this) {
     BriefArt.MORNING -> R.drawable.brief_layer_morning
     BriefArt.AFTERNOON -> R.drawable.brief_layer_afternoon

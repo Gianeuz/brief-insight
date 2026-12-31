@@ -105,6 +105,7 @@ private fun getTimeOfDay(): TimeOfDay {
 
 // ─────────────────────────────────────────────────────────────────────
 open class NowBriefActivity : ComponentActivity() {
+    private var launchId by mutableIntStateOf(0)
     private var widgetRequest by mutableStateOf<Pair<Int, Int>?>(null)
 
     private fun acceptWidget(intent: android.content.Intent) {
@@ -114,6 +115,7 @@ open class NowBriefActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
+        launchId++
         acceptWidget(intent)
     }
 
@@ -130,7 +132,7 @@ open class NowBriefActivity : ComponentActivity() {
             ) ?: return@setContent
             val isNeo  by preferences.isNeoThemeEnabled.collectAsState(initial = false)
             PixelPulseTheme(darkTheme = isDark, isOledTheme = isOled, isNeoTheme = isNeo) {
-                BriefAppearance { NowBriefScreen(briefRepository, preferences, isOled, isDark, widgetRequest) }
+                BriefAppearance { NowBriefScreen(briefRepository, preferences, isOled, isDark, widgetRequest, launchId) }
                 com.kakao.taxi.updates.AutomaticUpdate()
             }
         }
@@ -165,7 +167,7 @@ private fun DetailTitle(title: String, subtitle: String? = null) {
 // ─── MAIN SCREEN ──────────────────────────────────────────────────────
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun NowBriefScreen(repo: NowBriefRepository, preferences: DataStoreRepository, isOled: Boolean, appDark: Boolean, widgetRequest: Pair<Int, Int>? = null) {
+fun NowBriefScreen(repo: NowBriefRepository, preferences: DataStoreRepository, isOled: Boolean, appDark: Boolean, widgetRequest: Pair<Int, Int>? = null, launchId: Int = 0) {
     val state   by repo.briefState.collectAsState()
     val scope   = rememberCoroutineScope()
     val pager   = rememberPagerState(initialPage = widgetRequest?.first ?: 0, pageCount = { widgetPages.size })
@@ -294,10 +296,11 @@ fun NowBriefScreen(repo: NowBriefRepository, preferences: DataStoreRepository, i
                         onStart = { showWelcome = false }
                     )
                 } else {
+                    val opening = rememberBriefOpening(edition, launchId)
                     Column(
                         Modifier
                             .fillMaxSize()
-                            .samsungBriefBackdrop(palette)
+                            .samsungBriefBackdrop(palette, opening)
                     ) {
                         HorizontalPager(
                             state = pager,
@@ -337,6 +340,7 @@ fun NowBriefScreen(repo: NowBriefRepository, preferences: DataStoreRepository, i
                                         if (summary) SummaryTab(state, content, onRefresh = ::refreshBrief, onDetail = ::navigateTo)
                                         else saved.SaveableStateProvider("today") {
                                             DailyBriefFeed(
+                                                opening = opening,
                                                 state = state,
                                                 content = content,
                                                 onRefresh = ::refreshBrief,

@@ -1,6 +1,10 @@
 // Modified by Gianeuz for Brief Insight (2026). See NOTICE.
 package com.kakao.taxi
 
+import com.kakao.taxi.ui.settings.ChoiceSetting
+import com.kakao.taxi.ui.settings.SectionDivider
+import com.kakao.taxi.ui.settings.SettingRow
+import com.kakao.taxi.ui.settings.SettingSwitch
 import android.content.Intent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -8,10 +12,13 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.*
@@ -20,7 +27,6 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.core.content.edit
 import androidx.core.net.toUri
-import com.kakao.taxi.ui.settings.SettingSwitch
 import kotlinx.coroutines.*
 
 @Composable
@@ -80,32 +86,44 @@ internal fun GeminiSettings() {
             }
         }
     )
-    Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Use your Google AI Studio key for highlights, daily plans, recaps and news explanations.",
-            style = MaterialTheme.typography.bodySmall)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton({ error = ""; editor = true }, enabled = !busy && mode != null) {
-                Text(if (saved) "Replace key" else "Add API key")
-            }
-            if (saved) {
-                TextButton({ runAction("Connected to Gemini.") {
-                    Gemini.test(c, requireNotNull(Gemini.key(c, true)))
-                } }, enabled = !busy) { Text("Test connection") }
-                TextButton({ deleting = true }, enabled = !busy) {
+    var manageKey by rememberSaveable { mutableStateOf(false) }
+    if (busy && !editor) LinearProgressIndicator(Modifier.fillMaxWidth())
+    if (!editor && (error.isNotEmpty() || message.isNotEmpty())) {
+        Text(error.ifEmpty { message }, Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+            color = if (error.isEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+            style = MaterialTheme.typography.bodyMedium)
+    }
+    SectionDivider()
+    SettingRow(
+        title = { Text(if (saved) "Manage API key" else "Add API key") },
+        summary = { Text("Use Google AI Studio for highlights, plans and recaps.") },
+        onClick = if (busy || mode == null) null else ({
+            error = ""
+            if (saved) manageKey = true else editor = true
+        })
+    )
+    if (manageKey && saved) AlertDialog(
+        onDismissRequest = { manageKey = false },
+        title = { Text("Gemini API key") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text("Your key is encrypted on this device.", Modifier.padding(bottom = 8.dp))
+                TextButton({
+                    manageKey = false
+                    runAction("Connected to Gemini.") { Gemini.test(c, requireNotNull(Gemini.key(c, true))) }
+                }, enabled = !busy) { Text("Test connection") }
+                TextButton({ manageKey = false; editor = true }, enabled = !busy) { Text("Replace key") }
+                TextButton({ manageKey = false; deleting = true }, enabled = !busy) {
                     Text("Remove key", color = MaterialTheme.colorScheme.error)
                 }
             }
-        }
-        if (!editor) {
-            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
-            if (message.isNotEmpty()) Text(message, color = MaterialTheme.colorScheme.primary)
-        }
-        HorizontalDivider()
-        PreferredNameField()
-        BriefLanguage()
-    }
+        },
+        confirmButton = { TextButton({ manageKey = false }) { Text("Close") } }
+    )
+    SectionDivider()
+    PreferredNameField()
+    SectionDivider()
+    BriefLanguage()
     GeminiPreferences(mode)
     if (deleting) AlertDialog(onDismissRequest = { deleting = false },
         title = { Text("Remove API key?") },
@@ -170,53 +188,68 @@ private fun GeminiPreferences(mode: GeminiMode?) {
         options = context.aiOptions()
         Gemini.invalidate()
     }
-    Column(Modifier.padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Personality", style = MaterialTheme.typography.titleMedium)
-        BriefChoices(personalities, options.style.personality) { update("aiTone", personalities[it]) }
-        Text("Response length", style = MaterialTheme.typography.titleMedium)
-        BriefChoices(lengths, options.style.length) { update("aiLength", lengths[it]) }
-        HorizontalDivider()
-        Text("Personal insights", style = MaterialTheme.typography.titleMedium)
-        Text("Choose what to share with Google when the brief is open. Each option is off by default. " +
-            "Personal insights stay out of notifications and background summaries.",
-            style = MaterialTheme.typography.bodySmall)
-    }
-    @Composable fun SharingOption(key: String, title: String, detail: String, checked: Boolean) {
-        SettingSwitch(
-            value = checked,
-            enabled = checked || mode == GeminiMode.Enabled,
-            title = { Text(title) },
-            summary = { Text(detail) },
-            onValueChange = { value ->
-                prefs.edit { putBoolean(key, value) }
-                options = context.aiOptions()
-                Gemini.invalidate()
-            }
-        )
-    }
-    SharingOption("aiActivity", "Activity", "Today’s and yesterday’s steps, step goal, exercise minutes and active calories.",
-        options.sharing.activity)
-    SharingOption("aiCalendar", "Calendar", "Event counts and next start times for today and tomorrow. Titles and places stay private.",
-        options.sharing.calendar)
-    SharingOption("aiBattery", "Battery", "Current percentage and charging status.", options.sharing.battery)
-    InsightSettings(options, mode == GeminiMode.Enabled) {
-        options = context.aiOptions()
-        Gemini.invalidate()
-    }
-    Column(Modifier.padding(horizontal = 18.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Requires Gemini and available readings. Manage activity and calendar permissions separately.",
-            style = MaterialTheme.typography.bodySmall)
-        HorizontalDivider()
-        val usage by produceState(context.geminiUsage()) {
-            while (isActive) {
-                value = context.geminiUsage()
-                delay(2000)
-            }
+    SectionDivider()
+    ChoiceSetting("Personality", personalities, options.style.personality) { update("aiTone", personalities[it]) }
+    SectionDivider()
+    ChoiceSetting("Response length", lengths, options.style.length) { update("aiLength", lengths[it]) }
+    SectionDivider()
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val sharing = options.sharing
+    val count = listOf(sharing.activity, sharing.calendar, sharing.battery).count { it } + sharing.extra.size
+    SettingRow(
+        title = { Text("Personal insights") },
+        summary = { Text(if (count == 0) "Choose what to share with Google" else "$count selected for sharing with Google") },
+        onClick = { expanded = !expanded },
+        trailing = {
+            Icon(if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                if (expanded) "Collapse" else "Expand")
         }
-        Text("Gemini usage today", style = MaterialTheme.typography.titleMedium)
-        Text("%,d requests · %,d tokens · %,d cached replies".format(usage.requests, usage.tokens, usage.reused))
-        Text("This device only. Includes tests and failed attempts. Tokens are counted when Google reports them. " +
-            "Matching replies can be reused for 30 minutes. Requests may cost money.",
-            style = MaterialTheme.typography.bodySmall)
+    )
+    if (expanded) {
+        Text("Only shared when your brief is open. Personal insights stay out of notifications and background summaries.",
+            Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+        @Composable fun SharingOption(key: String, title: String, detail: String, checked: Boolean) {
+            SettingSwitch(
+                value = checked,
+                enabled = checked || mode == GeminiMode.Enabled,
+                title = { Text(title) },
+                summary = { Text(detail) },
+                onValueChange = { value ->
+                    prefs.edit { putBoolean(key, value) }
+                    options = context.aiOptions()
+                    Gemini.invalidate()
+                }
+            )
+        }
+        SharingOption("aiActivity", "Activity", "Today’s and yesterday’s steps, step goal, exercise minutes and active calories.",
+            options.sharing.activity)
+        SharingOption("aiCalendar", "Calendar", "Event counts and next start times for today and tomorrow. Titles and places stay private.",
+            options.sharing.calendar)
+        SharingOption("aiBattery", "Battery", "Current percentage and charging status.", options.sharing.battery)
+        InsightSettings(options, mode == GeminiMode.Enabled) {
+            options = context.aiOptions()
+            Gemini.invalidate()
+        }
+        Text("Requires Gemini and available readings. Manage activity and calendar permissions separately.",
+            Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+    SectionDivider()
+    var showUsage by rememberSaveable { mutableStateOf(false) }
+    val usage by produceState(context.geminiUsage()) {
+        while (isActive) {
+            value = context.geminiUsage()
+            delay(2000)
+        }
+    }
+    SettingRow(title = { Text("Gemini usage today") },
+        summary = { Text("%,d requests · %,d tokens · %,d cached replies".format(usage.requests, usage.tokens, usage.reused)) },
+        onClick = { showUsage = true })
+    if (showUsage) AlertDialog(
+        onDismissRequest = { showUsage = false },
+        title = { Text("Gemini usage today") },
+        text = { Text("Counts include tests and failed attempts on this device. Google reports token counts when available. Matching replies can be reused for 30 minutes. Requests may cost money.") },
+        confirmButton = { TextButton({ showUsage = false }) { Text("Done") } }
+    )
 }

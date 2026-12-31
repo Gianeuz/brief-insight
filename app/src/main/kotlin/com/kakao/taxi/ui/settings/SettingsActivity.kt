@@ -21,11 +21,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
@@ -37,7 +36,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -46,6 +47,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
@@ -173,23 +175,17 @@ class SettingsActivity : ComponentActivity() {
                         }
                     },
                     actions = {
-                        Box {
-                            IconButton({ menu = true }) {
-                                Icon(Icons.AutoMirrored.Rounded.FormatListBulleted, "Jump to section")
+                        Box(Modifier.padding(end = 6.dp)) {
+                            IconButton(onClick = { menu = true }) {
+                                Icon(Icons.AutoMirrored.Rounded.FormatListBulleted, "Jump to section",
+                                    tint = if (menu) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false },
-                                containerColor = cardSurface) {
-                                sections.forEachIndexed { index, section ->
-                                    DropdownMenuItem(
-                                        text = { Text(section.title) },
-                                        leadingIcon = { Icon(section.icon, null) },
-                                        onClick = {
-                                            menu = false
-                                            focus.clearFocus()
-                                            scope.launch { list.scrollToItem(index + 1) }
-                                        }
-                                    )
-                                }
+                            SectionMenu(sections, menu, dark, cardSurface, onDismiss = { menu = false }) { index ->
+                                menu = false
+                                focus.clearFocus()
+                                // The introductory settings occupy the first list item.
+                                scope.launch { list.scrollToItem(index + 1) }
                             }
                         }
                     },
@@ -230,32 +226,70 @@ private class Section(
 )
 
 @Composable
-private fun SettingsCard(section: Section, containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+private fun SectionMenu(
+    sections: List<Section>,
+    expanded: Boolean,
+    dark: Boolean,
+    surface: Color,
+    onDismiss: () -> Unit,
+    onSelect: (Int) -> Unit
+) {
     val colors = MaterialTheme.colorScheme
-    val dark = colors.surface.luminance() < 0.5f
-    val tint = if (dark) androidx.compose.ui.graphics.lerp(section.accent, Color.White, 0.6f) else section.accent
-    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(26.dp),
-        colors = CardDefaults.cardColors(containerColor = containerColor, contentColor = colors.onSurface)) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Icon(section.icon, null, Modifier.background(tint.copy(alpha = 0.13f), CircleShape)
-                .padding(8.dp).size(20.dp), tint = tint)
-            Text(section.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge,
-                fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+        modifier = Modifier.width(268.dp),
+        offset = DpOffset((-6).dp, 2.dp),
+        shape = RoundedCornerShape(24.dp),
+        containerColor = surface,
+        tonalElevation = 0.dp,
+        shadowElevation = 8.dp
+    ) {
+        sections.forEachIndexed { index, section ->
+            // Group personalization and widgets, daily services, and app information.
+            if (index == 4 || index == 7) {
+                HorizontalDivider(Modifier.padding(horizontal = 18.dp, vertical = 5.dp),
+                    thickness = .6.dp, color = colors.onSurface.copy(alpha = .09f))
+            }
+            val tint = if (dark) lerp(section.accent, Color.White, .52f) else section.accent
+            Row(
+                modifier = Modifier.padding(horizontal = 6.dp).fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .clickable(role = Role.Button) { onSelect(index) }
+                    .heightIn(min = 50.dp)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(Modifier.size(32.dp).background(tint.copy(alpha = if (dark) .18f else .11f), CircleShape),
+                    contentAlignment = Alignment.Center) {
+                    Icon(section.icon, null, Modifier.size(18.dp), tint = tint)
+                }
+                Text(section.title, Modifier.weight(1f), color = colors.onSurface,
+                    fontSize = 15.sp, lineHeight = 20.sp, letterSpacing = 0.sp, fontWeight = FontWeight.Medium)
+            }
         }
-        SectionDivider()
-        section.content()
-        Spacer(Modifier.height(6.dp))
     }
 }
 
 @Composable
-private fun SettingRow(
+private fun SettingsCard(section: Section, containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth()) {
+        Text(section.title, Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp, top = 4.dp)
+            .semantics { heading() }, color = colors.onSurfaceVariant, fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold, lineHeight = 19.sp)
+        Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(26.dp),
+            color = containerColor, contentColor = colors.onSurface) {
+            Column(Modifier.padding(vertical = 4.dp)) { section.content() }
+        }
+    }
+}
+
+@Composable
+internal fun SettingRow(
     title: @Composable () -> Unit,
-    summary: @Composable () -> Unit,
+    summary: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null
@@ -263,14 +297,14 @@ private fun SettingRow(
     val colors = MaterialTheme.colorScheme
     val row = if (onClick == null) modifier else modifier.clickable(role = Role.Button, onClick = onClick)
     Row(
-        row.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 18.dp, vertical = 10.dp),
+        row.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 20.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            ProvideTextStyle(MaterialTheme.typography.titleMedium.copy(letterSpacing = 0.sp), title)
-            CompositionLocalProvider(LocalContentColor provides colors.onSurfaceVariant) {
-                ProvideTextStyle(MaterialTheme.typography.bodyMedium.copy(letterSpacing = 0.sp), summary)
+            ProvideTextStyle(MaterialTheme.typography.titleMedium.copy(fontSize = 16.5.sp, lineHeight = 22.sp, letterSpacing = 0.sp), title)
+            if (summary != null) CompositionLocalProvider(LocalContentColor provides colors.onSurfaceVariant) {
+                ProvideTextStyle(MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp, lineHeight = 19.sp, letterSpacing = 0.sp), summary)
             }
         }
         if (trailing != null) trailing()
@@ -294,17 +328,48 @@ internal fun SettingSwitch(
 }
 
 @Composable
-private fun SectionDivider() {
-    HorizontalDivider(Modifier.padding(horizontal = 18.dp),
-        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.09f))
+internal fun SectionDivider() {
+    HorizontalDivider(Modifier.padding(horizontal = 20.dp), thickness = 0.6.dp,
+        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
 }
 
 @Composable
-private fun SettingsLink(label: String, onClick: () -> Unit) {
-    FilledTonalButton(onClick, Modifier.fillMaxWidth(), contentPadding = PaddingValues(14.dp, 10.dp)) {
-        Text(label, Modifier.weight(1f))
-        Icon(Icons.AutoMirrored.Filled.OpenInNew, null, Modifier.size(17.dp))
-    }
+internal fun SettingsLink(label: String, onClick: () -> Unit) {
+    SettingRow(title = { Text(label) }, onClick = onClick, trailing = {
+        Icon(Icons.AutoMirrored.Filled.OpenInNew, null, Modifier.size(18.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    })
+}
+
+@Composable
+internal fun ChoiceSetting(
+    label: String, options: List<String>, selected: String,
+    detail: String? = null, choose: (Int) -> Unit
+) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    SettingRow(title = { Text(label) }, summary = {
+        Text(selected, color = MaterialTheme.colorScheme.primary)
+    }, onClick = { open = true })
+    if (open) AlertDialog(
+        onDismissRequest = { open = false },
+        title = { Text(label) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()).selectableGroup()) {
+                if (detail != null) Text(detail, Modifier.padding(bottom = 12.dp),
+                    style = MaterialTheme.typography.bodyMedium)
+                options.forEachIndexed { index, option ->
+                    Row(Modifier.fillMaxWidth().selectable(option == selected, role = Role.RadioButton) {
+                        open = false
+                        choose(index)
+                    }.heightIn(min = 50.dp), verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(option == selected, onClick = null)
+                        Text(option, Modifier.padding(start = 14.dp), style = MaterialTheme.typography.bodyLarge)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton({ open = false }) { Text("Cancel") } }
+    )
 }
 
 @Composable
@@ -335,7 +400,7 @@ fun HealthSourceSection(viewModel: SettingsViewModel) {
 
     SettingRow(
         title = { Text("Health source") },
-        summary = { Text(options.firstOrNull { it.first == mode }?.second ?: "Auto (Recommended)") },
+        summary = { Text(options.firstOrNull { it.first == mode }?.second ?: "Auto (Recommended)", color = MaterialTheme.colorScheme.primary) },
         onClick = {
             view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
             showDialog = true
@@ -344,22 +409,19 @@ fun HealthSourceSection(viewModel: SettingsViewModel) {
 
     diagnostics?.let { d ->
         SectionDivider()
-        Column(Modifier.padding(horizontal = 18.dp)) {
-            Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(if (d.permissionsGranted) Icons.Rounded.CheckCircle else Icons.Rounded.Info, null,
-                    Modifier.size(18.dp), tint = if (d.permissionsGranted) Color(0xFF20AC74)
-                    else MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.width(8.dp))
-                Text(d.activeSourceLabel, style = MaterialTheme.typography.bodyMedium)
+        SettingRow(
+            title = { Text("Connection details") },
+            summary = { Text(d.activeSourceLabel) },
+            onClick = {
+                details = !details
+                if (details) coroutineScope.launch { diagnostics = aggregator.diagnostics() }
+            },
+            trailing = {
+                Icon(if (details) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                    if (details) "Collapse" else "Expand", tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Row(Modifier.fillMaxWidth().toggleable(details, role = Role.Button) {
-                details = it
-                if (it) coroutineScope.launch { diagnostics = aggregator.diagnostics() }
-            }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Advanced details", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary)
-                Icon(if (details) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null)
-            }
+        )
+        Column(Modifier.padding(horizontal = 20.dp)) {
             AnimatedVisibility(details) {
                 Column(Modifier.padding(bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     CompositionLocalProvider(LocalTextStyle provides MaterialTheme.typography.bodyMedium,
@@ -374,17 +436,20 @@ fun HealthSourceSection(viewModel: SettingsViewModel) {
         }
     }
 
-    Column(Modifier.padding(horizontal = 18.dp, vertical = 6.dp)) {
+    Column {
+        SectionDivider()
         SettingsLink("Open Health Connect") {
             try { context.startActivity(com.kakao.taxi.data.repository.HealthAggregator.openHealthConnectIntent()) }
             catch (_: Exception) {}
         }
 
+        SectionDivider()
         SettingsLink("Open Samsung Health") {
             try { context.startActivity(com.kakao.taxi.data.repository.HealthAggregator.openSamsungHealthIntent()) }
             catch (_: Exception) {}
         }
 
+        SectionDivider()
         SettingsLink("Open Google Fit") {
             try { context.startActivity(com.kakao.taxi.data.repository.HealthAggregator.openGoogleFitIntent()) }
             catch (_: Exception) {}
@@ -612,17 +677,20 @@ fun AboutSection() {
         title = { Text(stringResource(R.string.app_name)) },
         summary = { Text(stringResource(R.string.personal_version, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE)) }
     )
+    SectionDivider()
     SettingRow(
         title = { Text(stringResource(R.string.edition_author)) },
         summary = { Text(stringResource(R.string.edition_description)) }
     )
+    SectionDivider()
     SettingRow(
         title = { Text(stringResource(R.string.original_creators)) },
         summary = { Text(stringResource(R.string.personal_credits)) }
     )
+    SectionDivider()
     Text(
         stringResource(R.string.personal_license),
-        modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+        modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )

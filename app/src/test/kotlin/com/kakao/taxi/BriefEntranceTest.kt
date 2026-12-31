@@ -1,6 +1,7 @@
 // Modified by Gianeuz for Brief Insight (2026). See NOTICE.
 package com.kakao.taxi
 
+import androidx.compose.runtime.mutableStateOf
 import com.kakao.taxi.service.BriefArt
 import org.junit.Assert.*
 import org.junit.Test
@@ -12,7 +13,44 @@ class BriefEntranceTest {
         assertEquals(BriefArt.MORNING, BriefArt.atHour(4))
         assertEquals(BriefArt.AFTERNOON, BriefArt.atHour(12))
         assertEquals(BriefArt.EVENING, BriefArt.atHour(17))
-        assertEquals(BriefArt.NIGHT, BriefArt.atHour(21))
+        assertEquals(BriefArt.EVENING, BriefArt.atHour(21))
+        assertEquals(BriefArt.NIGHT, BriefArt.atHour(22))
+        assertEquals(BriefArt.NIGHT, BriefArt.atHour(0))
+    }
+
+    @Test fun widgetPreviewsMatchTheNightBoundary() {
+        assertTrue(BriefArt.atHour(21).scheduleLabel.endsWith("5 PM – 10 PM"))
+        assertTrue(BriefArt.atHour(22).scheduleLabel.endsWith("10 PM – 4 AM"))
+    }
+
+    @Test fun lockSparkleWaitsFiveMinutesWithoutBlockingTheGradient() {
+        assertTrue(sparkleDue(-1L, 0L))
+        val last = 12_000L
+        for (elapsed in listOf(0L, 6_000L, 30_000L, 299_999L)) {
+            assertFalse(sparkleDue(last, last + elapsed))
+        }
+        assertTrue(sparkleDue(last, last + 300_000L))
+        assertTrue(sparkleDue(last, 1L))
+        for (art in BriefArt.entries) {
+            assertNotEquals(art.lockMotionLayer(), art.settledLockLayer())
+            assertNotEquals(0, SlideOptions().gradientResource(art, true))
+        }
+    }
+
+    @Test fun classicGradientsFollowThePeriodAndMotionSettings() {
+        val classic = SlideOptions(opacity = 65)
+        val expected = listOf(R.drawable.brief_gradient_morning, R.drawable.brief_gradient_afternoon,
+            R.drawable.brief_gradient_evening, R.drawable.brief_gradient_night)
+        assertEquals(expected, BriefArt.entries.map { classic.gradientResource(it, true) })
+        for (period in BriefArt.entries) {
+            assertEquals(0, classic.gradientResource(period, false))
+            assertEquals(0, classic.copy(motion = false).gradientResource(period, true))
+            assertEquals(0, classic.copy(opacity = 0).gradientResource(period, true))
+            assertEquals(0, classic.copy(adaptive = true).gradientResource(period, true))
+            for (style in listOf("Glass", "Minimal", "Landscape")) {
+                assertEquals(0, classic.copy(style = style).gradientResource(period, true))
+            }
+        }
     }
 
     @Test fun cardsEnterInOrderAndStayVisible() {
@@ -20,6 +58,28 @@ class BriefEntranceTest {
         assertEquals(.5f, cardOpacity(260f, 120), 0f)
         assertEquals(0f, cardOpacity(260f, 300), 0f)
         assertEquals(1f, cardOpacity(1400f, 900), 0f)
+    }
+
+    @Test fun openingStagesHeaderBeforeCardsAndFinishesWithGradient() {
+        val elapsed = mutableStateOf(900f)
+        val opening = BriefOpening(elapsed)
+        assertEquals(.5f, opening.header, 0f)
+        assertFalse(opening.showCards)
+        elapsed.value = 1800f
+        assertTrue(opening.showCards)
+        assertEquals(1f, opening.header, 0f)
+        assertTrue(opening.sweep < 1f)
+        assertEquals(0f, opening.cards.ringProgress(), 0f)
+        elapsed.value = 3000f
+        assertEquals(1f, opening.sweep, 0f)
+        assertEquals(1f, opening.cards.ringProgress(), 0f)
+    }
+
+    @Test fun stillOpeningSkipsAllDelays() {
+        assertEquals(1f, BriefOpening.Still.header, 0f)
+        assertEquals(1f, BriefOpening.Still.sweep, 0f)
+        assertTrue(BriefOpening.Still.showCards)
+        assertSame(BriefEntrance.Still, BriefOpening.Still.cards)
     }
 
     @Test fun stillModeShowsCompleteActivityRings() {

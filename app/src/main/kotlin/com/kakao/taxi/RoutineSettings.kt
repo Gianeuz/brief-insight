@@ -1,7 +1,12 @@
 // Modified by Gianeuz for Brief Insight (2026). See NOTICE.
 package com.kakao.taxi
 
+import com.kakao.taxi.ui.settings.ChoiceSetting
+import com.kakao.taxi.ui.settings.SectionDivider
+import com.kakao.taxi.ui.settings.SettingRow
 import androidx.core.content.edit
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import android.Manifest
 import android.app.TimePickerDialog
 import android.content.Intent
@@ -96,8 +101,8 @@ internal fun RoutineSettings() {
     }
     Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Start Now Brief under More and allow notifications. Routines run once per day while the service is active. Android may delay them.",
-            style = MaterialTheme.typography.bodyMedium)
+        Text("Start Now Brief in More and allow notifications. Routines run once a day while active. Android may delay them.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         if (!context.getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled()) {
             TextButton({ context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                 .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)) }) { Text("Notification settings") }
@@ -118,16 +123,16 @@ internal fun RoutineSettings() {
                 }
             }
         }
-        OutlinedButton({
-            editing = Routine((rules.maxOfOrNull { it.id } ?: 5000) + 1)
-        }) { Text("Add routine") }
-        HorizontalDivider()
-        Text("Departure reminders", style = MaterialTheme.typography.titleMedium)
-        Text("Notify me before calendar events with a place. Choose travel time including your buffer. Live traffic is excluded.",
-            style = MaterialTheme.typography.bodyMedium)
+    }
+    SettingRow(title = { Text("Add routine", color = MaterialTheme.colorScheme.primary) },
+        onClick = { editing = Routine((rules.maxOfOrNull { it.id } ?: 5000) + 1) },
+        trailing = { Icon(Icons.Rounded.Add, null, tint = MaterialTheme.colorScheme.primary) })
+    SectionDivider()
+    Column {
         val times = listOf(0, 10, 15, 30, 45, 60, 90, 120)
         val labels = times.map { if (it == 0) "Off" else "$it min" }
-        BriefChoices(labels, labels[times.indexOf(travel).coerceAtLeast(0)]) { index ->
+        ChoiceSetting("Departure reminders", labels, labels[times.indexOf(travel).coerceAtLeast(0)],
+            "Choose how early to leave for calendar events with a location. Include your travel buffer. Live traffic isn’t included.") { index ->
             val minutes = times[index]
             if (minutes == 0 || context.allowed(Manifest.permission.READ_CALENDAR)) setTravel(minutes)
             else {
@@ -136,11 +141,10 @@ internal fun RoutineSettings() {
             }
         }
         if (travel > 0) {
-            Text("Extra time for rain", style = MaterialTheme.typography.titleMedium)
-            Text("Use your forecast city’s hourly rain or storm outlook during the trip. This does not check the route or destination.",
-                style = MaterialTheme.typography.bodySmall)
+            SectionDivider()
             val choices = rainOptions.map { if (it == 0) "Off" else "+$it min" }
-            BriefChoices(choices, choices[rainOptions.indexOf(rain).coerceAtLeast(0)]) {
+            ChoiceSetting("Extra time for rain", choices, choices[rainOptions.indexOf(rain).coerceAtLeast(0)],
+                "Uses the hourly forecast for your selected city. Route and destination weather aren’t checked.") {
                 rain = rainOptions[it]
                 prefs.edit { putInt("rainBuffer", rain) }
             }
@@ -205,12 +209,10 @@ internal fun RoutineSettings() {
 @Composable
 internal fun BriefLanguage() {
     val prefs = LocalContext.current.routinePrefs
-    Text("Brief language", style = MaterialTheme.typography.titleMedium)
     var language by remember { mutableStateOf(prefs.getString("language", "English")!!) }
-    BriefChoices(languages, language) {
+    ChoiceSetting("Brief language", languages, language, "Applies on the next summary refresh.") {
         language = languages[it]
         prefs.edit().putString("language", language).apply()
         Gemini.invalidate()
     }
-    Text("Applies on the next summary refresh.", style = MaterialTheme.typography.bodySmall)
 }

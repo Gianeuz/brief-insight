@@ -16,6 +16,31 @@ import androidx.lifecycle.withResumed
 
 private const val END = 1400
 
+// The title and background start immediately, even while data is loading.
+internal class BriefOpening(private val elapsed: State<Float>?) {
+    companion object { val Still = BriefOpening(null) }
+
+    val header get() = elapsed?.let { (it.value / 1800f).coerceIn(0f, 1f) } ?: 1f
+    val sweep get() = elapsed?.let { (it.value / 2600f).coerceIn(0f, 1f) } ?: 1f
+    val showCards by derivedStateOf { elapsed == null || elapsed.value >= 1680f }
+    val cards = if (elapsed == null) BriefEntrance.Still
+        else BriefEntrance(derivedStateOf { elapsed.value - 1500f })
+}
+
+@Composable
+internal fun rememberBriefOpening(edition: Edition, launchId: Int): BriefOpening {
+    if (!LocalBriefMotion.current) return BriefOpening.Still
+    val clock = remember(edition, launchId) { Animatable(0f) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var finished by remember(clock) { mutableStateOf(false) }
+    LaunchedEffect(clock) {
+        lifecycle.withResumed { }
+        clock.animateTo(3000f, tween(3000, easing = LinearEasing))
+        finished = true
+    }
+    return if (finished) BriefOpening.Still else remember(clock) { BriefOpening(clock.asState()) }
+}
+
 // One clock per visible opening. A refresh can change readiness without starting another entrance.
 @Composable
 internal fun rememberBriefEntrance(edition: Edition, ready: Boolean): BriefEntrance {

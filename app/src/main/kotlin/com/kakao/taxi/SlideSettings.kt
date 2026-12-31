@@ -104,9 +104,6 @@ internal fun LockScreenWidgetOptions(showHeader: Boolean = false) {
     val art = currentPeriod()
     val motion = o.motion && LocalBriefMotion.current
     val scale = androidx.compose.ui.platform.LocalDensity.current.density
-    val background = remember(scale, art, o.style, o.opacity, o.adaptive, o.cards, motion) {
-        slideBackground(context, art, o, motion, scale)
-    }
     val slides by produceState(listOf(greeting(art, o.name) to 5), life, art, o) {
         life.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
@@ -153,8 +150,7 @@ internal fun LockScreenWidgetOptions(showHeader: Boolean = false) {
             }
         }
         WidgetPreview(o.style == "Glass", o.opacity, o.lockHeight) {
-            AndroidView(factory = { ImageView(it) }, modifier = Modifier.matchParentSize(),
-                update = { it.setImageBitmap(background) })
+            PreviewBackground(art, o, motion, scale)
             Crossfade(slide, Modifier.matchParentSize(),
                 animationSpec = if (motion) androidx.compose.animation.core.tween(280) else androidx.compose.animation.core.snap(),
                 label = "Widget preview") { frame ->
@@ -252,7 +248,7 @@ internal fun LockScreenWidgetOptions(showHeader: Boolean = false) {
         ToggleRow("Smart rotation", o.smart) { set(o.copy(smart = it)) }
         if (o.smart) Text("Show timely cards first and skip repeated highlights.",
             style = MaterialTheme.typography.bodySmall)
-        ToggleRow("Animate icon", o.motion) { set(o.copy(motion = it)) }
+        ToggleRow(if (o.style == "Classic" && !o.adaptive) "Animate icon and gradient" else "Animate icon", o.motion) { set(o.copy(motion = it)) }
         if (o.motion && !motion) Text("Motion is paused by your appearance or power settings.")
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             TextButton(onClick = { index = (current + 1) % slides.size }, enabled = slides.size > 1) {
@@ -393,21 +389,12 @@ internal fun LockScreenWidgetOptions(showHeader: Boolean = false) {
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 for (period in BriefArt.entries) {
-                    Text(when (period) {
-                        BriefArt.MORNING -> "Morning  ·  4 AM – Noon"
-                        BriefArt.AFTERNOON -> "Afternoon  ·  Noon – 5 PM"
-                        BriefArt.EVENING -> "Evening  ·  5 PM – 9 PM"
-                        BriefArt.NIGHT -> "Night  ·  9 PM – 4 AM"
-                    }, style = MaterialTheme.typography.titleSmall)
-                    val periodBg = remember(scale, period, o.style, o.opacity, o.adaptive, o.cards, motion) {
-                        slideBackground(context, period, o, motion, scale)
-                    }
+                    Text(period.scheduleLabel, style = MaterialTheme.typography.titleSmall)
                     val periodText = remember(scale, period, o.style, o.opacity, o.name) {
                         slideText(o, greeting(period, o.name), scale)
                     }
                     WidgetPreview(o.style == "Glass", o.opacity, o.lockHeight.coerceAtMost(64)) {
-                        AndroidView(factory = { ImageView(it) }, modifier = Modifier.matchParentSize(),
-                            update = { it.setImageBitmap(periodBg) })
+                        PreviewBackground(period, o, motion, scale)
                         AndroidView(factory = { ImageView(it) }, modifier = Modifier.matchParentSize(),
                             update = { it.setImageBitmap(periodText) })
                         if (motion) BriefBadgeMotion(period, Modifier.matchParentSize())
@@ -417,6 +404,26 @@ internal fun LockScreenWidgetOptions(showHeader: Boolean = false) {
         },
         confirmButton = { TextButton({ preview = false }) { Text("Done") } }
     )
+}
+
+@Composable
+private fun BoxScope.PreviewBackground(art: BriefArt, options: SlideOptions, motion: Boolean, scale: Float) {
+    val context = LocalContext.current
+    val gradient = options.gradientResource(art, motion)
+    if (gradient != 0) {
+        // Changing the slide or dragging the opacity slider must not restart the loop.
+        key(gradient) {
+            AndroidView(factory = { ImageView(it).apply { setImageResource(gradient) } },
+                modifier = Modifier.matchParentSize(),
+                update = { it.imageAlpha = options.opacity * 255 / 100 })
+        }
+    } else {
+        val bitmap = remember(scale, art, options.style, options.opacity, options.adaptive, options.cards, motion) {
+            slideBackground(context, art, options, motion, scale)
+        }
+        AndroidView(factory = { ImageView(it) }, modifier = Modifier.matchParentSize(),
+            update = { it.setImageBitmap(bitmap) })
+    }
 }
 
 @Composable

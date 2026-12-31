@@ -8,7 +8,7 @@ Now Brief starts with local summaries. You can leave Gemini off and still use th
 2. Create a key in [Google AI Studio](https://aistudio.google.com/apikey). Check the project’s quota and billing settings. Keep the key private.
 3. Paste it in the masked field and select **Test & enable**. A short sample request goes to Google. A successful test saves the key encrypted on this device and turns on Gemini.
 4. Choose **English**, **Filipino** or **Taglish** and refresh the brief with current weather and headlines.
-5. **Test connection** checks an existing key. **Replace key** checks a replacement before saving it.
+5. Open **Manage API key** to test your connection, replace the key or remove it. **Replace key** checks a replacement before saving it.
 
 Switch Gemini off to pause automatic requests. **Remove key** deletes the local copy. To revoke a key everywhere, use Google AI Studio. Previously generated content may remain in the cached brief until refreshed.
 
