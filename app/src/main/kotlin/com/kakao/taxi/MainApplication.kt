@@ -10,8 +10,14 @@ import android.app.NotificationManager
 import com.kakao.taxi.service.NowBriefService
 
 class MainApplication : Application() {
+    private val taskListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if ((key == null || key == "list.Tasks") && widgetChoices.all.values.any { it.toString().startsWith("Tasks|") })
+            BriefHomeWidget.refresh(this)
+    }
+
     override fun onCreate() {
         super.onCreate()
+        routinePrefs.registerOnSharedPreferenceChangeListener(taskListener)
 
         startKoin {
             androidLogger()

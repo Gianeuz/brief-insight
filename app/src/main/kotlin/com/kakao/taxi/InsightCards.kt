@@ -36,18 +36,21 @@ internal fun InsightPanel(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-internal fun TripCard(events: List<TodayEvent>, now: Long) {
+internal fun TripCard(events: List<TodayEvent>, now: Long, state: com.kakao.taxi.data.model.BriefState) {
     val context = LocalContext.current
     val lead = context.routinePrefs.getInt("travel", 0)
     if (lead == 0) return
     val trip = events.filter { it.begin > now && it.inPerson() }.minByOrNull { it.begin } ?: return
-    val leave = trip.leaveAt(lead)
+    val buffer = state.tripBuffer(now, trip.begin, lead, context.routinePrefs.getInt("rainBuffer", 0))
+    val leave = trip.leaveAt(lead + buffer)
     val day = java.text.SimpleDateFormat("EEE", java.util.Locale.getDefault()).format(Date(leave))
     InsightPanel {
         Text(if (leave > now) "Leave $day at ${context.clockLabel(leave)}" else "Time to leave",
             fontSize = 19.sp, fontWeight = FontWeight.Bold)
         Text("${trip.title} · ${context.clockLabel(trip.begin)}")
         Text("${trip.place} · $lead min planned", style = MaterialTheme.typography.bodyMedium)
+        if (buffer > 0) Text("Rain outlook · ${state.weather.cityName} · +$buffer min",
+            style = MaterialTheme.typography.bodyMedium)
         TextButton(onClick = {
             val uri = Uri.parse("geo:0,0?q=${Uri.encode(trip.place)}")
             try { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }

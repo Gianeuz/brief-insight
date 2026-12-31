@@ -86,6 +86,7 @@ internal class RoutineRunner(private val app: Context) {
                 RoutineAction.Bedtime -> weather.preview(local.toLocalDate())?.let {
                     "Tomorrow · ${it.condition} · ${it.low}–${it.high}°C"
                 } ?: "Check tomorrow’s schedule before bed"
+                RoutineAction.Tasks -> prefs.items(Insight.Tasks).dueReminder(local.toLocalDate()) ?: continue
                 RoutineAction.Note -> rule.note
             }
             if (post(rule.id, rule.action.title, message))
@@ -94,13 +95,17 @@ internal class RoutineRunner(private val app: Context) {
         headphones = connected
         wifi = network
         if (lead <= 0) return
-        val due = departures(app.upcomingTrips(), now, lead)
+        val extra = prefs.getInt("rainBuffer", 0)
+        val due = departures(app.upcomingTrips(), now, lead + (extra.takeIf { it in rainOptions } ?: 0))
         val sent = prefs.getStringSet("departures", emptySet()).orEmpty()
         val seen = sent.filter { it.substringAfter(':').toLongOrNull()?.let { t -> t > now } == true }.toMutableSet()
         for (event in due) {
+            val buffer = state.tripBuffer(now, event.begin, lead, extra)
+            if (event.leaveAt(lead + buffer) > now) continue
+            val rain = if (buffer > 0) "Rain outlook · ${weather.cityName} · +$buffer min\n" else ""
             val key = "${event.id}:${event.begin}"
             if (key !in seen && post(1001, "Time to leave · ${app.clockLabel(event.begin)}",
-                    "${event.title} · ${event.place}", key)) seen.add(key)
+                    "$rain${event.title} · ${event.place}", key)) seen.add(key)
         }
         if (seen != sent) prefs.edit().putStringSet("departures", seen).apply()
     }

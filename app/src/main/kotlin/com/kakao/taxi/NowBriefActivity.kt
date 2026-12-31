@@ -103,19 +103,32 @@ private fun getTimeOfDay(): TimeOfDay {
 
 // ─────────────────────────────────────────────────────────────────────
 open class NowBriefActivity : ComponentActivity() {
+    private var widgetRequest by mutableStateOf<Pair<Int, Int>?>(null)
+
+    private fun acceptWidget(intent: android.content.Intent) {
+        val page = intent.getIntExtra(WIDGET_PAGE, -1)
+        if (page in widgetPages.indices) widgetRequest = page to ((widgetRequest?.second ?: 0) + 1)
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        acceptWidget(intent)
+    }
+
     private val briefRepository: NowBriefRepository by inject()
     private val preferences: DataStoreRepository by inject()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) acceptWidget(intent)
         setContent {
             val (isDark, isOled) = rememberBriefTheme(
                 preferences.darkOverride, preferences.isOledThemeEnabled
             ) ?: return@setContent
             val isNeo  by preferences.isNeoThemeEnabled.collectAsState(initial = false)
             PixelPulseTheme(darkTheme = isDark, isOledTheme = isOled, isNeoTheme = isNeo) {
-                BriefAppearance { NowBriefScreen(briefRepository, preferences, isOled, isDark) }
+                BriefAppearance { NowBriefScreen(briefRepository, preferences, isOled, isDark, widgetRequest) }
                 com.kakao.taxi.updates.AutomaticUpdate()
             }
         }
@@ -142,12 +155,12 @@ private fun DetailTitle(title: String, subtitle: String? = null) {
 // ─── MAIN SCREEN ──────────────────────────────────────────────────────
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun NowBriefScreen(repo: NowBriefRepository, preferences: DataStoreRepository, isOled: Boolean, appDark: Boolean) {
+fun NowBriefScreen(repo: NowBriefRepository, preferences: DataStoreRepository, isOled: Boolean, appDark: Boolean, widgetRequest: Pair<Int, Int>? = null) {
     val state   by repo.briefState.collectAsState()
     val scope   = rememberCoroutineScope()
-    val pager   = rememberPagerState(pageCount = { 5 })
+    val pager   = rememberPagerState(initialPage = widgetRequest?.first ?: 0, pageCount = { widgetPages.size })
     val context = LocalContext.current
-    val tabs    = listOf("Today", "Weather", "News", "Vitals", "More")
+    val tabs    = widgetPages
     val isNeo        by preferences.isNeoThemeEnabled.collectAsState(initial = false)
     var articleUrl   by remember { mutableStateOf<String?>(null) }
     var articleTitle by remember { mutableStateOf("") }
@@ -199,6 +212,15 @@ fun NowBriefScreen(repo: NowBriefRepository, preferences: DataStoreRepository, i
 
     var summary by rememberSaveable { mutableStateOf(false) }
     var editing by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(widgetRequest) {
+        widgetRequest?.let { (page, _) ->
+            articleUrl = null
+            locationPicker = false
+            summary = false
+            editing = false
+            pager.scrollToPage(page)
+        }
+    }
     val edition = briefEdition()
     val layouts = context.getSharedPreferences("feed_layouts", 0)
     val layout = remember(editing, edition) { FeedLayout.decode(layouts.getString(edition.name, null), edition) }
