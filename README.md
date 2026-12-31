@@ -18,17 +18,6 @@
   <a href="#build-from-source">Build from source</a>
 </p>
 
-## Your day at a glance
-
-Now Brief changes with your phone’s local time. The greeting, colors and cards shift throughout the day.
-
-| Widget preview | Local time | What you can check |
-| --- | --- | --- |
-| <img src="docs/brief/brief_morning_greeting.svg" alt="Morning brief" width="180"> | 4 AM – noon | Today’s forecast and your first appointments |
-| <img src="docs/brief/brief_afternoon_greeting.svg" alt="Midday brief" width="180"> | Noon – 5 PM | Upcoming events and progress toward your activity goals |
-| <img src="docs/brief/brief_evening_greeting.svg" alt="Evening brief" width="180"> | 5 PM – 10 PM | Recent photos and daily activity totals |
-| <img src="docs/brief/brief_night_greeting.svg" alt="Late night recap" width="180"> | 10 PM – 4 AM | Highlights from today and tomorrow’s forecast |
-
 ## Get started
 
 Requires **Android 12 or newer**. Check [device and app compatibility](docs/installation.md#check-compatibility) before installing. Now Brief shares the application ID `com.kakao.taxi` with Kakao T, so the two apps cannot be installed together.
