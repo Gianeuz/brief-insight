@@ -224,7 +224,11 @@ class BriefWidget : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
             Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED,
-            Intent.ACTION_MY_PACKAGE_REPLACED, AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED,
+            Intent.ACTION_MY_PACKAGE_REPLACED -> {
+                BriefHomeWidget.refresh(context)
+                update(context)
+            }
+            AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED,
             AppWidgetManager.ACTION_APPWIDGET_OPTIONS_CHANGED -> update(context)
             else -> super.onReceive(context, intent)
         }

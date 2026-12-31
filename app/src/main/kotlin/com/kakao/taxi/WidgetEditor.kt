@@ -17,7 +17,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.edit
 import com.kakao.taxi.service.BriefArt
 
-internal val widgetModes = listOf("Default", "Original", "Auto", "Compact", "Expanded", "Weather", "Overview", "Tasks")
+internal val widgetModes = listOf("Default", "Original", "Classic", "Auto", "Compact", "Expanded", "Weather", "Overview", "Tasks")
 internal val widgetPages = listOf("Today", "Weather", "News", "Vitals", "More")
 internal const val WIDGET_PAGE = "widgetPage"
 

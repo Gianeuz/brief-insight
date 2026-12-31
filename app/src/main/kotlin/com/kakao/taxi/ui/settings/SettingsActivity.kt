@@ -67,18 +67,19 @@ class SettingsActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        val initialDest = intent.getStringExtra("settings_dest")
         setContent {
             val (dark, isOledTheme) = rememberBriefTheme(
                 viewModel.darkOverride, viewModel.isOledThemeEnabled
             ) ?: return@setContent
             BriefTheme(dark, isOledTheme) {
-                SettingsScreen()
+                SettingsScreen(dark = dark, oled = isOledTheme, initialDest = initialDest)
             }
         }
     }
 
     @Composable
-    fun SettingsScreen() {
+    fun SettingsScreen(dark: Boolean = false, oled: Boolean = false, initialDest: String? = null) {
         val lifecycle = LocalLifecycleOwner.current.lifecycle
         DisposableEffect(lifecycle) {
             val observer = LifecycleEventObserver { _, event ->
@@ -92,6 +93,20 @@ class SettingsActivity : ComponentActivity() {
             }
         }
 
+        var showContentToInclude by rememberSaveable { mutableStateOf(initialDest == "content") }
+        androidx.activity.compose.BackHandler(showContentToInclude) {
+            if (initialDest == "content") finish() else showContentToInclude = false
+        }
+        if (showContentToInclude) {
+            ContentToIncludeScreen(
+                dark = dark,
+                onBack = {
+                    if (initialDest == "content") finish() else showContentToInclude = false
+                }
+            )
+            return
+        }
+
         val sections = listOf(
             Section(stringResource(R.string.settings_category_general), Icons.Rounded.Tune, Color(0xFF2254AE)) {
                 GeneralSection(viewModel)
@@ -101,6 +116,9 @@ class SettingsActivity : ComponentActivity() {
             },
             Section("Home widget", Icons.Rounded.Widgets, Color(0xFF126B53)) {
                 com.kakao.taxi.HomeWidgetOptions()
+            },
+            Section("Lock screen widget", Icons.Rounded.Lock, Color(0xFF3E63C9)) {
+                com.kakao.taxi.LockScreenWidgetOptions()
             },
             Section("Routines & commute", Icons.Rounded.Schedule, Color(0xFF2457A0)) {
                 com.kakao.taxi.RoutineSettings()
@@ -122,14 +140,32 @@ class SettingsActivity : ComponentActivity() {
         val scope = rememberCoroutineScope()
         val focus = LocalFocusManager.current
         var menu by remember { mutableStateOf(false) }
+
+        LaunchedEffect(initialDest) {
+            if (initialDest == "routines") {
+                val idx = sections.indexOfFirst { it.title == "Routines & commute" }
+                if (idx >= 0) list.scrollToItem(idx + 1)
+            }
+        }
+
+        val bgColor = when {
+            dark && oled -> Color.Black
+            dark -> Color(0xFF0E1016)
+            else -> Color(0xFFF2F2F5)
+        }
+        val cardSurface = if (dark) Color(0xFF17181E) else Color.White
+
         Scaffold(
-            containerColor = Color.Transparent,
+            containerColor = bgColor,
             contentColor = MaterialTheme.colorScheme.onSurface,
             topBar = {
                 TopAppBar(
                     title = {
-                        Text(stringResource(R.string.title_settings), style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "Now brief settings",
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
                     },
                     navigationIcon = {
                         IconButton(onClick = { finish() }) {
@@ -142,7 +178,7 @@ class SettingsActivity : ComponentActivity() {
                                 Icon(Icons.AutoMirrored.Rounded.FormatListBulleted, "Jump to section")
                             }
                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false },
-                                containerColor = MaterialTheme.colorScheme.surface) {
+                                containerColor = cardSurface) {
                                 sections.forEachIndexed { index, section ->
                                     DropdownMenuItem(
                                         text = { Text(section.title) },
@@ -150,14 +186,14 @@ class SettingsActivity : ComponentActivity() {
                                         onClick = {
                                             menu = false
                                             focus.clearFocus()
-                                            scope.launch { list.scrollToItem(index) }
+                                            scope.launch { list.scrollToItem(index + 1) }
                                         }
                                     )
                                 }
                             }
                         }
                     },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = bgColor)
                 )
             }
         ) { padding ->
@@ -165,11 +201,21 @@ class SettingsActivity : ComponentActivity() {
                 state = list,
                 modifier = Modifier.padding(padding).consumeWindowInsets(padding).imePadding()
                     .fillMaxSize().wrapContentWidth().widthIn(max = 680.dp),
-                contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 24.dp),
+                contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+                item("now_brief_primary") {
+                    NowBriefPrimarySettingsCards(
+                        dark = dark,
+                        onOpenContentToInclude = { showContentToInclude = true },
+                        onReplayWelcome = {
+                            com.kakao.taxi.NowBriefPrefs.setWelcomeDone(this@SettingsActivity, false)
+                            finish()
+                        }
+                    )
+                }
                 items(sections.size) { index ->
-                    SettingsCard(sections[index])
+                    SettingsCard(sections[index], cardSurface)
                 }
             }
         }
@@ -184,12 +230,12 @@ private class Section(
 )
 
 @Composable
-private fun SettingsCard(section: Section) {
+private fun SettingsCard(section: Section, containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHighest) {
     val colors = MaterialTheme.colorScheme
     val dark = colors.surface.luminance() < 0.5f
     val tint = if (dark) androidx.compose.ui.graphics.lerp(section.accent, Color.White, 0.6f) else section.accent
-    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(contentColor = colors.onSurface)) {
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(26.dp),
+        colors = CardDefaults.cardColors(containerColor = containerColor, contentColor = colors.onSurface)) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,

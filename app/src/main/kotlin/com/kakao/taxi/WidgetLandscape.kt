@@ -27,8 +27,35 @@ internal fun Context.widgetScene(art: BriefArt, options: SlideOptions, data: Wid
 internal fun Context.homeImage(art: BriefArt, options: SlideOptions, data: WidgetSky, expanded: Boolean) =
     widgetArtwork(art, options, data, if (expanded) WidgetSize(272, 112) else WidgetSize(164, 74), "Auto").first
 
+internal fun BriefArt.greetingLabel() = when (this) {
+    BriefArt.MORNING -> "Good morning"
+    BriefArt.AFTERNOON -> "Good afternoon"
+    BriefArt.EVENING -> "Good evening"
+    BriefArt.NIGHT -> "Good night"
+}
+
+internal fun BriefArt.sampleClock() = when (this) {
+    BriefArt.MORNING -> "8:45 AM"
+    BriefArt.AFTERNOON -> "1:15 PM"
+    BriefArt.EVENING -> "7:30 PM"
+    BriefArt.NIGHT -> "10:45 PM"
+}
+
+@androidx.annotation.DrawableRes
+internal fun BriefArt.greetingPillBackground() = when (this) {
+    BriefArt.MORNING -> R.drawable.brief_pill_morning
+    BriefArt.AFTERNOON -> R.drawable.brief_pill_afternoon
+    BriefArt.EVENING -> R.drawable.brief_pill_evening
+    BriefArt.NIGHT -> R.drawable.brief_pill_night
+}
+
 internal fun Context.widgetArtwork(
-    art: BriefArt, options: SlideOptions, data: WidgetSky, size: WidgetSize, mode: String
+    art: BriefArt,
+    options: SlideOptions,
+    data: WidgetSky,
+    size: WidgetSize,
+    mode: String,
+    clockOverride: String? = null
 ): Pair<Bitmap, String> {
     val w = size.width.toFloat()
     val h = size.height.toFloat()
@@ -37,7 +64,8 @@ internal fun Context.widgetArtwork(
     val bitmap = Bitmap.createBitmap((w * scale).toInt(), (h * scale).toInt(), Bitmap.Config.ARGB_8888)
     val c = Canvas(bitmap)
     c.scale(scale, scale)
-    val original = mode == "Original"
+    val original = mode == HomeChoice.ORIGINAL
+    val classic = mode == HomeChoice.CLASSIC
     val date = java.time.LocalDate.now()
     val day = date.format(java.time.format.DateTimeFormatter.ofPattern("EEE, MMM d"))
     val prefs = getSharedPreferences("brief", 0)
@@ -70,13 +98,14 @@ internal fun Context.widgetArtwork(
         color = Color.WHITE
         setShadowLayer(2f, 0f, 1f, 0xaa0b1c32.toInt())
     }
-    if (original) {
+    if (classic) {
+        // Classic Now Brief pill with time-synced circular icon & gradient artwork
         val ratio = 232f / 105f
         val height = minOf(h, w / ratio)
         val width = height * ratio
         val stacked = h - height >= 36
         if (stacked || w - width > 65) {
-            c.drawRoundRect(0f, 0f, w, h, radius, radius, Paint().apply { color = art.color })
+            c.drawRoundRect(0f, 0f, w, h, radius, radius, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = art.color })
             paint.textSize = minOf(18f, w * .085f)
             val space = if (stacked) w - 16 else w - width - 14
             val text = TextUtils.ellipsize(day, paint, space, TextUtils.TruncateAt.END).toString()
@@ -90,6 +119,53 @@ internal fun Context.widgetArtwork(
             draw(c)
         }
         return bitmap to art.title
+    }
+    if (original) {
+        // Exact Samsung One UI 7 Home screen Now Brief pill (00:31):
+        // Full pastel horizontal capsule with centered clock time over greeting ("08:45 AM / Good morning")
+        val pillRadius = minOf(w, h) / 2f
+        val gradientColors = when (art) {
+            BriefArt.MORNING -> intArrayOf(0xFFA2CEFF.toInt(), 0xFFC0E5FF.toInt(), 0xFFD4FBF2.toInt())
+            BriefArt.AFTERNOON -> intArrayOf(0xFFC8F3DA.toInt(), 0xFFE6F3CE.toInt(), 0xFFFCE6BC.toInt())
+            BriefArt.EVENING -> intArrayOf(0xFFC8BFFF.toInt(), 0xFFE5C5F6.toInt(), 0xFFFBD6D0.toInt())
+            BriefArt.NIGHT -> intArrayOf(0xFFA7BEFF.toInt(), 0xFFC1BFFF.toInt(), 0xFFDFD0FF.toInt())
+        }
+        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(0f, 0f, w, h * 0.25f, gradientColors, floatArrayOf(0f, 0.52f, 1f), Shader.TileMode.CLAMP)
+        }
+        c.drawRoundRect(RectF(0f, 0f, w, h), pillRadius, pillRadius, bgPaint)
+        val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1.2f
+            color = 0x88FFFFFF.toInt()
+        }
+        c.drawRoundRect(RectF(0.6f, 0.6f, w - 0.6f, h - 0.6f), pillRadius, pillRadius, borderPaint)
+
+        val clockText = clockOverride
+            ?: java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault()).format(java.util.Date())
+        val greetingLabel = art.greetingLabel()
+        val timePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFF28313D.toInt()
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create(Typeface.DEFAULT, 500, false)
+            textSize = minOf(h * 0.165f, w * 0.085f, 16f)
+        }
+        val greetPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFF0E1218.toInt()
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create(Typeface.DEFAULT, 700, false)
+            textSize = minOf(h * 0.24f, w * 0.12f, 22f)
+        }
+        val maxTextW = w * 0.82f
+        if (greetPaint.measureText(greetingLabel) > maxTextW) {
+            greetPaint.textSize = maxOf(11f, greetPaint.textSize * maxTextW / greetPaint.measureText(greetingLabel))
+        }
+        val safeGreeting = TextUtils.ellipsize(greetingLabel, greetPaint, maxTextW, TextUtils.TruncateAt.END).toString()
+        val timeY = h * 0.37f - (timePaint.ascent() + timePaint.descent()) / 2f
+        val greetY = h * 0.64f - (greetPaint.ascent() + greetPaint.descent()) / 2f
+        c.drawText(clockText, w / 2f, timeY, timePaint)
+        c.drawText(safeGreeting, w / 2f, greetY, greetPaint)
+        return bitmap to "$clockText, $greetingLabel"
     }
     c.clipPath(Path().apply { addRoundRect(0f, 0f, w, h, radius, radius, Path.Direction.CW) })
     widgetScene(art, options, data).draw(c, w, h, 0f)

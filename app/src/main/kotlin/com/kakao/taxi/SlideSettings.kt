@@ -2,8 +2,12 @@
 package com.kakao.taxi
 
 import android.Manifest
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
+import com.kakao.taxi.service.BriefArt
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -58,9 +62,17 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 
 @Composable
 internal fun SlideSettings() {
+    Card(Modifier.fillMaxWidth()) {
+        LockScreenWidgetOptions(showHeader = true)
+    }
+}
+
+@Composable
+internal fun LockScreenWidgetOptions(showHeader: Boolean = false) {
     val context = LocalContext.current
     var o by remember { mutableStateOf(SlideOptions.load(context)) }
     var expanded by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var preview by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var playing by remember { mutableStateOf(true) }
     var pending by remember { mutableStateOf<SlideKind?>(null) }
     val life = LocalLifecycleOwner.current
@@ -112,11 +124,24 @@ internal fun SlideSettings() {
             index = (current + 1) % slides.size
         }
     }
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+    val styles = listOf("Classic", "Landscape", "Glass", "Minimal")
+    Column(
+        Modifier.padding(
+            horizontal = if (showHeader) 14.dp else 18.dp,
+            vertical = 12.dp
+        ),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        if (showHeader || slides.size > 1) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Lock screen", Modifier.weight(1f).padding(start = 4.dp),
-                    style = MaterialTheme.typography.titleLarge)
+                if (showHeader) {
+                    Text("Lock screen", Modifier.weight(1f).padding(start = 4.dp),
+                        style = MaterialTheme.typography.titleLarge)
+                } else {
+                    Text("Live preview", Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 if (slides.size > 1) {
                     Text("${current + 1} / ${slides.size}", style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -126,34 +151,117 @@ internal fun SlideSettings() {
                     }
                 }
             }
-            WidgetPreview(o.style == "Glass", o.opacity, o.lockHeight) {
-                AndroidView(factory = { ImageView(it) }, modifier = Modifier.matchParentSize(),
-                    update = { it.setImageBitmap(background) })
-                Crossfade(slide, Modifier.matchParentSize(),
-                    animationSpec = if (motion) androidx.compose.animation.core.tween(280) else androidx.compose.animation.core.snap(),
-                    label = "Widget preview") { frame ->
-                    val bitmap = remember(scale, o.style, o.opacity, frame) { slideText(o, frame, scale) }
-                    AndroidView(factory = { ImageView(it) }, modifier = Modifier.fillMaxSize(),
-                        update = {
-                            it.setImageBitmap(bitmap)
-                            it.contentDescription = listOf(frame.title, frame.subtitle).joinToString(" ")
-                        })
-                }
-                if (motion) BriefBadgeMotion(art, Modifier.matchParentSize())
+        }
+        WidgetPreview(o.style == "Glass", o.opacity, o.lockHeight) {
+            AndroidView(factory = { ImageView(it) }, modifier = Modifier.matchParentSize(),
+                update = { it.setImageBitmap(background) })
+            Crossfade(slide, Modifier.matchParentSize(),
+                animationSpec = if (motion) androidx.compose.animation.core.tween(280) else androidx.compose.animation.core.snap(),
+                label = "Widget preview") { frame ->
+                val bitmap = remember(scale, o.style, o.opacity, frame) { slideText(o, frame, scale) }
+                AndroidView(factory = { ImageView(it) }, modifier = Modifier.fillMaxSize(),
+                    update = {
+                        it.setImageBitmap(bitmap)
+                        it.contentDescription = listOf(frame.title, frame.subtitle).joinToString(" ")
+                    })
             }
-            ToggleRow("Smart rotation", o.smart) { set(o.copy(smart = it)) }
-            if (o.smart) Text("Show timely cards first and skip repeated highlights.",
-                style = MaterialTheme.typography.bodySmall)
-            ToggleRow("Animate icon", o.motion) { set(o.copy(motion = it)) }
-            if (o.motion && !motion) Text("Motion is paused by your appearance or power settings.")
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                TextButton(onClick = { index = (current + 1) % slides.size }, enabled = slides.size > 1) {
-                    Text("Next card")
-                }
-                FilledTonalButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Done" else "Customize") }
+            if (motion) BriefBadgeMotion(art, Modifier.matchParentSize())
+        }
+        @Composable
+        fun StyleCard(style: String, modifier: Modifier) {
+            val selected = o.style == style
+            val colors = MaterialTheme.colorScheme
+            val option = remember(o, style) { o.copy(style = style) }
+            val previewBg = remember(scale, art, style, o.opacity, o.adaptive, o.cards) {
+                slideBackground(context, art, option, animated = false, scale = scale)
             }
-            AnimatedVisibility(expanded) {
-                Column {
+            val previewText = remember(scale, art, style, o.opacity, o.name) {
+                slideText(option, greeting(art, o.name), scale)
+            }
+            Surface(
+                modifier = modifier.selectable(selected, role = Role.RadioButton) {
+                    set(o.copy(style = style))
+                },
+                shape = RoundedCornerShape(18.dp),
+                color = if (selected) colors.secondaryContainer else colors.surface,
+                border = BorderStroke(
+                    if (selected) 2.dp else 1.dp,
+                    if (selected) colors.primary else colors.outlineVariant
+                )
+            ) {
+                Column(Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    val pillModifier = Modifier.fillMaxWidth().aspectRatio(384f / 104f)
+                    if (style == "Glass") {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(
+                                    Brush.linearGradient(
+                                        listOf(Color(0xFF253C76), Color(0xFF8482CF), Color(0xFFF5B19B))
+                                    )
+                                )
+                                .padding(horizontal = 6.dp, vertical = 7.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(pillModifier) {
+                                AndroidView(factory = { ImageView(it) }, modifier = Modifier.matchParentSize(),
+                                    update = { it.setImageBitmap(previewBg) })
+                                AndroidView(factory = { ImageView(it) }, modifier = Modifier.matchParentSize(),
+                                    update = { it.setImageBitmap(previewText) })
+                            }
+                        }
+                    } else {
+                        Box(Modifier.fillMaxWidth().padding(vertical = 7.dp), contentAlignment = Alignment.Center) {
+                            Box(pillModifier) {
+                                AndroidView(factory = { ImageView(it) }, modifier = Modifier.matchParentSize(),
+                                    update = { it.setImageBitmap(previewBg) })
+                                AndroidView(factory = { ImageView(it) }, modifier = Modifier.matchParentSize(),
+                                    update = { it.setImageBitmap(previewText) })
+                            }
+                        }
+                    }
+                    Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected, onClick = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text(style, style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+            }
+        }
+        BoxWithConstraints(Modifier.fillMaxWidth().selectableGroup()) {
+            val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+            val wide = maxWidth >= 110.dp + 180.dp * fontScale
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (wide) {
+                    styles.chunked(2).forEach { pair ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            pair.forEach { style -> StyleCard(style, Modifier.weight(1f)) }
+                        }
+                    }
+                } else {
+                    styles.forEach { style -> StyleCard(style, Modifier.fillMaxWidth()) }
+                }
+            }
+        }
+        Text(
+            "Lock-screen pill with time-of-day icon, colors, and rotating highlights.",
+            style = MaterialTheme.typography.bodySmall
+        )
+        OutlinedButton({ preview = true }, Modifier.fillMaxWidth()) { Text("Preview widget") }
+        ToggleRow("Smart rotation", o.smart) { set(o.copy(smart = it)) }
+        if (o.smart) Text("Show timely cards first and skip repeated highlights.",
+            style = MaterialTheme.typography.bodySmall)
+        ToggleRow("Animate icon", o.motion) { set(o.copy(motion = it)) }
+        if (o.motion && !motion) Text("Motion is paused by your appearance or power settings.")
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            TextButton(onClick = { index = (current + 1) % slides.size }, enabled = slides.size > 1) {
+                Text("Next card")
+            }
+            FilledTonalButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Done" else "Customize") }
+        }
+        AnimatedVisibility(expanded) {
+            Column {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("Pill height · ${o.lockHeight} dp", Modifier.weight(1f),
                         style = MaterialTheme.typography.titleMedium)
@@ -165,12 +273,6 @@ internal fun SlideSettings() {
                 Text("Width scales with height. Leave room around the pill in LockStar and move it above the media bar to avoid overlap.",
                     style = MaterialTheme.typography.bodySmall)
                 Spacer(Modifier.height(12.dp))
-                Text("Widget style")
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("Classic", "Landscape", "Glass", "Minimal").forEach { style ->
-                        FilterChip(o.style == style, { set(o.copy(style = style)) }, { Text(style) })
-                    }
-                }
                 Text("Background opacity · ${o.opacity}%")
                 Slider(o.opacity.toFloat(), { o = o.copy(opacity = it.toInt()) },
                     valueRange = 0f..100f, onValueChangeFinished = { set(o) })
@@ -278,10 +380,43 @@ internal fun SlideSettings() {
                         }
                     }
                 }
-                }
             }
         }
     }
+    if (preview) AlertDialog(
+        onDismissRequest = { preview = false },
+        title = { Text("Lock screen · ${o.style}") },
+        text = {
+            Column(
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                for (period in BriefArt.entries) {
+                    Text(when (period) {
+                        BriefArt.MORNING -> "Morning  ·  4 AM – Noon"
+                        BriefArt.AFTERNOON -> "Afternoon  ·  Noon – 5 PM"
+                        BriefArt.EVENING -> "Evening  ·  5 PM – 9 PM"
+                        BriefArt.NIGHT -> "Night  ·  9 PM – 4 AM"
+                    }, style = MaterialTheme.typography.titleSmall)
+                    val periodBg = remember(scale, period, o.style, o.opacity, o.adaptive, o.cards, motion) {
+                        slideBackground(context, period, o, motion, scale)
+                    }
+                    val periodText = remember(scale, period, o.style, o.opacity, o.name) {
+                        slideText(o, greeting(period, o.name), scale)
+                    }
+                    WidgetPreview(o.style == "Glass", o.opacity, o.lockHeight.coerceAtMost(64)) {
+                        AndroidView(factory = { ImageView(it) }, modifier = Modifier.matchParentSize(),
+                            update = { it.setImageBitmap(periodBg) })
+                        AndroidView(factory = { ImageView(it) }, modifier = Modifier.matchParentSize(),
+                            update = { it.setImageBitmap(periodText) })
+                        if (motion) BriefBadgeMotion(period, Modifier.matchParentSize())
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton({ preview = false }) { Text("Done") } }
+    )
 }
 
 @Composable

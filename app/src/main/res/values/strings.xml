@@ -1,6 +1,6 @@
 <!-- Modified by Gianeuz for Brief Insight (2026). See NOTICE. -->
 <resources>
-    <string name="brief_home_name">Home · Original or Landscape</string>
+    <string name="brief_home_name">Home · Classic, Original or Landscape</string>
     <string name="brief_widget_name">Rotating highlights</string>
     <string name="brief_widget_highlight">Now Brief. Get today’s highlight</string>
     <string name="app_name" translatable="false">Now Brief</string>
