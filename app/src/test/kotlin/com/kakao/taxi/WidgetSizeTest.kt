@@ -1,6 +1,8 @@
 // Modified by Gianeuz for Brief Insight (2026). See NOTICE.
 package com.kakao.taxi
 
+import android.appwidget.AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN as HOME
+import android.appwidget.AppWidgetProviderInfo.WIDGET_CATEGORY_KEYGUARD as LOCK
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -53,6 +55,21 @@ class WidgetSizeTest {
         assertEquals(45, lockPillHeight(45, 0))
         assertEquals(26, lockPillHeight(1, 99))
         assertEquals(90, lockPillHeight(120, 200))
+    }
+
+    @Test fun lockStarPlacementSurvivesMissingOptionsAfterBoot() {
+        val saved = resolveLockWidget(HOME, true, false, 0, false)
+        assertTrue(saved)
+        assertTrue(resolveLockWidget(HOME, false, false, 0, saved))
+        assertTrue(resolveLockWidget(0, false, false, 0, saved))
+        assertFalse(resolveLockWidget(HOME, false, false, 0, false))
+    }
+
+    @Test fun explicitHostSignalsOverrideRememberedPlacement() {
+        assertFalse(resolveLockWidget(HOME, true, true, 0, true))
+        assertFalse(resolveLockWidget(HOME, true, false, 1, true))
+        assertTrue(resolveLockWidget(LOCK, false, false, 0, false))
+        assertTrue(resolveLockWidget(LOCK or HOME, true, true, 1, false))
     }
 
     @Test fun autoRespondsToEitherAxis() {

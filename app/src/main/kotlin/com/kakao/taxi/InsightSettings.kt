@@ -1,12 +1,12 @@
 package com.kakao.taxi
 
+import com.kakao.taxi.ui.settings.SettingsDialog
+import com.kakao.taxi.ui.settings.SettingsAction
 import android.Manifest
 import android.content.Intent
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ExpandLess
@@ -160,14 +160,14 @@ private fun SharedDataPreview(options: AiOptions, enabled: Boolean, close: () ->
             }
         }
     }
-    AlertDialog(onDismissRequest = close, properties = privateDialog,
+    SettingsDialog(onDismissRequest = close, properties = privateDialog,
         title = { Text("Preview shared data") },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Personal request only. This preview stays on your device. Readings and weather can change before the next brief.")
                 if (preview == null) LinearProgressIndicator()
                 else Text(preview.orEmpty(), style = MaterialTheme.typography.bodySmall)
             }
         },
-        confirmButton = { TextButton(close) { Text("Close") } })
+        confirmButton = { SettingsAction(close) { Text("Close") } })
 }

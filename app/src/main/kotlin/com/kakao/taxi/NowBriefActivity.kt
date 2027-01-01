@@ -174,6 +174,16 @@ internal object BriefPager {
     fun nearest(position: Int, page: Int) =
         (page until size step count).minBy { abs(it - position) }
 
+    // Only the edge-to-edge Today feed pushes the shared header offscreen.
+    fun headerOffset(position: Int, fraction: Float): Float {
+        val neighbor = if (fraction < 0f) -1 else 1
+        return when {
+            page(position) == 0 -> neighbor - fraction
+            page(position + neighbor) == 0 -> -fraction
+            else -> 0f
+        }
+    }
+
     // Keep a neighbor on either side without jumping during a drag.
     fun recenter(position: Int) =
         if (position == 0 || position == size - 1) middle(page(position)) else position
@@ -327,27 +337,24 @@ fun NowBriefScreen(repo: NowBriefRepository, preferences: DataStoreRepository, i
                     )
                 } else {
                     val opening = rememberBriefOpening(edition, launchId)
-                    Column(
-                        Modifier
-                            .fillMaxSize()
-                            .samsungBriefBackdrop(palette, opening)
-                    ) {
-                        HorizontalPager(
-                            state = pager,
-                            userScrollEnabled = articleUrl == null && !editing && !locationPicker,
-                            modifier = Modifier.weight(1f).fillMaxWidth()
-                        ) { position ->
-                            val page = BriefPager.page(position)
-                            val isEdgeToEdgeFeed = page == 0 && !summary
-                            Column(
-                                Modifier
-                                    .fillMaxSize()
-                                    .then(
-                                        if (isEdgeToEdgeFeed) Modifier
-                                        else Modifier.systemBarsPadding().displayCutoutPadding()
+                    Scaffold(
+                        modifier = Modifier.fillMaxSize().samsungBriefBackdrop(palette, opening),
+                        containerColor = Color.Transparent,
+                        contentColor = colors.onSurface,
+                        contentWindowInsets = WindowInsets(0),
+                        topBar = {
+                            if (summary || currentPage != 0 || pager.isScrollInProgress) {
+                                Column(
+                                    Modifier.fillMaxWidth().offset {
+                                        val shift = if (summary) 0f else BriefPager.headerOffset(
+                                            pager.currentPage, pager.currentPageOffsetFraction
+                                        )
+                                        IntOffset((shift * pager.layoutInfo.pageSize).roundToInt(), 0)
+                                    }.windowInsetsPadding(
+                                        WindowInsets.systemBars.union(WindowInsets.displayCutout)
+                                            .only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
                                     )
-                            ) {
-                                if (!isEdgeToEdgeFeed) {
+                                ) {
                                     TopHeader(
                                         state.isLoading,
                                         locationLabel,
@@ -357,13 +364,36 @@ fun NowBriefScreen(repo: NowBriefRepository, preferences: DataStoreRepository, i
                                         onRefresh = ::refreshBrief,
                                         onThemeToggle = { scope.launch { preferences.setDarkOverride(!appDark) } }
                                     )
-                                    val updated = when (page) {
+                                    val settled = BriefPager.page(pager.settledPage)
+                                    val detail = if (settled == 0) BriefPager.page(pager.targetPage) else settled
+                                    val updated = when (detail) {
                                         1 -> state.weatherAt
                                         2 -> state.newsAt
                                         else -> 0L
                                     }
-                                    if (updated > 0L) Box(Modifier.padding(horizontal = 18.dp)) { UpdatedAt(updated) }
+                                    if (!summary || detail != 0) Box(Modifier.padding(horizontal = 18.dp)) {
+                                        UpdatedAt(updated, reserveLine = true)
+                                    }
                                 }
+                            }
+                        }
+                    ) { headerPadding ->
+                        HorizontalPager(
+                            state = pager,
+                            userScrollEnabled = articleUrl == null && !editing && !locationPicker,
+                            modifier = Modifier.fillMaxSize()
+                        ) { position ->
+                            val page = BriefPager.page(position)
+                            val isEdgeToEdgeFeed = page == 0 && !summary
+                            Column(
+                                Modifier
+                                    .fillMaxSize()
+                                    .then(
+                                        if (isEdgeToEdgeFeed) Modifier
+                                        else Modifier.padding(headerPadding).consumeWindowInsets(headerPadding)
+                                            .systemBarsPadding().displayCutoutPadding()
+                                    )
+                            ) {
                                 when (page) {
                                     0 -> {
                                         val content = rememberBriefContent(state, personalRefresh, edition)

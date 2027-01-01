@@ -17,13 +17,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -112,7 +107,6 @@ class SettingsActivity : ComponentActivity() {
             return
         }
 
-        var query by rememberSaveable { mutableStateOf("") }
         val sections = listOf(
             Section("Brief preferences", Icons.Rounded.Schedule, Color(0xFF2457A0)) {
                 com.kakao.taxi.ControlSettings()
@@ -145,29 +139,14 @@ class SettingsActivity : ComponentActivity() {
                 AboutSection()
             }
         )
-        val keywords = listOf(
-            "times schedule sleep weekend history priority priorities color accent animation speed data offline battery saver backup restore refresh budget haptic spotify weather motion",
-            "name language appearance dark theme motion wallpaper location",
-            "gemini key usage requests sharing insights personality",
-            "home widget rotation interval gradient opacity calendar",
-            "lock widget classic height preview customize smart rotation",
-            "travel tasks commute departure rain class reminders",
-            "health connect sleep steps","battery notification now bar background","update github","developer version license"
-        )
-        val matches = sections.filterIndexed { i, section ->
-            query.trim().split(" ").all { term -> (section.title + " " + keywords.getOrNull(i)).contains(term,true) }
-        }
-        val showPrimary = query.isBlank() || "content to include preview edition welcome greeting notification service".contains(query.trim(),true)
         val list = rememberLazyListState()
-        LaunchedEffect(query) { if (query.isNotBlank()) list.scrollToItem(0) }
         val scope = rememberCoroutineScope()
-        val focus = LocalFocusManager.current
         var menu by remember { mutableStateOf(false) }
 
         LaunchedEffect(initialDest) {
             if (initialDest == "routines") {
                 val idx = sections.indexOfFirst { it.title == "Routines & commute" }
-                if (idx >= 0) list.scrollToItem(idx + 2)
+                if (idx >= 0) list.scrollToItem(idx + 1)
             }
         }
 
@@ -176,7 +155,7 @@ class SettingsActivity : ComponentActivity() {
             dark -> Color(0xFF0E1016)
             else -> Color(0xFFF2F2F5)
         }
-        val cardSurface = if (dark) Color(0xFF17181E) else Color.White
+        val cardSurface = settingsSurface(dark)
 
         Scaffold(
             containerColor = bgColor,
@@ -202,11 +181,10 @@ class SettingsActivity : ComponentActivity() {
                                     tint = if (menu) MaterialTheme.colorScheme.primary
                                         else MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            SectionMenu(matches, menu, dark, cardSurface, onDismiss = { menu = false }) { index ->
+                            SectionMenu(sections, menu, dark, cardSurface, onDismiss = { menu = false }) { index ->
                                 menu = false
-                                focus.clearFocus()
                                 // The introductory settings occupy the first list item.
-                                scope.launch { list.scrollToItem(index + if (showPrimary) 2 else 1) }
+                                scope.launch { list.scrollToItem(index + 1) }
                             }
                         }
                     },
@@ -221,14 +199,7 @@ class SettingsActivity : ComponentActivity() {
                 contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                item("search") {
-                    OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
-                        placeholder = { Text("Search settings") }, shape = CircleShape,
-                        leadingIcon = { Icon(Icons.Rounded.Search,null) },
-                        trailingIcon = { if (query.isNotEmpty()) IconButton({ query = "" }) { Icon(Icons.Rounded.Close,"Clear") } })
-                }
-                if (!showPrimary && matches.isEmpty()) item { Text("No matching settings") }
-                if (showPrimary) item("now_brief_primary") {
+                item("now_brief_primary") {
                     NowBriefPrimarySettingsCards(
                         dark = dark,
                         onOpenContentToInclude = { showContentToInclude = true },
@@ -238,8 +209,8 @@ class SettingsActivity : ComponentActivity() {
                         }
                     )
                 }
-                items(matches.size, key = { matches[it].title }) { index ->
-                    SettingsCard(matches[index], cardSurface)
+                items(sections.size, key = { sections[it].title }) { index ->
+                    SettingsCard(sections[index], cardSurface)
                 }
             }
         }
@@ -378,26 +349,8 @@ internal fun ChoiceSetting(
     SettingRow(title = { Text(label) }, summary = {
         Text(selected, color = MaterialTheme.colorScheme.primary)
     }, onClick = { open = true })
-    if (open) AlertDialog(
-        onDismissRequest = { open = false },
-        title = { Text(label) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()).selectableGroup()) {
-                if (detail != null) Text(detail, Modifier.padding(bottom = 12.dp),
-                    style = MaterialTheme.typography.bodyMedium)
-                options.forEachIndexed { index, option ->
-                    Row(Modifier.fillMaxWidth().selectable(option == selected, role = Role.RadioButton) {
-                        open = false
-                        choose(index)
-                    }.heightIn(min = 50.dp), verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(option == selected, onClick = null)
-                        Text(option, Modifier.padding(start = 14.dp), style = MaterialTheme.typography.bodyLarge)
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton({ open = false }) { Text("Cancel") } }
-    )
+    if (open) SettingsChoiceDialog(label, options, options.indexOf(selected), detail,
+        close = { open = false }, choose = choose)
 }
 
 @Composable
@@ -484,34 +437,14 @@ fun HealthSourceSection(viewModel: SettingsViewModel) {
         }
     }
 
-    if (showDialog) {
-        AlertDialog(
-            onDismissRequest = { showDialog = false },
-            title = { Text("Health data source") },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState()).selectableGroup()) {
-                    options.forEach { (key, label) ->
-                        Row(
-                            Modifier.fillMaxWidth()
-                                .heightIn(min = 48.dp).selectable(mode == key, role = Role.RadioButton) {
-                                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                    viewModel.setHealthSourceMode(key)
-                                    showDialog = false
-                                }
-                                .padding(vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            RadioButton(selected = mode == key, onClick = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text(label)
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showDialog = false }) { Text("Close") }
-            }
-        )
+    if (showDialog) SettingsChoiceDialog(
+        label = "Health data source",
+        options = options.map { it.second },
+        selectedIndex = options.indexOfFirst { it.first == mode },
+        close = { showDialog = false }
+    ) { index ->
+        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        viewModel.setHealthSourceMode(options[index].first)
     }
 }
 
@@ -587,7 +520,7 @@ fun GeneralSection(viewModel: SettingsViewModel) {
     )
 
     if (showStealthDialog) {
-        AlertDialog(
+        SettingsDialog(
             onDismissRequest = { showStealthDialog = false },
             title = { Text("Enable stealth mode?") },
             text = {
@@ -597,11 +530,10 @@ fun GeneralSection(viewModel: SettingsViewModel) {
                     "Quick Settings panel (swipe down → edit tiles).\n\n" +
                     "You can turn this off again from this same Settings screen — " +
                     "use the Quick Settings tile to get back here.",
-                    Modifier.verticalScroll(rememberScrollState())
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
+                SettingsAction(onClick = {
                     performToggleHaptic(view, true)
                     viewModel.setStealthModeEnabled(true)
                     com.kakao.taxi.util.StealthHelper.setIconHidden(context, true)
@@ -609,7 +541,7 @@ fun GeneralSection(viewModel: SettingsViewModel) {
                 }) { Text("Enable") }
             },
             dismissButton = {
-                TextButton(onClick = { showStealthDialog = false }) { Text("Cancel") }
+                SettingsAction(onClick = { showStealthDialog = false }) { Text("Cancel") }
             }
         )
     }

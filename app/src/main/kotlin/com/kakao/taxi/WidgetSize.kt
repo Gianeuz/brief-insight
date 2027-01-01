@@ -2,6 +2,7 @@
 package com.kakao.taxi
 
 import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProviderInfo
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Bundle
@@ -68,10 +69,17 @@ internal val lockHeights = 26..90
 internal fun lockPillHeight(requested: Int, hostHeight: Int): Int =
     minOf(requested.coerceIn(lockHeights), hostHeight.takeIf { it > 0 } ?: lockHeights.last)
 
-internal fun Bundle.isLockWidget(): Boolean {
-    // Samsung's lock screen editor reports HOME_SCREEN, but omits One UI Home's
-    // launcher and grid options. Regular Samsung home widgets carry hsMode.
-    return getInt(AppWidgetManager.OPTION_APPWIDGET_HOST_CATEGORY) ==
-        android.appwidget.AppWidgetProviderInfo.WIDGET_CATEGORY_KEYGUARD ||
-        (containsKey("semWidgetSize") && !containsKey("hsMode") && getInt("semHostType") != 1)
+// LockStar can report HOME_SCREEN and lose its Samsung size hint on reboot.
+// Only explicit launcher options should override a remembered lock screen placement.
+internal fun resolveLockWidget(
+    category: Int,
+    hasSamsungSize: Boolean,
+    hasHomeMode: Boolean,
+    samsungHostType: Int,
+    remembered: Boolean
+): Boolean = when {
+    category and AppWidgetProviderInfo.WIDGET_CATEGORY_KEYGUARD != 0 -> true
+    hasHomeMode || samsungHostType == 1 -> false
+    hasSamsungSize -> true
+    else -> remembered
 }

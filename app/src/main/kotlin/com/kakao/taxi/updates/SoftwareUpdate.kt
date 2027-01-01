@@ -1,6 +1,7 @@
 // Modified by Gianeuz for Brief Insight (2026). See NOTICE.
 package com.kakao.taxi.updates
 
+import com.kakao.taxi.ui.settings.SettingsDialog
 import com.kakao.taxi.ui.settings.SectionDivider
 import com.kakao.taxi.ui.settings.SettingRow
 import com.kakao.taxi.ui.settings.SettingSwitch
@@ -10,8 +11,6 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -127,11 +126,11 @@ internal fun UpdateDialog(release: Release, close: () -> Unit) {
         context.persist { it[offeredAt] = System.currentTimeMillis() }
         close()
     }
-    AlertDialog(
+    SettingsDialog(
         onDismissRequest = { later() },
         title = { Text("Now Brief ${release.version} is available") },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Installed · " + BuildConfig.VERSION_NAME)
                 if (release.highlights.isNotEmpty()) {
                     Text("What’s new", style = MaterialTheme.typography.titleMedium)

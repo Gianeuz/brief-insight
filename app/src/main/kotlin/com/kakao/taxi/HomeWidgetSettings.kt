@@ -1,13 +1,13 @@
 // Modified by Gianeuz for Brief Insight (2026). See NOTICE.
 package com.kakao.taxi
 
+import com.kakao.taxi.ui.settings.SettingsDialog
+import com.kakao.taxi.ui.settings.SettingsAction
 import android.content.Context
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Remove
@@ -177,12 +177,12 @@ internal fun HomeWidgetOptions() {
         }
         WidgetEditor(choice)
     }
-    if (preview) AlertDialog(
+    if (preview) SettingsDialog(
         onDismissRequest = { preview = false },
         title = { Text(if (choice.rotate) "Rotating styles" else "Widget preview") },
         text = {
             val style = previewStyle(choice.layout, choice)
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+            Column(Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 for (period in BriefArt.entries) {
                     Text(period.scheduleLabel, style = MaterialTheme.typography.titleSmall)
@@ -192,7 +192,7 @@ internal fun HomeWidgetOptions() {
                 }
             }
         },
-        confirmButton = { TextButton({ preview = false }) { Text("Done") } }
+        confirmButton = { SettingsAction({ preview = false }) { Text("Done") } }
     )
 }
 

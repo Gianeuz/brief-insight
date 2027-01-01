@@ -1,6 +1,8 @@
 // Modified by Gianeuz for Brief Insight (2026). See NOTICE.
 package com.kakao.taxi
 
+import com.kakao.taxi.ui.settings.SettingsDialog
+import com.kakao.taxi.ui.settings.SettingsAction
 import android.Manifest
 import android.content.Intent
 import android.net.Uri
@@ -10,10 +12,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material3.*
@@ -66,11 +66,11 @@ internal fun WeatherLocationPicker(current: WeatherPlace?, close: () -> Unit, se
             }
         }
     }
-    AlertDialog(
+    SettingsDialog(
         onDismissRequest = close,
         title = { Text("Weather location") },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 current?.let { Text("Selected city · ${it.name}") }
                 Text("Search for a city without sharing your device location.", style = MaterialTheme.typography.bodyMedium)
                 OutlinedTextField(query, {
@@ -107,6 +107,6 @@ internal fun WeatherLocationPicker(current: WeatherPlace?, close: () -> Unit, se
                 Text("Approximate location is enough for weather.", style = MaterialTheme.typography.bodySmall)
             }
         },
-        confirmButton = { TextButton(close) { Text("Close") } }
+        confirmButton = { SettingsAction(close) { Text("Close") } }
     )
 }

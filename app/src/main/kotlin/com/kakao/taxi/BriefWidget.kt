@@ -10,6 +10,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Bundle
 import java.time.LocalDate
 import android.widget.RemoteViews
 import com.kakao.taxi.data.model.WeatherData
@@ -42,6 +43,24 @@ class BriefWidget : AppWidgetProvider() {
                 request = scope.launch { safely { sampleData(app) } }
         }
 
+        private fun placementKey(id: Int) = "lockWidget.$id"
+
+        private fun Bundle.isLockWidget(app: Context, id: Int): Boolean {
+            val prefs = app.getSharedPreferences("brief", 0)
+            val key = placementKey(id)
+            val remembered = prefs.getBoolean(key, false)
+            val lock = resolveLockWidget(
+                getInt(AppWidgetManager.OPTION_APPWIDGET_HOST_CATEGORY),
+                containsKey("semWidgetSize"), containsKey("hsMode"), getInt("semHostType"), remembered
+            )
+            if (lock != remembered) {
+                val edit = prefs.edit()
+                if (lock) edit.putBoolean(key, true) else edit.remove(key)
+                edit.apply()
+            }
+            return lock
+        }
+
         // Refresh the two animation layers independently without restarting card rotation.
         private var wakeJob: Job? = null
 
@@ -50,7 +69,7 @@ class BriefWidget : AppWidgetProvider() {
             wakeJob = scope.launch {
                 safely {
                     val manager = AppWidgetManager.getInstance(app)
-                    val locked = ids(app).filter { manager.getAppWidgetOptions(it).isLockWidget() }.toIntArray()
+                    val locked = ids(app).filter { manager.getAppWidgetOptions(it).isLockWidget(app, it) }.toIntArray()
                     if (locked.isEmpty() || !animationsEnabled(app) ||
                         !app.getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked) return@safely
                     val art = BriefArt.current()
@@ -224,7 +243,7 @@ class BriefWidget : AppWidgetProvider() {
             val textBudget = budget / (uniqueSlides.size + 1)
             ids.forEach { id ->
                 val bounds = manager.getAppWidgetOptions(id)
-                val lock = bounds.isLockWidget()
+                val lock = bounds.isLockWidget(app, id)
                 val height = lockPillHeight(o.lockHeight, bounds.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT))
                 val size = if (lock) slideViewport.copy(height = height) else bounds.widgetSize()
                 val scale = size.slideScale(metrics.density, textBudget)
@@ -279,10 +298,22 @@ class BriefWidget : AppWidgetProvider() {
                 BriefHomeWidget.refresh(context)
                 update(context)
             }
-            AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED,
-            AppWidgetManager.ACTION_APPWIDGET_OPTIONS_CHANGED -> update(context)
+            Intent.ACTION_BOOT_COMPLETED,
+            AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED -> update(context)
             else -> super.onReceive(context, intent)
         }
+    }
+
+    override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) {
+        // Capture the editor's placement hint before an asynchronous render re-reads the options.
+        options.isLockWidget(context, id)
+        update(context)
+    }
+
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        val edit = context.getSharedPreferences("brief", 0).edit()
+        appWidgetIds.forEach { edit.remove(placementKey(it)) }
+        edit.apply()
     }
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = update(context)

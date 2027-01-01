@@ -1,15 +1,15 @@
 // Modified by Gianeuz for Brief Insight (2026). See NOTICE.
 package com.kakao.taxi
 
+import com.kakao.taxi.ui.settings.SettingsDialog
+import com.kakao.taxi.ui.settings.SettingsAction
 import com.kakao.taxi.ui.settings.ChoiceSetting
 import com.kakao.taxi.ui.settings.SectionDivider
 import com.kakao.taxi.ui.settings.SettingRow
 import com.kakao.taxi.ui.settings.SettingSwitch
 import android.content.Intent
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -102,11 +102,11 @@ internal fun GeminiSettings() {
             if (saved) manageKey = true else editor = true
         })
     )
-    if (manageKey && saved) AlertDialog(
+    if (manageKey && saved) SettingsDialog(
         onDismissRequest = { manageKey = false },
         title = { Text("Gemini API key") },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
+            Column {
                 Text("Your key is encrypted on this device.", Modifier.padding(bottom = 8.dp))
                 TextButton({
                     manageKey = false
@@ -118,30 +118,30 @@ internal fun GeminiSettings() {
                 }
             }
         },
-        confirmButton = { TextButton({ manageKey = false }) { Text("Close") } }
+        confirmButton = { SettingsAction({ manageKey = false }) { Text("Close") } }
     )
     SectionDivider()
     PreferredNameField()
     SectionDivider()
     BriefLanguage()
     GeminiPreferences(mode)
-    if (deleting) AlertDialog(onDismissRequest = { deleting = false },
+    if (deleting) SettingsDialog(onDismissRequest = { deleting = false },
         title = { Text("Remove API key?") },
         text = { Text("This deletes the key from this device and switches future briefs to local summaries.") },
-        confirmButton = { TextButton({
+        confirmButton = { SettingsAction({
             deleting = false
             runAction("Key removed.") { Gemini.remove(c) }
         }) { Text("Remove") } },
-        dismissButton = { TextButton({ deleting = false }) { Text("Cancel") } })
+        dismissButton = { SettingsAction({ deleting = false }) { Text("Cancel") } })
     if (editor) {
         var draft by remember { mutableStateOf("") }
         var reveal by remember { mutableStateOf(false) }
         fun close() { if (!busy) { editor = false; error = "" } }
-        AlertDialog(onDismissRequest = { close() },
+        SettingsDialog(onDismissRequest = { close() },
             properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn),
             title = { Text(if (saved) "Replace Gemini key" else "Set up Gemini") },
             text = {
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("The test sends a short sample to Google. A successful test saves your key encrypted on this device and turns on Gemini.")
                     OutlinedTextField(draft, { draft = it.trim().take(513); error = "" },
                         modifier = Modifier.fillMaxWidth(), enabled = !busy, singleLine = true,
@@ -166,7 +166,7 @@ internal fun GeminiSettings() {
                     if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
                 }
             },
-            confirmButton = { Button({
+            confirmButton = { SettingsAction({
                 val value = draft
                 if (!validGeminiInput(value)) error = "Paste the complete key without spaces."
                 else runAction("Connected. Gemini will run on the next refresh.") {
@@ -174,7 +174,7 @@ internal fun GeminiSettings() {
                     Gemini.save(c, value, true)
                 }
             }, enabled = !busy && draft.isNotBlank()) { Text(if (busy) "Testing…" else "Test & enable") } },
-            dismissButton = { TextButton({ close() }, enabled = !busy) { Text("Cancel") } })
+            dismissButton = { SettingsAction({ close() }, enabled = !busy) { Text("Cancel") } })
     }
 }
 
@@ -246,10 +246,10 @@ private fun GeminiPreferences(mode: GeminiMode?) {
     SettingRow(title = { Text("Gemini usage today") },
         summary = { Text("%,d requests · %,d tokens · %,d cached replies".format(usage.requests, usage.tokens, usage.reused)) },
         onClick = { showUsage = true })
-    if (showUsage) AlertDialog(
+    if (showUsage) SettingsDialog(
         onDismissRequest = { showUsage = false },
         title = { Text("Gemini usage today") },
         text = { Text("Counts include tests and failed attempts on this device. Google reports token counts when available. Matching replies can be reused for 30 minutes. Requests may cost money.") },
-        confirmButton = { TextButton({ showUsage = false }) { Text("Done") } }
+        confirmButton = { SettingsAction({ showUsage = false }) { Text("Done") } }
     )
 }

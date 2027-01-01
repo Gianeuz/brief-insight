@@ -598,10 +598,9 @@ internal fun NowBriefPrimarySettingsCards(
     }
 
     if (showTerms) {
-        AlertDialog(
+        SettingsDialog(
             onDismissRequest = { showTerms = false },
-            shape = RoundedCornerShape(28.dp),
-            title = { Text("Privacy & terms", fontWeight = FontWeight.SemiBold) },
+            title = { Text("Privacy & terms") },
             text = {
                 Text(
                     "Brief Insight processes your calendar, health, tasks, routines, coupons, and photo moments locally on your device. " +
@@ -611,7 +610,7 @@ internal fun NowBriefPrimarySettingsCards(
                 )
             },
             confirmButton = {
-                TextButton(onClick = { showTerms = false }) { Text("Got it") }
+                SettingsAction(onClick = { showTerms = false }) { Text("Got it") }
             }
         )
     }
