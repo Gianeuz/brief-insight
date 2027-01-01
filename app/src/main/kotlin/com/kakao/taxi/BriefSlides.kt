@@ -110,10 +110,7 @@ internal fun BriefArt.motionLayer() = when (this) {
 
 // Match the icon viewport so the host can fit all three layers identically.
 private fun slideBitmap(scale: Float, draw: (Canvas) -> Unit): Bitmap {
-    val bitmap = Bitmap.createBitmap((slideViewport.width * scale).toInt(),
-        (slideViewport.height * scale).toInt(), Bitmap.Config.ARGB_8888)
-    val canvas = Canvas(bitmap)
-    canvas.scale(scale, scale)
+    val (bitmap, canvas) = slideViewport.rasterCanvas(scale)
     draw(canvas)
     return bitmap
 }
@@ -123,26 +120,27 @@ internal fun slideBackground(context: Context, art: BriefArt, o: SlideOptions, a
     drawSlideBackground(canvas, context, art, o, animated)
 }
 
-private fun drawSlideBackground(canvas: Canvas, context: Context, art: BriefArt, o: SlideOptions, animated: Boolean) {
-    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+internal fun drawSlideBackground(canvas: Canvas, context: Context, art: BriefArt, o: SlideOptions, animated: Boolean) {
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
     val minimal = o.style == "Minimal"
     val glass = o.style == "Glass"
     val (start, mid, end) = if (o.adaptive) {
         val a = context.getColor(android.R.color.system_accent1_600)
         val b = context.getColor(android.R.color.system_accent3_500)
         Triple(a, a, b)
-    } else when (art) {
-        BriefArt.MORNING -> Triple(0xff5b8ff7.toInt(), 0xff68bae8.toInt(), 0xff88d6c6.toInt())
-        BriefArt.AFTERNOON -> Triple(0xff6cb87d.toInt(), 0xff9ac27a.toInt(), 0xffc9be77.toInt())
-        BriefArt.EVENING -> Triple(0xff7d82e6.toInt(), 0xff9c78c4.toInt(), 0xff9e638d.toInt())
-        BriefArt.NIGHT -> Triple(0xff3754ba.toInt(), 0xff5950b8.toInt(), 0xff7a57b8.toInt())
+    } else {
+        val palette = context.resources.flowPalette(art)
+        Triple(palette[0] or Color.BLACK, palette[1] or Color.BLACK, palette[2] or Color.BLACK)
     }
     val alpha = o.opacity * 255 / 100
     if (o.style == "Landscape") {
         val layer = canvas.saveLayerAlpha(0f, 0f, 384f, 104f, alpha)
-        canvas.clipPath(Path().apply { addRoundRect(1f, 1f, 383f, 103f, 52f, 52f, Path.Direction.CW) })
+        if (canvas.isHardwareAccelerated) {
+            canvas.clipPath(Path().apply { addRoundRect(1f, 1f, 383f, 103f, 52f, 52f, Path.Direction.CW) })
+        }
         context.widgetScene(art, o, context.widgetSky(o)).draw(canvas, 384f, 104f, 0f)
         canvas.drawColor(0x57071630)
+        if (!canvas.isHardwareAccelerated) canvas.clearOutsideWidget(384f, 104f, 52f, inset = 1f)
         canvas.restoreToCount(layer)
     } else if (glass) {
         drawGlassCapsule(canvas, start, end, alpha)
@@ -164,7 +162,7 @@ private fun drawGlassCapsule(canvas: Canvas, start: Int, end: Int, alpha: Int) {
     if (alpha == 0) return
     val layer = canvas.saveLayerAlpha(0f, 0f, 384f, 104f, alpha)
     val bounds = RectF(2f, 2f, 382f, 102f)
-    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
     val clamp = Shader.TileMode.CLAMP
     fun tint(color: Int, opacity: Int) = Color.argb(opacity, Color.red(color), Color.green(color), Color.blue(color))
     fun capsule(shader: Shader, inset: Float = 0f, width: Float = 0f) {
@@ -202,7 +200,11 @@ private fun drawGlassCapsule(canvas: Canvas, start: Int, end: Int, alpha: Int) {
 }
 
 internal fun slideText(o: SlideOptions, slide: Slide, scale: Float) = slideBitmap(scale) { canvas ->
-    val paint = TextPaint(Paint.ANTI_ALIAS_FLAG)
+    drawSlideText(canvas, o, slide)
+}
+
+internal fun drawSlideText(canvas: Canvas, o: SlideOptions, slide: Slide) {
+    val paint = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG)
     val alpha = o.opacity * 255 / 100
     val glass = o.style == "Glass"
     paint.color = Color.WHITE
@@ -238,17 +240,15 @@ internal fun rotatingBackground(context: Context, art: BriefArt, options: SlideO
     val scale = size.renderScale(density, pixelBudget)
     val w = size.width.toFloat()
     val h = size.height.toFloat()
-    val image = Bitmap.createBitmap((w * scale).toInt(), (h * scale).toInt(), Bitmap.Config.ARGB_8888)
-    val canvas = Canvas(image)
-    canvas.scale(scale, scale)
+    val (image, canvas) = size.rasterCanvas(scale)
     val radius = minOf(w * .5f, h * .5f, if (size.roomy) 30f else 52f)
     val layer = canvas.save()
-    canvas.clipPath(Path().apply { addRoundRect(0f, 0f, w, h, radius, radius, Path.Direction.CW) })
     // Crop the capsule ends in design coordinates and draw directly at host resolution.
     canvas.scale(w / (384f - 104f), h / 104f)
     canvas.translate(-52f, 0f)
     drawSlideBackground(canvas, context, art, options, animated = true)
     canvas.restoreToCount(layer)
+    canvas.clearOutsideWidget(w, h, radius)
     val factor = minOf(w / 384f, h / 104f)
     if (!animate) {
         canvas.save()
@@ -259,7 +259,7 @@ internal fun rotatingBackground(context: Context, art: BriefArt, options: SlideO
     }
     val margin = (h - 104f * factor) / 2
     if (size.roomy && margin >= 30f) {
-        val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        val paint = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
             color = Color.WHITE
             textSize = minOf(17f, w / 12, margin * .46f)
             textAlign = Paint.Align.CENTER

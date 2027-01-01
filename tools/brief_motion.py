@@ -1,21 +1,24 @@
-"""Build transparent 25 fps animated icon layers from the existing SVG palette.
+"""Build transparent 60 fps animated icon layers from the existing SVG palette.
 
 Run after brief_vectors.py. Requires PyGObject with librsvg, and FFmpeg with
 libwebp_anim. Only the small badge is decoded during playback in System UI.
 """
 from math import cos, pi, sqrt
 from pathlib import Path
-from subprocess import Popen, PIPE
+from brief_webp import FPS, encode_webp
 import xml.etree.ElementTree as ET
 import gi
 
 gi.require_version("Rsvg", "2.0")
-from gi.repository import Rsvg
+gi.require_version("GdkPixbuf", "2.0")
+from gi.repository import GdkPixbuf, Rsvg
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "app/src/main/res/drawable-nodpi"
 OUT.mkdir(exist_ok=True)
-FPS, SIDE = 25, 312
+# A 104dp badge at xxxhdpi. Sample at twice the target on each axis so
+# thin glints and fractional translations have accurate alpha coverage.
+SIDE = 104 * 4
 
 
 def pulse(t, start, peak, release, end):
@@ -121,18 +124,16 @@ def encode(name, art, draw, seconds=4, side=SIDE, loops=0):
     ET.register_namespace("", "http://www.w3.org/2000/svg")
     defs = ''.join(ET.tostring(g, encoding="unicode") for g in svg.findall('{*}linearGradient')[1:])
     shapes = [ET.tostring(p, encoding="unicode") for p in svg.findall('{*}path')[1:]]
-    head = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{side}" height="{side}" viewBox="0 0 104 104">'
+    head = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{2 * side}" height="{2 * side}" viewBox="0 0 104 104">'
             f'<defs>{defs}<radialGradient id="glow"><stop stop-color="white"/>'
             '<stop offset="1" stop-color="white" stop-opacity="0"/></radialGradient></defs>')
-    with Popen(['ffmpeg', '-y', '-v', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgba',
-                '-s', f'{side}x{side}', '-r', str(FPS), '-i', '-', '-c:v', 'libwebp_anim',
-                '-lossless', '1', '-loop', str(loops), str(OUT / f'brief_motion_{name}.webp')], stdin=PIPE) as proc:
+    target = OUT / f"brief_motion_{name}.webp"
+    with encode_webp(target, side, side, seconds, loops) as stream:
         for frame in range(seconds * FPS):
             data = head + ''.join(draw(frame / FPS, shapes)) + '</svg>'
             pixels = Rsvg.Handle.new_from_data(data.encode()).get_pixbuf()
-            proc.stdin.write(pixels.get_pixels())
-    if proc.returncode:
-        raise RuntimeError(f"Could not encode {name}")
+            downsampled = pixels.scale_simple(side, side, GdkPixbuf.InterpType.BILINEAR)
+            stream.write(downsampled.get_pixels())
 
 
 if __name__ == "__main__":
@@ -140,4 +141,4 @@ if __name__ == "__main__":
         encode(period, period + "_greeting", draw)
     encode("stars", "night_highlight", stars)
     for period, draw in (("morning", sunrise), ("afternoon", clouds), ("evening", sunset), ("night", sunset)):
-        encode("lock_" + period, period + "_greeting", lock_intro(draw), seconds=6, side=208, loops=1)
+        encode("lock_" + period, period + "_greeting", lock_intro(draw), seconds=6, loops=1)

@@ -26,7 +26,10 @@ import androidx.compose.ui.res.colorResource
 import com.kakao.taxi.R
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 
@@ -136,8 +139,10 @@ internal fun BriefSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?
     val modifier = if (onCheckedChange == null) Modifier else Modifier.toggleable(
         checked, role = Role.Switch, onValueChange = onCheckedChange)
     Box(modifier.size(48.dp), contentAlignment = Alignment.Center) {
-        Box(Modifier.size(46.dp, 26.dp).background(track, CircleShape).padding(3.dp)) {
-            Box(Modifier.offset(x = offset).size(20.dp).background(Color.White, CircleShape))
+        Box(Modifier.size(46.dp, 26.dp)
+            .drawBehind { drawRoundRect(track, cornerRadius = CornerRadius(size.height / 2)) }
+            .padding(3.dp)) {
+            Box(Modifier.offset { IntOffset(offset.roundToPx(), 0) }.size(20.dp).background(Color.White, CircleShape))
         }
     }
 }

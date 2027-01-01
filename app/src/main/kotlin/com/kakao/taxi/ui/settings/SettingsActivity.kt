@@ -54,6 +54,7 @@ import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.kakao.taxi.BriefAppearance
 import com.kakao.taxi.BuildConfig
 import com.kakao.taxi.R
 import com.kakao.taxi.ui.theme.BriefTheme
@@ -75,7 +76,9 @@ class SettingsActivity : ComponentActivity() {
                 viewModel.darkOverride, viewModel.isOledThemeEnabled
             ) ?: return@setContent
             BriefTheme(dark, isOledTheme) {
-                SettingsScreen(dark = dark, oled = isOledTheme, initialDest = initialDest)
+                BriefAppearance {
+                    SettingsScreen(dark = dark, oled = isOledTheme, initialDest = initialDest)
+                }
             }
         }
     }

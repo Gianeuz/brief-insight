@@ -12,6 +12,22 @@ class WidgetSizeTest {
         }
     }
 
+    @Test fun fractionalDensityMatchesHostPixelRounding() {
+        val size = WidgetSize(164, 74)
+        val scale = size.renderScale(2.625f, 2_000_000)
+        assertEquals(WidgetSize(431, 194), size.rasterSize(scale))
+        assertEquals(431 * 194, size.pixelCount(scale))
+    }
+
+    @Test fun roundedLayersStayWithinTheirAllocation() {
+        for (size in listOf(slideViewport, WidgetSize(900, 44), WidgetSize(164, 74))) {
+            for (budget in listOf(40_000, 83_500, 115_200, 230_400, 2_000_000)) {
+                val scale = size.renderScale(4f, budget)
+                assertTrue(size.pixelCount(scale) in 1..budget)
+            }
+        }
+    }
+
     @Test fun slideResolutionFitsBothAxesWithoutStretching() {
         assertEquals(4f, slideViewport.slideScale(4f, 2_000_000), 0f)
         assertEquals(2f, WidgetSize(192, 180).slideScale(4f, 2_000_000), 0f)

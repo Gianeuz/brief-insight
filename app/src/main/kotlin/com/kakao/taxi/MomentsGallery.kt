@@ -34,7 +34,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
@@ -46,7 +46,6 @@ import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.math.PI
 import kotlin.math.cos
-import kotlin.math.roundToInt
 import kotlin.math.sin
 
 internal fun galleryPermission(): String =
@@ -102,14 +101,26 @@ internal class ScallopedCloudShape(
         val cy = size.height / 2f
         val rx = size.width / 2f * (1f - depth)
         val ry = size.height / 2f * (1f - depth)
-        val steps = 96
+        // Match the tangent of the scallop at both ends of every cubic, so
+        // the border stays smooth when magnified on high-density displays.
+        val steps = lobes * 6
+        val step = 2f * PI.toFloat() / steps
         val path = Path()
+        var outgoing = Offset.Zero
         for (i in 0..steps) {
-            val a = (i.toFloat() / steps) * (2f * PI.toFloat())
-            val wave = 1f + depth * cos(lobes * a + phaseRad)
-            val x = cx + rx * wave * cos(a)
-            val y = cy + ry * wave * sin(a)
-            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            val a = if (i == steps) 0f else i * step
+            val phase = lobes * a + phaseRad
+            val radius = 1f + depth * cos(phase)
+            val slope = -depth * lobes * sin(phase)
+            val x = cos(a)
+            val y = sin(a)
+            val point = Offset(cx + rx * radius * x, cy + ry * radius * y)
+            val tangent = Offset(rx * (slope * x - radius * y), ry * (slope * y + radius * x)) * (step / 3f)
+            if (i == 0) path.moveTo(point.x, point.y) else {
+                val incoming = point - tangent
+                path.cubicTo(outgoing.x, outgoing.y, incoming.x, incoming.y, point.x, point.y)
+            }
+            outgoing = point + tangent
         }
         path.close()
         return Outline.Generic(path)
@@ -135,32 +146,29 @@ internal class OrganicMomentBlobShape : Shape {
     }
 }
 
+private val momentBorder = 4.dp
+
 @Composable
-private fun rememberMomentBitmap(uri: Uri?, viewport: IntSize? = null): ImageBitmap? {
-    val context = LocalContext.current
-    val bitmap by produceState<ImageBitmap?>(null, uri, viewport) {
-        value = if (uri == null) null else withContext(Dispatchers.IO) {
-            runCatching {
-                val source = ImageDecoder.createSource(context.contentResolver, uri)
-                ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
-                    val width = info.size.width
-                    val height = info.size.height
-                    if (viewport == null) {
-                        decoder.setTargetSampleSize(maxOf(1, maxOf(width, height) / 540))
-                    } else {
-                        val scale = minOf(viewport.width.toFloat() / width, viewport.height.toFloat() / height)
-                        if (scale < 1f) {
-                            decoder.setTargetSize(
-                                (width * scale).roundToInt().coerceAtLeast(1),
-                                (height * scale).roundToInt().coerceAtLeast(1)
-                            )
-                        }
-                    }
-                }.asImageBitmap()
-            }.getOrNull()
-        }
+private fun rememberThumbnail(uri: Uri?, frame: DpSize): ImageBitmap? {
+    val viewport = with(LocalDensity.current) {
+        val inset = 2 * momentBorder.roundToPx()
+        IntSize(frame.width.roundToPx() - inset, frame.height.roundToPx() - inset)
     }
-    return bitmap
+    return rememberMomentBitmap(uri, viewport, PhotoUse.Medallion)
+}
+
+@Composable
+private fun rememberMomentBitmap(uri: Uri?, viewport: IntSize, use: PhotoUse): ImageBitmap? {
+    if (uri == null) return null
+    val resolver = LocalContext.current.contentResolver
+    // Never retain the previous photo when a slot changes URI.
+    return key(uri) {
+        produceState<ImageBitmap?>(null, viewport, use) {
+            value = withContext(Dispatchers.IO) {
+                runCatching { use.decode(ImageDecoder.createSource(resolver, uri), viewport) }.getOrNull()
+            }
+        }.value
+    }
 }
 
 /**
@@ -191,9 +199,12 @@ internal fun SamsungMemorableMomentsCollage(
     } else remember { mutableFloatStateOf(0f) }
 
     var previewIndex by remember { mutableStateOf<Int?>(null) }
-    val bmp0 = rememberMomentBitmap(photos.getOrNull(0)?.uri)
-    val bmp1 = rememberMomentBitmap(photos.getOrNull(1)?.uri)
-    val bmp2 = rememberMomentBitmap(photos.getOrNull(2)?.uri)
+    val heroSize = DpSize(216.dp, 198.dp)
+    val topSize = DpSize(104.dp, 104.dp)
+    val bottomSize = DpSize(114.dp, 114.dp)
+    val bmp0 = rememberThumbnail(photos.getOrNull(0)?.uri, heroSize)
+    val bmp1 = rememberThumbnail(photos.getOrNull(1)?.uri, topSize)
+    val bmp2 = rememberThumbnail(photos.getOrNull(2)?.uri, bottomSize)
 
     val topLeftShape = remember { ScallopedCloudShape(lobes = 7, depth = 0.085f, phaseRad = 0.3f) }
     val heroShape = remember { OrganicMomentBlobShape() }
@@ -213,8 +224,9 @@ internal fun SamsungMemorableMomentsCollage(
             bitmap = bmp0,
             fallbackKind = 0,
             modifier = Modifier
-                .size(width = 216.dp, height = 198.dp)
-                .offset(x = 4.dp, y = 4.dp + (floatPhase * 1.5f).dp)
+                .size(heroSize)
+                .offset(x = 4.dp, y = 4.dp)
+                .graphicsLayer { translationY = (floatPhase * 1.5f).dp.toPx() }
                 .clickable { if (hasGalleryAccess && photos.isNotEmpty()) previewIndex = 0 else onRequestGallery() }
         )
 
@@ -227,8 +239,8 @@ internal fun SamsungMemorableMomentsCollage(
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .padding(start = 10.dp, top = 4.dp)
-                .size(104.dp)
-                .offset(y = (-floatPhase * 2.5f).dp)
+                .size(topSize)
+                .graphicsLayer { translationY = (-floatPhase * 2.5f).dp.toPx() }
                 .clickable { if (hasGalleryAccess && photos.size > 1) previewIndex = 1 else onRequestGallery() }
         )
 
@@ -241,8 +253,8 @@ internal fun SamsungMemorableMomentsCollage(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(end = 8.dp, bottom = 4.dp)
-                .size(114.dp)
-                .offset(y = (floatPhase * 2.2f).dp)
+                .size(bottomSize)
+                .graphicsLayer { translationY = (floatPhase * 2.2f).dp.toPx() }
                 .clickable { if (hasGalleryAccess && photos.size > 2) previewIndex = 2 else onRequestGallery() }
         )
 
@@ -295,13 +307,14 @@ private fun MomentViewer(uri: Uri, thumbnail: ImageBitmap?, onClose: () -> Unit)
                 .clickable(onClickLabel = "Toggle photo controls") { showControls = !showControls },
             contentAlignment = Alignment.Center
         ) {
-            val photo = rememberMomentBitmap(uri, IntSize(constraints.maxWidth, constraints.maxHeight))
+            val photo = rememberMomentBitmap(uri, IntSize(constraints.maxWidth, constraints.maxHeight), PhotoUse.Viewer)
                 ?: thumbnail
             if (photo != null) {
                 Image(
                     bitmap = photo,
                     contentDescription = "Memorable moment",
-                    contentScale = ContentScale.Fit,
+                    contentScale = PhotoUse.Viewer.contentScale,
+                    filterQuality = FilterQuality.High,
                     modifier = Modifier.fillMaxSize()
                 )
             } else {
@@ -364,14 +377,15 @@ private fun MomentMedallion(
             .shadow(6.dp, shape, clip = false, ambientColor = Color(0x33202848), spotColor = Color(0x33202848))
             .clip(shape)
             .background(borderColor)
-            .padding(4.dp)
+            .padding(momentBorder)
             .clip(shape)
     ) {
         if (bitmap != null) {
             Image(
                 bitmap = bitmap,
                 contentDescription = "Today's moment",
-                contentScale = ContentScale.Crop,
+                contentScale = PhotoUse.Medallion.contentScale,
+                filterQuality = FilterQuality.High,
                 modifier = Modifier.fillMaxSize()
             )
         } else {

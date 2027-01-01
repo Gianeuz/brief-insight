@@ -25,6 +25,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -141,6 +142,29 @@ internal fun computeEnergyScore(
     )
 }
 
+// Follow the polar curve with cubic Béziers, matching the tangent at every join.
+private fun energyOutline(center: Offset, radius: Float): Path = Path().apply {
+    val lobes = 8
+    val amplitude = .088f
+    val segments = lobes * 8
+    val step = (2 * PI / segments).toFloat()
+    var previousControl = Offset.Zero
+    for (i in 0..segments) {
+        val angle = if (i == segments) 0f else i * step
+        val direction = Offset(cos(angle), sin(angle))
+        val r = radius * (1f + amplitude * cos(lobes * angle))
+        val slope = -radius * amplitude * lobes * sin(lobes * angle)
+        val point = center + direction * r
+        val tangent = (direction * slope + Offset(-direction.y, direction.x) * r) * (step / 3f)
+        if (i == 0) moveTo(point.x, point.y) else {
+            val control = point - tangent
+            cubicTo(previousControl.x, previousControl.y, control.x, control.y, point.x, point.y)
+        }
+        previousControl = point + tangent
+    }
+    close()
+}
+
 /**
  * Samsung Health Energy Score 8-lobed scalloped smiling cloud-blob mascot (00:20, 00:23, 00:57).
  */
@@ -150,8 +174,9 @@ internal fun SamsungEnergyBlobMascot(
     modifier: Modifier = Modifier.size(62.dp)
 ) {
     val motion = LocalBriefMotion.current
-    val bob by if (motion) {
-        rememberInfiniteTransition(label = "energyBlob").animateFloat(
+    val clock = if (motion) rememberInfiniteTransition(label = "energyBlob") else null
+    val bob by if (clock != null) {
+        clock.animateFloat(
             initialValue = -1.6f,
             targetValue = 1.6f,
             animationSpec = infiniteRepeatable(tween(2200, easing = FastOutSlowInEasing), RepeatMode.Reverse),
@@ -159,15 +184,15 @@ internal fun SamsungEnergyBlobMascot(
         )
     } else remember { mutableFloatStateOf(0f) }
 
-    val blinkCycle by if (motion) {
-        rememberInfiniteTransition(label = "blobBlink").animateFloat(
+    val blinkCycle = if (clock != null) {
+        clock.animateFloat(
             initialValue = 0f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(tween(4200, easing = LinearEasing)),
             label = "blink"
         )
     } else remember { mutableFloatStateOf(0f) }
-    val blinking = motion && blinkCycle in 0.92f..0.97f
+    val blinking by remember(blinkCycle) { derivedStateOf { blinkCycle.value in 0.92f..0.97f } }
 
     val (topColor, bottomColor) = when {
         score >= 80 -> Color(0xFF72C6FF) to Color(0xFF47A3F6)
@@ -176,62 +201,25 @@ internal fun SamsungEnergyBlobMascot(
         else -> Color(0xFFA7ACFA) to Color(0xFF7E84EA)
     }
 
-    Canvas(modifier.graphicsLayer { translationY = bob.dp.toPx() }) {
+    Spacer(modifier.graphicsLayer { translationY = bob.dp.toPx() }.drawWithCache {
         val cx = size.width / 2f
         val cy = size.height / 2f
-        val baseR = size.minDimension * 0.43f
-        val amp = 0.088f
-        val lobes = 8
-        val path = Path()
-        val steps = 112
-        for (i in 0..steps) {
-            val theta = (i.toFloat() / steps) * (2f * PI.toFloat())
-            val r = baseR * (1f + amp * cos(lobes * theta))
-            val x = cx + r * cos(theta)
-            val y = cy + r * sin(theta)
-            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-        }
-        path.close()
-
-        // Soft ambient drop shadow
-        drawCircle(
-            Brush.radialGradient(
-                listOf(bottomColor.copy(alpha = 0.25f), Color.Transparent),
-                Offset(cx, cy + baseR * 0.16f),
-                baseR * 1.18f
-            ),
-            baseR * 1.18f,
-            Offset(cx, cy + baseR * 0.16f)
+        val baseR = size.minDimension * .43f
+        val path = energyOutline(Offset(cx, cy), baseR)
+        val shadowCenter = Offset(cx, cy + baseR * .16f)
+        val shadow = Brush.radialGradient(
+            listOf(bottomColor.copy(alpha = .25f), Color.Transparent), shadowCenter, baseR * 1.18f
         )
-
-        // Main glossy 8-lobe cloud silhouette
-        drawPath(
-            path = path,
-            brush = Brush.radialGradient(
-                colors = listOf(Color.White.copy(alpha = 0.35f), topColor, bottomColor),
-                center = Offset(cx - baseR * 0.24f, cy - baseR * 0.28f),
-                radius = baseR * 1.55f
-            )
+        val fill = Brush.radialGradient(
+            colors = listOf(Color.White.copy(alpha = .35f), topColor, bottomColor),
+            center = Offset(cx - baseR * .24f, cy - baseR * .28f),
+            radius = baseR * 1.55f
         )
-
-        // Cute eyes & smile (Samsung Health Energy Score expression)
         val faceColor = Color(0xFF1A293B)
-        val eyeOffsetX = baseR * 0.24f
-        val eyeY = cy - baseR * 0.03f
-        val eyeR = baseR * 0.072f
-        if (blinking) {
-            drawLine(faceColor, Offset(cx - eyeOffsetX - eyeR, eyeY), Offset(cx - eyeOffsetX + eyeR, eyeY),
-                strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
-            drawLine(faceColor, Offset(cx + eyeOffsetX - eyeR, eyeY), Offset(cx + eyeOffsetX + eyeR, eyeY),
-                strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
-        } else {
-            drawCircle(faceColor, eyeR, Offset(cx - eyeOffsetX, eyeY))
-            drawCircle(faceColor, eyeR, Offset(cx + eyeOffsetX, eyeY))
-            // Tiny catchlights
-            drawCircle(Color.White.copy(alpha = 0.85f), eyeR * 0.32f, Offset(cx - eyeOffsetX - eyeR * 0.25f, eyeY - eyeR * 0.25f))
-            drawCircle(Color.White.copy(alpha = 0.85f), eyeR * 0.32f, Offset(cx + eyeOffsetX - eyeR * 0.25f, eyeY - eyeR * 0.25f))
-        }
-
+        val eyeOffsetX = baseR * .24f
+        val eyeY = cy - baseR * .03f
+        val eyeR = baseR * .072f
+        val smile = Stroke(width = 2.1.dp.toPx(), cap = StrokeCap.Round)
         // Cute mouth curve
         val mouthPath = Path().apply {
             val mw = baseR * 0.22f
@@ -244,8 +232,25 @@ internal fun SamsungEnergyBlobMascot(
                 quadraticTo(cx, my + baseR * 0.04f, cx + mw * 0.8f, my + baseR * 0.06f)
             }
         }
-        drawPath(mouthPath, faceColor, style = Stroke(width = 2.1.dp.toPx(), cap = StrokeCap.Round))
-    }
+        onDrawBehind {
+            if (size.isEmpty()) return@onDrawBehind
+            drawCircle(shadow, baseR * 1.18f, shadowCenter)
+            drawPath(path, fill)
+            val closed = blinking
+            repeat(2) { eye ->
+                val x = if (eye == 0) cx - eyeOffsetX else cx + eyeOffsetX
+                if (closed) {
+                    drawLine(faceColor, Offset(x - eyeR, eyeY), Offset(x + eyeR, eyeY),
+                        strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
+                } else {
+                    drawCircle(faceColor, eyeR, Offset(x, eyeY))
+                    drawCircle(Color.White.copy(alpha = .85f), eyeR * .32f,
+                        Offset(x - eyeR * .25f, eyeY - eyeR * .25f))
+                }
+            }
+            drawPath(mouthPath, faceColor, style = smile)
+        }
+    })
 }
 
 @Composable
@@ -1317,16 +1322,15 @@ internal fun SamsungTripleHeartRings(
     }
     val ringColors = listOf(Color(0xFF2EC951), Color(0xFF21A7FA), Color(0xFFFA4B7B))
 
-    Canvas(modifier) {
+    Spacer(modifier.drawWithCache {
         val unit = size.minDimension / 80f
         val stroke = Stroke(width = 6.2f * unit, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        val measure = PathMeasure()
-        ringColors.forEachIndexed { ring, color ->
+        val tracks = List(ringColors.size) { ring ->
             val r = 36f - ring * 8.6f
             val top = 40f - r
             val bottom = 40f + r
             val dip = 1.6f + ring * 1.4f
-            val track = Path().apply {
+            Path().apply {
                 moveTo(40f, top + dip)
                 cubicTo(40f + r * 0.48f, top - dip, 40f + r, top + r * 0.26f, 40f + r, 38f)
                 cubicTo(40f + r, 38f + r * 0.46f, 40f + r * 0.35f, bottom, 40f, bottom)
@@ -1335,12 +1339,21 @@ internal fun SamsungTripleHeartRings(
                 close()
                 transform(Matrix().apply { scale(unit, unit) })
             }
-            drawPath(track, color.copy(alpha = 0.20f), style = stroke)
-            measure.setPath(track, true)
-            val seg = Path()
-            val p = (animated[ring].value * entrance.ringProgress()).coerceIn(0f, 1f)
-            measure.getSegment(0f, measure.length * p, seg, true)
-            drawPath(seg, color, style = stroke)
         }
-    }
+        val measures = tracks.map { path -> PathMeasure().apply { setPath(path, true) } }
+        val segments = List(tracks.size) { Path() }
+        onDrawBehind {
+            val progress = entrance.ringProgress()
+            ringColors.forEachIndexed { ring, color ->
+                drawPath(tracks[ring], color.copy(alpha = .20f), style = stroke)
+                val p = (animated[ring].value * progress).coerceIn(0f, 1f)
+                val measure = measures[ring]
+                val segment = segments[ring]
+                segment.rewind()
+                if (measure.getSegment(0f, measure.length * p, segment)) {
+                    drawPath(segment, color, style = stroke)
+                }
+            }
+        }
+    })
 }

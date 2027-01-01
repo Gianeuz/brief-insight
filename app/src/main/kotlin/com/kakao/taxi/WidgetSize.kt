@@ -2,6 +2,8 @@
 package com.kakao.taxi
 
 import android.appwidget.AppWidgetManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.os.Bundle
 import android.util.SizeF
 import kotlin.math.roundToInt
@@ -11,14 +13,23 @@ internal data class WidgetSize(val width: Int, val height: Int) {
     val wide get() = width >= 210 && height < 105
     val roomy get() = height >= 130
 
-    fun renderScale(density: Float, pixelBudget: Int): Float =
-        minOf(density, sqrt(pixelBudget.toFloat() / (width * height)))
+    fun renderScale(density: Float, pixelBudget: Int): Float {
+        val scale = minOf(density, sqrt(pixelBudget.toFloat() / (width * height)))
+        if (pixelCount(scale) <= pixelBudget) return scale
+        // Rounding the two axes independently can push a capped layer over budget.
+        return minOf((width * scale).toInt() / width.toFloat(), (height * scale).toInt() / height.toFloat())
+    }
 
     fun slideScale(density: Float, pixelBudget: Int): Float =
         slideViewport.renderScale(density * minOf(width / 384f, height / 104f), pixelBudget)
 
-    // Leave unused text pixels available to the larger, full-bleed background.
-    fun pixelCount(scale: Float) = (width * scale).toInt() * (height * scale).toInt()
+    // Match Android's dp rounding. The shared budget must count the allocated pixels.
+    fun rasterSize(scale: Float) = WidgetSize(
+        (width * scale).roundToInt().coerceAtLeast(1),
+        (height * scale).roundToInt().coerceAtLeast(1)
+    )
+
+    fun pixelCount(scale: Float) = rasterSize(scale).let { it.width * it.height }
 
     fun expanded(mode: String) = when (mode) {
         "Compact" -> false
@@ -28,6 +39,15 @@ internal data class WidgetSize(val width: Int, val height: Int) {
 }
 
 internal val slideViewport = WidgetSize(384, 104)
+
+// Map the complete design viewport to the actual pixel edges, including fractional densities.
+internal fun WidgetSize.rasterCanvas(scale: Float): Pair<Bitmap, Canvas> {
+    val px = rasterSize(scale)
+    val bitmap = Bitmap.createBitmap(px.width, px.height, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    canvas.scale(px.width.toFloat() / width, px.height.toFloat() / height)
+    return bitmap to canvas
+}
 
 // Reserve headroom for the widget host and cap allocations on tablets.
 internal fun android.util.DisplayMetrics.widgetPixels() =

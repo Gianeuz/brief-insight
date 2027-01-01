@@ -1,0 +1,35 @@
+<!-- The three resting stops followed by the three moving stops, in sRGB. -->
+<resources>
+    <integer-array name="flow_morning">
+        <item>0x5b8ff7</item>
+        <item>0x68bae8</item>
+        <item>0x88d6c6</item>
+        <item>0x439cec</item>
+        <item>0x54b1db</item>
+        <item>0x62b8cf</item>
+    </integer-array>
+    <integer-array name="flow_afternoon">
+        <item>0x6cb87d</item>
+        <item>0x9ac27a</item>
+        <item>0xc9be77</item>
+        <item>0x37afa1</item>
+        <item>0x73bb89</item>
+        <item>0xa7c87a</item>
+    </integer-array>
+    <integer-array name="flow_evening">
+        <item>0x7d82e6</item>
+        <item>0x9c78c4</item>
+        <item>0x9e638d</item>
+        <item>0x686be2</item>
+        <item>0x8876d5</item>
+        <item>0xbc779e</item>
+    </integer-array>
+    <integer-array name="flow_night">
+        <item>0x3754ba</item>
+        <item>0x5950b8</item>
+        <item>0x7a57b8</item>
+        <item>0x265cbb</item>
+        <item>0x4242a8</item>
+        <item>0x5745aa</item>
+    </integer-array>
+</resources>
