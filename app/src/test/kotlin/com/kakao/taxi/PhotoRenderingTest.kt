@@ -1,6 +1,7 @@
 // Modified by Gianeuz for Brief Insight (2026). See NOTICE.
 package com.kakao.taxi
 
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.unit.IntSize
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -13,12 +14,21 @@ class PhotoRenderingTest {
         assertEquals(IntSize(832, 1109), PhotoUse.Medallion.decodeSize(camera, IntSize(832, 760)))
     }
 
-    @Test fun fullScreenFitsTheOriginalWithoutUpsampling() {
+    @Test fun viewerFitsTheOriginalWithoutUpsampling() {
         val screen = IntSize(1440, 3200)
         val camera = IntSize(4000, 3000)
         assertEquals(IntSize(1440, 1080), PhotoUse.Viewer.decodeSize(camera, screen))
         val small = IntSize(320, 240)
         for (use in PhotoUse.entries) assertEquals(small, use.decodeSize(small, screen))
+    }
+
+    @Test fun previewFitsTallPhotosAndDoesNotMagnifySmallOnes() {
+        val viewport = Size(960f, 1560f)
+        val scale = PhotoUse.Viewer.contentScale
+        assertEquals(1f, scale.computeScaleFactor(Size(320f, 240f), viewport).scaleX, 0f)
+        val portrait = scale.computeScaleFactor(Size(1080f, 2340f), viewport)
+        assertEquals(1560f, portrait.scaleY * 2340f, 0.01f)
+        assertEquals(portrait.scaleX, portrait.scaleY, 0f)
     }
 
     @Test fun veryLargeSourcesStayBounded() {

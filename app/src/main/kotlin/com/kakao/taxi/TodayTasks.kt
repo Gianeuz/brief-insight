@@ -59,6 +59,7 @@ internal fun List<ChecklistItem>.weeklyTasks(today: LocalDate): String? {
 
 @Composable
 internal fun TodayTasks(tasks: List<ChecklistItem>, agenda: Agenda, compact: Boolean) {
+    val feedback = androidx.compose.ui.platform.LocalView.current
     val prefs = LocalContext.current.routinePrefs
     var editing by rememberSaveable { mutableStateOf(false) }
     var expanded by rememberSaveable { mutableStateOf(false) }
@@ -81,6 +82,7 @@ internal fun TodayTasks(tasks: List<ChecklistItem>, agenda: Agenda, compact: Boo
                 Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).toggleable(done, role = Role.Checkbox) { checked ->
                     // Never write a stale snapshot over edits made in Settings.
                     if (prefs.items(Insight.Tasks) == tasks) {
+                        if (checked) feedback.briefTick()
                         val updated = tasks.toMutableList()
                         updated[index] = item.copy(progress = if (checked) 1 else 0)
                         prefs.edit {

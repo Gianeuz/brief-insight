@@ -17,7 +17,6 @@ internal enum class SlideKind(val label: String, val enabled: Boolean = false) {
 
 internal data class SlideOptions(
     val name: String = "",
-    val style: String = "Classic",
     val opacity: Int = 100,
     val adaptive: Boolean = false,
     val order: List<SlideKind> = SlideKind.entries,
@@ -39,7 +38,7 @@ internal data class SlideOptions(
         val edit = context.getSharedPreferences("brief", 0).edit()
         edit.putInt("lockHeight", lockHeight)
         edit.putBoolean("smartRotation", smart)
-        edit.putString("nickname", name.trim()).putString("style", style)
+        edit.putString("nickname", name.trim()).remove("style")
             .putInt("opacity", opacity).putBoolean("adaptive", adaptive)
             .putString("slideOrder", order.joinToString(",") { it.name })
             .putBoolean("animate_icon", motion)
@@ -60,7 +59,7 @@ internal data class SlideOptions(
                 p.getInt("duration_${it.name}", 5).takeIf { it in durations } ?: 5
             }
             return SlideOptions(p.getString("nickname", "").orEmpty(),
-                p.getString("style", "Classic")!!, p.getInt("opacity", 100),
+                p.getInt("opacity", 100),
                 p.getBoolean("adaptive", false), (saved + SlideKind.entries).distinct(), times,
                 p.getBoolean("animate_icon", true), p.getBoolean("smartRotation", true),
                 p.getInt("lockHeight", NOW_BAR_HEIGHT).coerceIn(lockHeights),
@@ -85,7 +84,7 @@ internal fun greeting(art: BriefArt, name: String): Slide {
 // The animated palettes contain the Classic colors. Keep the user's wallpaper palette intact.
 @androidx.annotation.DrawableRes
 internal fun SlideOptions.gradientResource(art: BriefArt, motionAllowed: Boolean): Int {
-    if (!motion || !motionAllowed || style != "Classic" || adaptive || opacity == 0) return 0
+    if (!motion || !motionAllowed || adaptive || opacity == 0) return 0
     return when (art) {
         BriefArt.MORNING -> R.drawable.brief_gradient_morning
         BriefArt.AFTERNOON -> R.drawable.brief_gradient_afternoon
@@ -122,8 +121,6 @@ internal fun slideBackground(context: Context, art: BriefArt, o: SlideOptions, a
 
 internal fun drawSlideBackground(canvas: Canvas, context: Context, art: BriefArt, o: SlideOptions, animated: Boolean) {
     val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
-    val minimal = o.style == "Minimal"
-    val glass = o.style == "Glass"
     val (start, mid, end) = if (o.adaptive) {
         val a = context.getColor(android.R.color.system_accent1_600)
         val b = context.getColor(android.R.color.system_accent3_500)
@@ -133,70 +130,14 @@ internal fun drawSlideBackground(canvas: Canvas, context: Context, art: BriefArt
         Triple(palette[0] or Color.BLACK, palette[1] or Color.BLACK, palette[2] or Color.BLACK)
     }
     val alpha = o.opacity * 255 / 100
-    if (o.style == "Landscape") {
-        val layer = canvas.saveLayerAlpha(0f, 0f, 384f, 104f, alpha)
-        if (canvas.isHardwareAccelerated) {
-            canvas.clipPath(Path().apply { addRoundRect(1f, 1f, 383f, 103f, 52f, 52f, Path.Direction.CW) })
-        }
-        context.widgetScene(art, o, context.widgetSky(o)).draw(canvas, 384f, 104f, 0f)
-        canvas.drawColor(0x57071630)
-        if (!canvas.isHardwareAccelerated) canvas.clearOutsideWidget(384f, 104f, 52f, inset = 1f)
-        canvas.restoreToCount(layer)
-    } else if (glass) {
-        drawGlassCapsule(canvas, start, end, alpha)
-    } else {
-        paint.shader = if (minimal) LinearGradient(0f, 0f, 384f, 80f, start, start, Shader.TileMode.CLAMP)
-        else LinearGradient(0f, 0f, 384f, 52f, intArrayOf(start, mid, end), floatArrayOf(0f, 0.52f, 1f), Shader.TileMode.CLAMP)
-        paint.alpha = alpha
-        canvas.drawRoundRect(RectF(1f, 1f, 383f, 103f), 52f, 52f, paint)
-    }
+    paint.shader = LinearGradient(0f, 0f, 384f, 52f, intArrayOf(start, mid, end),
+        floatArrayOf(0f, 0.52f, 1f), Shader.TileMode.CLAMP)
+    paint.alpha = alpha
+    canvas.drawRoundRect(RectF(1f, 1f, 383f, 103f), 52f, 52f, paint)
     if (!animated) context.getDrawable(art.badge)?.apply {
         setBounds(20, 20, 84, 84)
         draw(canvas)
     }
-}
-
-// RemoteViews receives a single transparent background. Composite the optical
-// layers together before applying opacity so the rim fades with the material.
-private fun drawGlassCapsule(canvas: Canvas, start: Int, end: Int, alpha: Int) {
-    if (alpha == 0) return
-    val layer = canvas.saveLayerAlpha(0f, 0f, 384f, 104f, alpha)
-    val bounds = RectF(2f, 2f, 382f, 102f)
-    val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
-    val clamp = Shader.TileMode.CLAMP
-    fun tint(color: Int, opacity: Int) = Color.argb(opacity, Color.red(color), Color.green(color), Color.blue(color))
-    fun capsule(shader: Shader, inset: Float = 0f, width: Float = 0f) {
-        paint.shader = shader
-        paint.style = if (width > 0f) Paint.Style.STROKE else Paint.Style.FILL
-        paint.strokeWidth = width
-        val edge = RectF(bounds).apply { inset(inset, inset) }
-        canvas.drawRoundRect(edge, edge.height() / 2, edge.height() / 2, paint)
-    }
-    // A cool, translucent core keeps white type legible across wallpapers.
-    capsule(LinearGradient(0f, 0f, 0f, 104f, intArrayOf(
-        0x54142640, 0x78102139, 0x8D0C1A34.toInt(), 0x660D203B, 0x422C415E
-    ), floatArrayOf(0f, .26f, .61f, .91f, 1f), clamp))
-    capsule(LinearGradient(0f, 15f, 384f, 92f, tint(start, 66), tint(end, 62), clamp))
-    // Diffuse reflections along opposing edges and a soft inner shadow.
-    capsule(LinearGradient(0f, 0f, 9f, 104f, intArrayOf(
-        0x86FFFFFF.toInt(), 0x30FFFFFF, 0x04FFFFFF, 0x00152139, 0x2213223E, 0x65DBF2FF
-    ), floatArrayOf(0f, .12f, .38f, .68f, .84f, 1f), clamp))
-    val edgeLight = LinearGradient(0f, 0f, 0f, 104f,
-        intArrayOf(0x80FFFFFF.toInt(), 0x20C3F2FF, 0x2C101D38, 0x83F1FDFF.toInt()),
-        floatArrayOf(0f, .32f, .68f, 1f), clamp)
-    for (i in 0..7) {
-        paint.alpha = 15 + i * 6
-        val band = 9f - i
-        capsule(edgeLight, band / 2f, band)
-    }
-    paint.alpha = 255
-    // Mirror the brightest highlights across the diagonal of the curved lip.
-    capsule(LinearGradient(24f, 0f, 360f, 104f, intArrayOf(
-        0xFAFFFFFF.toInt(), 0xB8F2FFFF.toInt(), 0x39FFFFFF, 0x18CDDCFF,
-        0x65C3EDFF, 0xF4FFFFFF.toInt(), 0xA6F4FCFF.toInt()
-    ), floatArrayOf(0f, .12f, .35f, .53f, .72f, .91f, 1f), clamp), width = 1.7f)
-    capsule(LinearGradient(0f, 0f, 0f, 104f, 0x46FFFFFF, 0x47243C59, clamp), 2.4f, .7f)
-    canvas.restoreToCount(layer)
 }
 
 internal fun slideText(o: SlideOptions, slide: Slide, scale: Float) = slideBitmap(scale) { canvas ->
@@ -206,10 +147,9 @@ internal fun slideText(o: SlideOptions, slide: Slide, scale: Float) = slideBitma
 internal fun drawSlideText(canvas: Canvas, o: SlideOptions, slide: Slide) {
     val paint = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG)
     val alpha = o.opacity * 255 / 100
-    val glass = o.style == "Glass"
     paint.color = Color.WHITE
-    paint.setShadowLayer(if (alpha < 180) 4f else if (glass) 2.8f else 1.6f, 0f, 1f,
-        if (alpha < 180 || glass) 0xaa12233e.toInt() else 0x3012233e)
+    paint.setShadowLayer(if (alpha < 180) 4f else 1.6f, 0f, 1f,
+        if (alpha < 180) 0xaa12233e.toInt() else 0x3012233e)
     fun line(value: String, y: Float, size: Float, weight: Int, centered: Boolean) {
         paint.typeface = Typeface.create(Typeface.DEFAULT, weight, false)
         paint.textSize = size

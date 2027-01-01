@@ -8,7 +8,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.*
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import kotlin.math.roundToInt
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -23,13 +30,16 @@ import com.kakao.taxi.ui.theme.currentPeriod
 internal data class HomeChoice(
     val primary: String = ORIGINAL,
     val both: Boolean = false,
-    val rotate: Boolean = false
+    val rotate: Boolean = false,
+    val seconds: Int = DEFAULT_SECONDS
 ) {
+    val intervalMillis get() = seconds * 1000
+    val durationLabel get() = if (seconds == 1) "1 second" else "$seconds seconds"
     val layout get() = if (both && rotate) ROTATE else primary
     val other get() = if (primary == CLASSIC) ORIGINAL else CLASSIC
 
     fun toggle(style: String) = when {
-        both -> HomeChoice(if (style == primary) other else primary)
+        both -> copy(primary = if (style == primary) other else primary, both = false, rotate = false)
         style == primary -> this
         else -> copy(both = true, rotate = true)
     }
@@ -39,22 +49,28 @@ internal data class HomeChoice(
         const val CLASSIC = "Classic"
         const val ROTATE = "Rotate"
 
-        fun fromSaved(layout: String?, both: Boolean = false, rotate: Boolean = false) =
-            HomeChoice(if (layout == CLASSIC) CLASSIC else ORIGINAL, both, both && rotate)
+        const val DEFAULT_SECONDS = 10
+        val intervals = 1..60
+
+        fun fromSaved(layout: String?, both: Boolean = false, rotate: Boolean = false,
+                      seconds: Int = DEFAULT_SECONDS) =
+            HomeChoice(if (layout == CLASSIC) CLASSIC else ORIGINAL, both, both && rotate,
+                seconds.takeIf { it in intervals } ?: DEFAULT_SECONDS)
     }
 }
 
 internal fun Context.homeChoice() = getSharedPreferences("brief", 0).let {
     HomeChoice.fromSaved(it.getString("homeLayout", null), it.getBoolean("homeBoth", false),
-        it.getBoolean("homeRotate", false))
+        it.getBoolean("homeRotate", false), it.getInt("homeRotationSeconds", HomeChoice.DEFAULT_SECONDS))
 }
 
 @Composable
-internal fun previewStyle(mode: String, first: String = HomeChoice.CLASSIC): String {
+internal fun previewStyle(mode: String, choice: HomeChoice): String {
     if (mode != HomeChoice.ROTATE) return mode
-    val style by produceState(first, first) {
+    val style by produceState(choice.primary, choice) {
+        value = choice.primary
         while (true) {
-            kotlinx.coroutines.delay(10_000L)
+            kotlinx.coroutines.delay(choice.intervalMillis.toLong())
             value = HomeChoice(value).other
         }
     }
@@ -88,7 +104,8 @@ internal fun HomeWidgetOptions() {
         choice = value
         context.getSharedPreferences("brief", 0).edit()
             .putString("homeLayout", value.primary).putBoolean("homeBoth", value.both)
-            .putBoolean("homeRotate", value.rotate).remove("landscapeSize").apply()
+            .putBoolean("homeRotate", value.rotate).putInt("homeRotationSeconds", value.seconds)
+            .remove("landscapeSize").apply()
         BriefHomeWidget.refresh(context)
     }
     Column(Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
@@ -135,22 +152,36 @@ internal fun HomeWidgetOptions() {
             Column(Modifier.weight(1f).padding(end = 12.dp)) {
                 Text("Rotate styles", style = MaterialTheme.typography.titleMedium)
                 Text(when {
-                    !choice.both -> "Select both styles to switch every 10 seconds."
-                    choice.rotate -> "Switches every 10 seconds."
+                    !choice.both -> "Select both styles to rotate."
+                    choice.rotate -> "Switches every ${choice.durationLabel}."
                     choice.primary == HomeChoice.CLASSIC -> "Paused on Classic icon."
                     else -> "Paused on Original."
                 }, style = MaterialTheme.typography.bodySmall)
             }
             Switch(checked = choice.rotate, onCheckedChange = null, enabled = choice.both)
         }
+        RotationInterval(choice.seconds) { save(choice.copy(seconds = it)) }
         OutlinedButton({ preview = true }, Modifier.fillMaxWidth()) { Text("Preview widget") }
+        var appearance by rememberSaveable { mutableStateOf(false) }
+        TextButton({ appearance = !appearance }, Modifier.fillMaxWidth()) {
+            Text(if (appearance) "Hide appearance" else "Widget appearance")
+        }
+        if (appearance) {
+            val styles = listOf("Time of day","Ocean","Orchid","Peach")
+            Text("Gradient",style=MaterialTheme.typography.titleSmall)
+            BriefChoices(styles,styles[BriefControls.number("gradient",0)]) {
+                context.controls.edit().putInt("gradient",it).apply()
+                BriefHomeWidget.refresh(context)
+            }
+            NumberControl("Background opacity","widgetOpacity",100,listOf(0,25,50,75,100),"%")
+        }
         WidgetEditor(choice)
     }
     if (preview) AlertDialog(
         onDismissRequest = { preview = false },
         title = { Text(if (choice.rotate) "Rotating styles" else "Widget preview") },
         text = {
-            val style = previewStyle(choice.layout, choice.primary)
+            val style = previewStyle(choice.layout, choice)
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 for (period in BriefArt.entries) {
@@ -163,6 +194,36 @@ internal fun HomeWidgetOptions() {
         },
         confirmButton = { TextButton({ preview = false }) { Text("Done") } }
     )
+}
+
+@Composable
+private fun RotationInterval(seconds: Int, onSave: (Int) -> Unit) {
+    val range = HomeChoice.intervals
+    var draft by remember(seconds) { mutableIntStateOf(seconds) }
+    val label = if (draft == 1) "1 second" else "$draft seconds"
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Switch interval", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+        Text(label, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall)
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        IconButton({ onSave(draft - 1) }, enabled = draft > range.first) {
+            Icon(Icons.Rounded.Remove, "Decrease by one second")
+        }
+        Slider(
+            value = draft.toFloat(),
+            onValueChange = { draft = it.roundToInt() },
+            onValueChangeFinished = { onSave(draft) },
+            valueRange = range.first.toFloat()..range.last.toFloat(),
+            steps = range.last - range.first - 1,
+            modifier = Modifier.weight(1f).semantics {
+                contentDescription = "Switch interval"
+                stateDescription = label
+            }
+        )
+        IconButton({ onSave(draft + 1) }, enabled = draft < range.last) {
+            Icon(Icons.Rounded.Add, "Increase by one second")
+        }
+    }
 }
 
 @Composable

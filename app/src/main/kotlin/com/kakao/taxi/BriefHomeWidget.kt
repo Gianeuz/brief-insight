@@ -14,18 +14,12 @@ import android.util.TypedValue
 import android.widget.RemoteViews
 import com.kakao.taxi.service.BriefArt
 import java.time.ZonedDateTime
+import kotlinx.coroutines.launch
 
 internal const val ACTION_HOME_WIDGET_TIME_SYNC = "com.kakao.taxi.action.HOME_WIDGET_TIME_SYNC"
 
 internal fun nextBriefPeriodMillis(now: ZonedDateTime): Long {
-    val boundaries = listOf(4, 12, 17, BriefArt.NIGHT_START)
-    val nextHour = boundaries.firstOrNull { it > now.hour }
-    val target = if (nextHour != null) {
-        now.withHour(nextHour).withMinute(0).withSecond(0).withNano(0)
-    } else {
-        now.plusDays(1).withHour(boundaries.first()).withMinute(0).withSecond(0).withNano(0)
-    }
-    return target.toInstant().toEpochMilli()
+    return BriefControls.schedule.next(now)
 }
 
 class WeatherWidget : BriefHomeWidget()
@@ -55,7 +49,9 @@ open class BriefHomeWidget : AppWidgetProvider() {
                 alarm.cancel(pending)
                 return
             }
-            val triggerAt = nextBriefPeriodMillis(ZonedDateTime.now())
+            val nextPeriod = nextBriefPeriodMillis(ZonedDateTime.now())
+            val calendar = app.widgetChoices.all.values.any { it.toString().startsWith("Next event|") }
+            val triggerAt = if (calendar) minOf(nextPeriod,System.currentTimeMillis()+15*60000L) else nextPeriod
             runCatching {
                 alarm.setAndAllowWhileIdle(AlarmManager.RTC, triggerAt, pending)
             }.onFailure {
@@ -63,18 +59,34 @@ open class BriefHomeWidget : AppWidgetProvider() {
             }
         }
 
-        fun refresh(context: Context) {
+        fun refresh(context: Context) = refreshAll(context, null)
+
+        private fun refreshAll(context: Context, event: List<String>?) {
             val manager = AppWidgetManager.getInstance(context)
             providers.forEach { type ->
                 val ids = manager.getAppWidgetIds(ComponentName(context, type))
-                if (ids.isNotEmpty()) render(context, manager, ids, type)
+                if (ids.isNotEmpty()) render(context, manager, ids, type, event)
             }
             scheduleTimeSync(context)
         }
 
-        private fun render(context: Context, manager: AppWidgetManager, ids: IntArray, type: Class<*>) {
+        private val events = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+        private fun loadNextEvent(context: Context,id: Int,type: Class<*>) {
+            val c = context.applicationContext
+            events.launch {
+                val label = c.nextEventLines()
+                if (c.widgetChoice(id).mode == "Next event") {
+                    val manager = AppWidgetManager.getInstance(c)
+                    if (id in manager.getAppWidgetIds(ComponentName(c,type)))
+                        render(c,manager,intArrayOf(id),type,label)
+                }
+            }
+        }
+
+        private fun render(context: Context, manager: AppWidgetManager, ids: IntArray, type: Class<*>,
+                           event: List<String>? = null) {
             val options = SlideOptions.load(context)
-            val data = context.widgetSky(options)
+            val data = context.widgetSky(options).copy(event = event)
             val art = BriefArt.current()
             val home = context.homeChoice()
             val default = when (type) {
@@ -84,7 +96,12 @@ open class BriefHomeWidget : AppWidgetProvider() {
             }
             ids.forEach { id ->
                 val choice = context.widgetChoice(id)
-                val mode = choice.resolved(default)
+                val configured = choice.resolved(default)
+                val mode = if (configured == HomeChoice.ROTATE && context.pauseHomeRotation()) home.primary else configured
+                if (mode == "Next event" && event == null) {
+                    loadNextEvent(context, id, type)
+                    return@forEach
+                }
                 val open = PendingIntent.getActivity(context, id, Intent(context, NowBriefActivity::class.java)
                     .setAction("${context.packageName}.widget.$id")
                     .putExtra(WIDGET_PAGE, choice.page).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP),
@@ -96,7 +113,7 @@ open class BriefHomeWidget : AppWidgetProvider() {
                         val clockDp = minOf(size.height * 0.175f, size.width * 0.085f, 15f).coerceAtLeast(10f)
                         val greetDp = minOf(size.height * 0.25f, size.width * 0.115f, 21f).coerceAtLeast(12f)
                         RemoteViews(context.packageName, R.layout.brief_home_greeting).apply {
-                            setInt(R.id.brief_home_container, "setBackgroundResource", art.greetingPillBackground())
+                            setImageViewBitmap(R.id.home_gradient,art.backgroundBitmap(size))
                             setTextViewTextSize(R.id.brief_home_clock, TypedValue.COMPLEX_UNIT_DIP, clockDp)
                             setTextViewText(R.id.brief_home_greeting, greetingLabel)
                             setTextViewTextSize(R.id.brief_home_greeting, TypedValue.COMPLEX_UNIT_DIP, greetDp)
@@ -114,12 +131,29 @@ open class BriefHomeWidget : AppWidgetProvider() {
                 }
                 val views = if (mode == HomeChoice.ROTATE) {
                     RemoteViews(context.packageName, R.layout.brief_home_rotate).apply {
+                        setInt(R.id.home_flipper, "setFlipInterval", home.intervalMillis)
                         removeAllViews(R.id.home_flipper)
                         addView(R.id.home_flipper, styleView(home.primary))
                         addView(R.id.home_flipper, styleView(home.other))
                     }
                 } else styleView(mode)
                 manager.updateAppWidget(id, views)
+            }
+        }
+    }
+
+    // Keep the broadcast alive while reading the calendar off the main thread.
+    private fun withCalendar(context: Context, draw: (List<String>?) -> Unit) {
+        if (context.widgetChoices.all.values.none { it.toString().startsWith("Next event|") }) {
+            draw(null)
+            return
+        }
+        val pending = goAsync()
+        events.launch {
+            try {
+                draw(context.nextEventLines())
+            } finally {
+                pending?.finish()
             }
         }
     }
@@ -131,7 +165,7 @@ open class BriefHomeWidget : AppWidgetProvider() {
             Intent.ACTION_TIMEZONE_CHANGED,
             Intent.ACTION_DATE_CHANGED,
             Intent.ACTION_BOOT_COMPLETED,
-            Intent.ACTION_MY_PACKAGE_REPLACED -> refresh(context)
+            Intent.ACTION_MY_PACKAGE_REPLACED -> withCalendar(context) { refreshAll(context, it) }
             else -> super.onReceive(context, intent)
         }
     }
@@ -146,12 +180,12 @@ open class BriefHomeWidget : AppWidgetProvider() {
     }
 
     override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) {
-        render(context, manager, intArrayOf(id), javaClass)
+        withCalendar(context) { render(context, manager, intArrayOf(id), javaClass, it) }
         scheduleTimeSync(context)
     }
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
-        render(context, manager, ids, javaClass)
+        withCalendar(context) { render(context, manager, ids, javaClass, it) }
         scheduleTimeSync(context)
         BriefWidget.refresh(context)
     }

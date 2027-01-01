@@ -16,7 +16,7 @@ internal val LocalBriefMotion = compositionLocalOf { true }
 internal val LocalWallpaper = compositionLocalOf { false }
 
 internal fun Context.motionAllowed() =
-    !getSharedPreferences("brief", 0).getBoolean("reduceMotion", false) &&
+    !BriefControls.saver && !getSharedPreferences("brief", 0).getBoolean("reduceMotion", false) &&
         !getSystemService(PowerManager::class.java).isPowerSaveMode && ValueAnimator.areAnimatorsEnabled()
 
 // Keep the exact mode value (e.g. 119.88 Hz) for Android 12/13. Leave standard
@@ -31,7 +31,7 @@ internal fun ComponentActivity.BriefAppearance(content: @Composable () -> Unit) 
     val prefs = context.getSharedPreferences("brief", 0)
     var motion by remember { mutableStateOf(context.motionAllowed()) }
     var adaptive by remember { mutableStateOf(prefs.getBoolean("adaptive", false)) }
-    LaunchedEffect(lifecycle) {
+    LaunchedEffect(lifecycle, BriefControls.saver) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             val original = window.attributes.preferredRefreshRate
             val preferred = display?.let { screen ->

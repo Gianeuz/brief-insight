@@ -35,7 +35,7 @@ internal fun rememberBriefOpening(edition: Edition, launchId: Int): BriefOpening
     var finished by remember(clock) { mutableStateOf(false) }
     LaunchedEffect(clock) {
         lifecycle.withResumed { }
-        clock.animateTo(3000f, tween(3000, easing = LinearEasing))
+        clock.animateTo(3000f, tween(BriefControls.duration(3000), easing = LinearEasing))
         finished = true
     }
     return if (finished) BriefOpening.Still else remember(clock) { BriefOpening(clock.asState()) }
@@ -55,7 +55,7 @@ internal fun rememberBriefEntrance(edition: Edition, ready: Boolean): BriefEntra
     LaunchedEffect(clock) {
         lifecycle.withResumed { started = true }
         withFrameNanos { }
-        clock.animateTo(END.toFloat(), tween(END, easing = LinearEasing))
+        clock.animateTo(END.toFloat(), tween(BriefControls.duration(END), easing = LinearEasing))
         finished = true
     }
     return if (finished) BriefEntrance.Still else remember(clock) { BriefEntrance(clock.asState()) }

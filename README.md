@@ -6,7 +6,8 @@
 
 <p align="center">
   A daily briefing for Android that brings together your forecast, headlines, calendar and activity.<br>
-  On your phone, look for <strong>Now Brief</strong>.
+  On your phone, look for <strong>Now Brief</strong>.<br>
+  Developed by <strong>Gianeuz</strong>.
 </p>
 
 <p align="center">
@@ -33,13 +34,15 @@ Requires **Android 12 or newer**. Check [device and app compatibility](docs/inst
 
 ## Make it yours
 
-Use the list icon in **Settings** to jump to a section.
+Tap the information button on the main brief to open **Ask Now Brief**, **History** or **Card layout**. Ask locally about your day, or choose **Ask Gemini** to send a question using your enabled sharing settings.
+
+Search **Settings** to find **Briefing times**, **Smart cards**, **Colors and motion**, **Data and battery** and **Backup and restore**. See the [customization guide](docs/customization.md) for details.
 
 - **AI & personalization** lets you set a preferred name, language and writing style. Local summaries work without an API key. For generated highlights and news explanations, [connect your own Gemini key](docs/api-configuration.md).
 - **Routines & commute** lets you schedule reminders and choose how early to leave for calendar events. [Enable ongoing updates](docs/installation.md#turn-on-ongoing-updates) to run routines.
 - **Health data** lets you choose a source for activity and sleep readings. Available metrics depend on your device and permissions.
 
-For a photo recap, tap **Use my photos** in **Memorable moments**. Tap a photo to see it full screen, then use the gallery button to browse more on your phone.
+For a photo recap, tap **Use my photos** in **Memorable moments**. Tap a photo for a fitted preview with space above and below. Swipe through recent photos or open your gallery.
 
 ### Privacy
 
@@ -49,9 +52,9 @@ Your preferences, routines and cached brief are stored on your device. Fresh for
 
 ### Home screen
 
-1. In **Settings → Home widget**, choose **Classic icon** or **Original**. To switch between them every 10 seconds, select both and enable **Rotate styles**.
+1. In **Settings → Home widget**, choose **Classic icon** or **Original**. Select both and enable **Rotate styles** to switch every 1–60 seconds. The default is 10 seconds.
 2. Open your launcher’s widget picker and choose **Now Brief → Home · Classic icon and Original**.
-3. Under **Individual widgets**, choose the style and tap destination for each widget separately.
+3. Under **Individual widgets**, choose the style and tap destination for each widget separately. **Next event** displays calendar details on your home screen.
 
 ### Lock screen
 
@@ -105,4 +108,4 @@ The timing tests measure processing on the development computer. They exclude He
 
 Read the [contribution guide](CONTRIBUTING.md) to get started. Report security concerns through the [security policy](SECURITY.md).
 
-Modified by **Gianeuz** and based on [NowBrief by MukulBolt9](https://github.com/MukulBolt9/xz). Licensed under the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE) and [third-party licenses](app/src/main/assets/licenses/).
+Licensed under the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE) and [third-party licenses](app/src/main/assets/licenses/).

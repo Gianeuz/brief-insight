@@ -101,13 +101,12 @@ internal data class BriefContent(
 internal fun rememberBriefContent(
     state: BriefState,
     personalRefresh: Int,
-    editionOverride: Edition? = null
+    edition: Edition
 ): BriefContent {
     val context = LocalContext.current
     val agenda = rememberAgenda(state.isLoading)
     val localTime = java.time.Instant.ofEpochMilli(agenda.now).atZone(java.time.ZoneId.systemDefault())
     val hour = localTime.hour
-    val edition = editionOverride ?: editionFor(com.kakao.taxi.service.BriefArt.atHour(hour))
     val welcome = preferredGreeting(edition)
     val w = state.weather
     val stepAccess = context.allowed(Manifest.permission.ACTIVITY_RECOGNITION)
@@ -125,7 +124,7 @@ internal fun rememberBriefContent(
     val highlights = rememberHighlights(scope, facts)
     val highlight = highlights.visible.firstOrNull()?.fact?.slide
     val ai = rememberAiOptions()
-    val period = periodAt(hour)
+    val period = edition.planName()
     val generated = state.summary.generated?.takeIf {
         ai != null && it.edition == period && agenda.now - state.summaryAt in -60_000L..5_400_000L &&
             state.summaryAt >= state.weatherAt && state.summaryAt >= state.newsAt &&
@@ -159,7 +158,7 @@ internal fun BriefOpening(
     includeTomorrow: Boolean = true
 ) = with(content) {
     val headerReady = remember(edition) { ready }
-    val period = periodAt(hour)
+    val period = edition.planName()
     val highlight = highlights.visible.firstOrNull()?.fact?.slide
     val aiTitle = if (personal?.highlight.isNullOrBlank()) generated?.title.orEmpty() else personal?.title.orEmpty()
     val aiHighlight = personal?.highlight.orEmpty().ifBlank { generated?.highlight.orEmpty() }
@@ -259,10 +258,12 @@ internal fun DailyBriefFeed(
     val tasks = rememberTasks()
     val coupons = rememberCoupons(agenda.date)
 
-    // Scroll back to top and replay Galaxy AI reveal once when switching edition
+    // Show the new first card instead of keeping the old scroll anchor after a reorder.
     var displayedEdition by rememberSaveable { mutableStateOf(edition.name) }
-    LaunchedEffect(edition) {
-        if (displayedEdition != edition.name) {
+    var displayedLayout by remember { mutableStateOf(layout) }
+    LaunchedEffect(edition, layout) {
+        if (displayedEdition != edition.name || displayedLayout != layout) {
+            displayedLayout = layout
             list.scrollToItem(0)
             displayedEdition = edition.name
         }
@@ -271,14 +272,16 @@ internal fun DailyBriefFeed(
     // Real Energy Score factors from Health Connect + DataStore sleep logs
     val energyScore by produceState(
         computeEnergyScore(null, daily.steps, null, daily.minutes),
-        daily, lifecycle
+        daily, lifecycle, BriefControls.flag("sleepTiming")
     ) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             value = withContext(Dispatchers.IO) {
                 val koin = GlobalContext.get()
                 val hc = koin.get<HealthConnectRepository>()
                 val store = koin.get<DataStoreRepository>()
-                val hcSleepMin = runCatching { hc.overnightSleep()?.actualMinutes }.getOrNull()
+                val sleep = runCatching { hc.overnightSleep() }.getOrNull()
+                context.learnSchedule(sleep?.sessionStart,sleep?.sessionEnd)
+                val hcSleepMin = sleep?.actualMinutes
                 val storeSleepHrs = runCatching { store.loadTodaySleepHours() }.getOrDefault(0f)
                 val sleepHours = when {
                     hcSleepMin != null && hcSleepMin > 0 -> hcSleepMin / 60f
@@ -306,13 +309,6 @@ internal fun DailyBriefFeed(
         }
     }
 
-    // Digital Wellbeing screen time
-    val screenTimeMin by produceState<Long?>(null, lifecycle, edition) {
-        value = withContext(Dispatchers.IO) {
-            if (hasUsageAccess(context)) getScreenTimeMinutesToday(context) else null
-        }
-    }
-
     var showCouponDialog by remember { mutableStateOf(false) }
     var showInfoSheet by remember { mutableStateOf(false) }
 
@@ -330,7 +326,7 @@ internal fun DailyBriefFeed(
         surfaceContainerHighest = palette.cardSurface
     )
 
-    val subtitleText = welcome ?: edition.intro
+    val subtitleText = greetingLine()
     val showWeather = BriefContentCategory.Travel in categories || BriefContentCategory.GalleryStories in categories
     val showHealth = BriefContentCategory.HealthAndWellness in categories
     val showEvents = BriefContentCategory.EventsAndTasks in categories
@@ -346,6 +342,33 @@ internal fun DailyBriefFeed(
         !personal?.plan.isNullOrBlank() || !generated?.plan.isNullOrBlank() ||
         !personal?.battery.isNullOrBlank() || insights.message != null
 
+    val extras = extraReadings(agenda.date,showHealth,showWellbeing,showEvents,(agenda.now / 900000L).toInt())
+    val screenTimeMin = extras.screenToday
+    val weekend = BriefControls.flag("weekend") && agenda.date.dayOfWeek.value >= 6
+    val rain = if (fresh) w.nextRain(agenda.now) else null
+    val due = tasks.filter { it.date <= agenda.date && it.progress == 0 }
+    val classes = classSchedule(agenda.events.orEmpty().filter { it.end > agenda.now })
+    val deadlines = tasks.filter { it.progress == 0 && it.date <= agenda.date.plusDays(7) }
+    val firstTomorrow = agenda.tomorrow?.firstOrNull { it.time != null }
+    val comparison = listOfNotNull(
+        changeLine("Steps",daily.steps?.toLong(),extras.steps),
+        changeLine("Sleep",extras.sleep,extras.pastSleep," min"),
+        changeLine("Screen time",screenTimeMin,extras.screen," min")
+    )
+    val urgent = if (!BriefControls.flag("priorities")) emptySet() else buildSet {
+        if (rain != null) add(FeedCard.Rain)
+        if (signals.soon) { add(FeedCard.Trip); add(FeedCard.Calendar); add(FeedCard.School) }
+        val travel = context.routinePrefs.getInt("travel",0)
+        if (travel > 0 && agenda.events.orEmpty().any { it.inPerson() && it.begin - agenda.now in 1..(travel + 30)*60000L }) add(FeedCard.Trip)
+        if ((signals.battery ?: 100) <= 20 && !signals.charging) add(FeedCard.Battery)
+        if (due.isNotEmpty()) add(FeedCard.Tasks)
+    }
+    val summaryDay = java.time.Instant.ofEpochMilli(state.summaryAt).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+    val archive = rememberArchive(content, if (summaryDay == agenda.date) state.summary.daySummary else "",
+        tasks, showHealth, showEvents, showComm)
+    var tool by remember { mutableStateOf("") }
+    if (tool == "history") HistoryDialog(archive) { tool = "" }
+    if (tool == "ask") AskDialog(content,state.weather,tasks) { tool = "" }
     MaterialTheme(colorScheme = colorScheme) {
         val layoutDir = LocalLayoutDirection.current
         val topInset = WindowInsets.statusBars.union(WindowInsets.displayCutout).asPaddingValues().calculateTopPadding()
@@ -354,7 +377,23 @@ internal fun DailyBriefFeed(
         val startInset = cutoutPadding.calculateStartPadding(layoutDir)
         val endInset = cutoutPadding.calculateEndPadding(layoutDir)
         val pullState = rememberPullToRefreshState()
+        val collapsed by remember { derivedStateOf { list.firstVisibleItemIndex > 0 } }
+        val seen = remember { context.getSharedPreferences("seen_summaries",0) }
+        val summary = state.summary.daySummary
+        val signature = "${agenda.date}:$edition:${summary.hashCode()}"
+        val repeated = remember(signature) { seen.getString(edition.name,null) == signature }
+        val adapt = BriefControls.flag("adaptiveSummary")
         Box(Modifier.fillMaxSize()) {
+            if (!collapsed && showWeather && fresh && BriefControls.flag("weatherMotion",true)) {
+                SkyView(rememberLandscape(w),Modifier.fillMaxWidth().height(230.dp)
+                    .graphicsLayer {
+                        alpha = .19f
+                        compositingStrategy = CompositingStrategy.Offscreen
+                    }.drawWithCache {
+                        val fade = Brush.verticalGradient(listOf(Color.Black,Color.Transparent))
+                        onDrawWithContent { drawContent(); drawRect(fade,blendMode = BlendMode.DstIn) }
+                    })
+            }
             PullToRefreshBox(
                 isRefreshing = pulled && state.isLoading,
                 onRefresh = {
@@ -409,265 +448,153 @@ internal fun DailyBriefFeed(
 
                     if (!opening.showCards) return@LazyColumn
 
-                    // ════════════════════════════════════════════════════════
-                    // EDITION-AUTHENTIC HERO FLOW (Matches Samsung S25 video!)
-                    // ════════════════════════════════════════════════════════
-                    when (edition) {
-                        Edition.Morning -> {
-                            // 1. Morning Weather Summary + Iconic Blue Weather Card (00:20)
-                            if (showWeather && FeedCard.Weather in layout.visible) {
-                                item("morning_weather") {
-                                    Box(entrance.card(220)) {
-                                        MorningWeatherSection(
-                                            weatherEnabled = weatherEnabled,
-                                            weather = w,
-                                            advice = generated?.outfit.orEmpty().ifBlank { state.summary.weatherAdvice },
-                                            busy = busy,
-                                            locationLabel = locationLabel,
-                                            palette = palette,
-                                            edition = edition,
-                                            onOpenWeather = { onDetail(1) },
-                                            onChooseLocation = chooseLocation,
-                                            onRefresh = onRefresh
-                                        )
-                                    }
-                                }
-                            }
-                            // 2. Energy Score Card with smiling scalloped cloud mascot (00:20 - 00:23)
-                            if (showHealth) {
-                                item("morning_energy") {
-                                    Box(entrance.card(340)) {
-                                        SamsungEnergyScoreCard(
-                                            energy = energyScore,
-                                            palette = palette,
-                                            onOpenVitals = { onDetail(3) }
-                                        )
-                                    }
-                                }
-                            }
-                            // 3. Events Schedule Card (00:23)
-                            if (showEvents && FeedCard.Calendar in layout.visible) {
-                                item("morning_events") {
-                                    Box(entrance.card(450)) {
-                                        SamsungEventsScheduleCard(agenda, palette, compact)
-                                    }
-                                }
-                            }
-                        }
-
-                        Edition.Midday -> {
-                            // 1. Expiring Coupon Card ("This coupon expires in 3 days", 02:52)
-                            if (showFinance && activeCoupon != null) {
-                                item("midday_coupon") {
-                                    Box(entrance.card(220)) {
-                                        SamsungCouponBriefCard(
-                                            coupon = activeCoupon,
-                                            today = agenda.date,
-                                            palette = palette,
-                                            onClick = { showCouponDialog = true }
-                                        )
-                                    }
-                                }
-                            }
-                            // 2. Events Schedule Card
-                            if (showEvents && FeedCard.Calendar in layout.visible) {
-                                item("midday_events") {
-                                    Box(entrance.card(330)) {
-                                        SamsungEventsScheduleCard(agenda, palette, compact)
-                                    }
-                                }
-                            }
-                            // 3. Weather Card
-                            if (showWeather && FeedCard.Weather in layout.visible) {
-                                item("midday_weather") {
-                                    Box(entrance.card(430)) {
-                                        MorningWeatherSection(
-                                            weatherEnabled = weatherEnabled,
-                                            weather = w,
-                                            advice = generated?.outfit.orEmpty().ifBlank { state.summary.weatherAdvice },
-                                            busy = busy,
-                                            locationLabel = locationLabel,
-                                            palette = palette,
-                                            edition = edition,
-                                            onOpenWeather = { onDetail(1) },
-                                            onChooseLocation = chooseLocation,
-                                            onRefresh = onRefresh
-                                        )
-                                    }
-                                }
-                            }
-                            // 4. Daily Activity Card
-                            if (showHealth && FeedCard.Activity in layout.visible) {
-                                item("midday_activity") {
-                                    Box(entrance.card(520)) {
-                                        SamsungDailyActivityCard(daily, palette, entrance) { onDetail(3) }
-                                    }
-                                }
-                            }
-                        }
-
-                        Edition.Evening, Edition.Night -> {
-                            // 1. Memorable Moments Scalloped 3-Photo Collage (03:12 - 03:18)
-                            if (showMoments) {
-                                item("evening_moments") {
-                                    Column(entrance.card(200)) {
-                                        SamsungMemorableMomentsCollage(
-                                            palette = palette,
-                                            photos = moments,
-                                            hasGalleryAccess = hasGallery,
-                                            onRequestGallery = { galleryLauncher.launch(galleryPermission()) }
-                                        )
-                                        Spacer(Modifier.height(10.dp))
-                                        SamsungNarrativeCaption(
-                                            prefix = "Here are some ",
-                                            highlight = "memorable moments",
-                                            suffix = " from today.",
-                                            palette = palette,
-                                            shimmerKey = "moments_${edition.name}"
-                                        )
-                                    }
-                                }
-                            }
-                            // 2. Daily Activity Targets Card with Triple Heart Rings (03:18 - 03:20)
-                            if (showHealth && FeedCard.Activity in layout.visible) {
-                                item("evening_activity") {
-                                    Box(entrance.card(340)) {
-                                        SamsungDailyActivityCard(daily, palette, entrance) { onDetail(3) }
-                                    }
-                                }
-                            }
-                            // 3. Tomorrow Preview
-                            if ((showEvents || showTravel) && FeedCard.Tomorrow in layout.visible) {
-                                item("evening_tomorrow") {
-                                    Box(entrance.card(460)) {
-                                        SamsungTomorrowCard(agenda, state, preparation, palette)
-                                    }
-                                }
-                            }
-                            // 4. Digital Wellbeing Screen Time Recap
-                            if (showWellbeing && screenTimeMin != null && screenTimeMin!! > 0) {
-                                item("evening_wellbeing") {
-                                    Box(entrance.card(550)) {
-                                        SamsungDigitalWellbeingCard(screenTimeMin!!, palette) { onDetail(3) }
-                                    }
-                                }
-                            }
-                            // 5. Weather Card
-                            if (showWeather && FeedCard.Weather in layout.visible && w.forecast.isNotEmpty()) {
-                                item("evening_weather") {
-                                    Box(entrance.card(620)) {
-                                        MorningWeatherSection(
-                                            weatherEnabled = weatherEnabled,
-                                            weather = w,
-                                            advice = generated?.outfit.orEmpty().ifBlank { state.summary.weatherAdvice },
-                                            busy = busy,
-                                            locationLabel = locationLabel,
-                                            palette = palette,
-                                            edition = edition,
-                                            onOpenWeather = { onDetail(1) },
-                                            onChooseLocation = chooseLocation,
-                                            onRefresh = onRefresh
-                                        )
-                                    }
-                                }
-                            }
+                    val screenMinutes = screenTimeMin ?: 0L
+                    val events = agenda.events.orEmpty() + agenda.tomorrow.orEmpty()
+                    val cards = layout.prioritized(edition,urgent,weekend).filter { card ->
+                        when (card) {
+                            FeedCard.Rain -> showWeather && fresh && w.forecast.isNotEmpty()
+                            FeedCard.Battery -> BriefContentCategory.Routine in categories && signals.battery != null
+                            FeedCard.School -> showEvents && (classes.isNotEmpty() || deadlines.isNotEmpty())
+                            FeedCard.Dates -> showEvents && extras.dates.isNotEmpty()
+                            FeedCard.Sleep -> showHealth && extras.sleep != null
+                            FeedCard.Water -> showHealth
+                            FeedCard.Comparison -> comparison.isNotEmpty()
+                            FeedCard.Spotify -> showStories && BriefControls.flag("spotify")
+                            FeedCard.Month -> archive.isNotEmpty()
+                            FeedCard.Bedtime -> showEvents && firstTomorrow != null
+                            FeedCard.Weekend -> weekend && showWeather && fresh
+                            FeedCard.Weather -> showWeather && (!evening || w.forecast.isNotEmpty())
+                            FeedCard.Energy -> showHealth
+                            FeedCard.Calendar -> showEvents
+                            FeedCard.Coupon -> showFinance && activeCoupon != null
+                            FeedCard.Activity -> showHealth && (edition != Edition.Morning || daily.steps != null)
+                            FeedCard.Moments -> showMoments
+                            FeedCard.Tomorrow -> showEvents || showTravel
+                            FeedCard.Wellbeing -> showWellbeing && screenMinutes > 0
+                            FeedCard.Highlights -> showComm && hasAiInsights
+                            FeedCard.Trip -> showTravel && context.routinePrefs.getInt("travel", 0) > 0 &&
+                                events.any { it.begin > agenda.now && it.inPerson() }
+                            FeedCard.Tasks -> showEvents && tasks.isNotEmpty()
+                            FeedCard.News -> showStories && news.isNotEmpty()
+                            FeedCard.Philippines, FeedCard.Music -> showStories
+                            FeedCard.Week -> showHealth
+                            FeedCard.Summary -> showComm && state.summary.daySummary.isNotBlank()
                         }
                     }
-
-                    // ── SMART HIGHLIGHTS & GEMINI PERSONAL INSIGHTS ────────
-                    if (showComm && hasAiInsights) {
-                        item("ai_highlights") {
-                            Box(entrance.card(560)) {
-                                SamsungSmartInsightsCard(content, palette, onDetail)
-                            }
-                        }
-                    }
-
-                    // ── DEPARTURE / TRAVEL ─────────────────────────────────
-                    if (showTravel && FeedCard.Trip in layout.visible) {
-                        item("trip_card") {
-                            Box(entrance.card(600)) { TripCard(agenda.events.orEmpty() + agenda.tomorrow.orEmpty(), agenda.now, state) }
-                        }
-                    }
-
-                    // ── MY TASKS ───────────────────────────────────────────
-                    if (showEvents && FeedCard.Tasks in layout.visible && tasks.isNotEmpty()) {
-                        item("tasks_card") {
-                            Box(entrance.card(620)) {
-                                TodayTasks(tasks, agenda, compact)
-                            }
-                        }
-                    }
-
-                    // ── DAILY ACTIVITY IN MORNING (if user scrolls further) ─
-                    if (edition == Edition.Morning && showHealth && FeedCard.Activity in layout.visible && daily.steps != null) {
-                        item("morning_activity") {
-                            Box(entrance.card(660)) {
-                                SamsungDailyActivityCard(daily, palette, entrance) { onDetail(3) }
-                            }
-                        }
-                    }
-
-                    // ── NEWS STORIES ───────────────────────────────────────
-                    if (showStories && FeedCard.News in layout.visible && news.isNotEmpty()) {
-                        item("news_digest") {
-                            Column(entrance.card(700)) {
-                                SamsungNarrativeCaption(
-                                    prefix = "Catch up on ",
-                                    highlight = "today's news",
-                                    suffix = ".",
+                    items(cards.size, key = { cards[it].name }) { index ->
+                        Column(entrance.card(220 + 100 * index.coerceAtMost(6))) {
+                            when (cards[index]) {
+                                FeedCard.Rain -> DetailPanel(cards[index].title,listOf(w.rainReport(agenda.now)) +
+                                    w.forecast.filter { it.startsAt in (agenda.now-3599999) until (agenda.now+7200000L) }
+                                        .map { "${it.time} · ${it.degrees}°" },palette,compact)
+                                FeedCard.Weekend -> DetailPanel("Weekend plans",listOf(
+                                    if (rain == null) "A dry window for a walk or an outdoor break." else "Rain is likely. Try a playlist or a quiet break indoors.",
+                                    w.rainReport(agenda.now)),palette,compact)
+                                FeedCard.Water -> WaterCard(agenda.date,palette)
+                                FeedCard.Spotify -> SpotifyPanel(palette)
+                                FeedCard.Battery -> DetailPanel("Battery · ${signals.battery}%",listOf(
+                                    extras.charge,when {
+                                        signals.charging -> "Connected to power"
+                                        (signals.battery ?: 100) <= 20 -> "Charge soon or turn on battery saver."
+                                        signals.soon -> "Top up before your next event if you’ll be away."
+                                        else -> "Unplugged"
+                                    }).filter(String::isNotBlank),palette,compact)
+                                FeedCard.Comparison -> DetailPanel("Compared with yesterday",comparison,palette,compact)
+                                FeedCard.Dates -> DetailPanel("Celebrations this week",extras.dates,palette,compact)
+                                FeedCard.School -> DetailPanel("Classes and deadlines",classes +
+                                    deadlines.sortedBy { it.date }.map { "Due ${it.date} · ${it.title}" },palette,compact)
+                                FeedCard.Sleep -> DetailPanel("Sleep summary",listOfNotNull(
+                                    extras.sleep?.let { "Recorded sleep · ${vitalDuration(it)}" },
+                                    extras.sleepRange?.let { "Weekly variation · ${vitalDuration(it)} between shortest and longest" },
+                                    energyScore.sleepFactor.takeIf { it.isNotBlank() }),palette,compact)
+                                FeedCard.Bedtime -> firstTomorrow?.let { event ->
+                                    val prep = 60 + context.routinePrefs.getInt("travel",0)
+                                    val bedtime = event.begin - (prep + extras.goalMinutes)*60000L
+                                    DetailPanel("Bedtime · ${context.clockLabel(bedtime)}",listOf(
+                                        "Tomorrow at ${event.time} · ${event.title}",
+                                        "Allows ${vitalDuration(extras.goalMinutes.toLong())} of sleep and $prep minutes to get ready and travel."),palette,compact)
+                                }
+                                FeedCard.Month -> MonthlyRecap(archive,agenda.date,palette,compact,showMoments && hasGallery) { tool = "history" }
+                                FeedCard.Weather -> MorningWeatherSection(
+                                    weatherEnabled = weatherEnabled,
+                                    weather = w,
+                                    advice = generated?.outfit.orEmpty().ifBlank { state.summary.weatherAdvice },
+                                    busy = busy,
+                                    locationLabel = locationLabel,
                                     palette = palette,
-                                    shimmerKey = "news_${news.size}"
+                                    edition = edition,
+                                    onOpenWeather = { onDetail(1) },
+                                    onChooseLocation = chooseLocation,
+                                    onRefresh = onRefresh
                                 )
-                                NewsDigest(news, ai, palette, onArticle) { onDetail(2) }
-                            }
-                        }
-                    }
-
-                    // ── PHILIPPINE LOCAL UPDATES ───────────────────────────
-                    if (showStories && FeedCard.Philippines in layout.visible) {
-                        item("ph_updates") {
-                            Box(entrance.card(720)) { PhilippinesCard(news, agenda.now, onArticle) }
-                        }
-                    }
-
-                    // ── MUSIC FOR THE TIME OF DAY ──────────────────────────
-                    if (showStories && FeedCard.Music in layout.visible) {
-                        item("music_card") {
-                            Column(entrance.card(740)) {
-                                MusicSuggestions(edition, palette)
-                            }
-                        }
-                    }
-
-                    // ── WEEKLY RECAP ───────────────────────────────────────
-                    if (showHealth && FeedCard.Week in layout.visible && (edition == Edition.Evening || edition == Edition.Night)) {
-                        item("week_card") {
-                            Box(entrance.card(760)) { WeekCard(agenda.date, daily.steps, tasks) { onDetail(3) } }
-                        }
-                    }
-
-                    // ── DAILY SUMMARY ──────────────────────────────────────
-                    if (showComm && FeedCard.Summary in layout.visible && state.summary.daySummary.isNotBlank()) {
-                        item("daily_summary") {
-                            Column(entrance.card(780)) {
-                                SamsungNarrativeCaption(
-                                    prefix = "Your ",
-                                    highlight = "daily summary",
-                                    suffix = ".",
-                                    palette = palette,
-                                    shimmerKey = "summary"
-                                )
-                                SamsungBriefCard(palette = palette, onClick = { onDetail(0) }) {
-                                    Text(
-                                        text = state.summary.daySummary,
-                                        color = palette.ink,
-                                        fontSize = 15.sp,
-                                        lineHeight = 22.sp,
-                                        maxLines = if (compact) 3 else Int.MAX_VALUE,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.padding(18.dp)
+                                FeedCard.Energy -> SamsungEnergyScoreCard(energyScore, palette, onOpenVitals = { onDetail(3) })
+                                FeedCard.Calendar -> SamsungEventsScheduleCard(agenda, palette, compact)
+                                FeedCard.Coupon -> activeCoupon?.let { coupon ->
+                                    SamsungCouponBriefCard(coupon = coupon, today = agenda.date, palette = palette,
+                                        onClick = { showCouponDialog = true })
+                                }
+                                FeedCard.Activity -> SamsungDailyActivityCard(daily, palette, entrance) { onDetail(3) }
+                                FeedCard.Moments -> {
+                                    SamsungMemorableMomentsCollage(
+                                        palette = palette,
+                                        photos = moments,
+                                        hasGalleryAccess = hasGallery,
+                                        onRequestGallery = { galleryLauncher.launch(galleryPermission()) }
                                     )
+                                    Spacer(Modifier.height(10.dp))
+                                    SamsungNarrativeCaption(
+                                        prefix = "Here are some ",
+                                        highlight = "memorable moments",
+                                        suffix = " from today.",
+                                        palette = palette,
+                                        shimmerKey = "moments_${edition.name}"
+                                    )
+                                }
+                                FeedCard.Tomorrow -> SamsungTomorrowCard(agenda, state, preparation, palette,
+                                    if (showEvents) tasks.filter { it.progress == 0 && it.date == agenda.date.plusDays(1) } else emptyList())
+                                FeedCard.Wellbeing -> DetailPanel("Digital Wellbeing",listOfNotNull("Screen time · ${vitalDuration(screenMinutes)}",
+                                    changeLine("Screen time",screenMinutes,extras.screen," min")) + extras.apps,palette,compact) {
+                                    TextButton({ onDetail(3) }) { Text("View vitals") }
+                                }
+                                FeedCard.Highlights -> SamsungSmartInsightsCard(content, palette, onDetail)
+                                FeedCard.Trip -> TripCard(events, agenda.now, state)
+                                FeedCard.Tasks -> TodayTasks(tasks, agenda, compact)
+                                FeedCard.News -> {
+                                    SamsungNarrativeCaption(
+                                        prefix = "Catch up on ",
+                                        highlight = "today's news",
+                                        suffix = ".",
+                                        palette = palette,
+                                        shimmerKey = "news_${news.size}"
+                                    )
+                                    NewsDigest(news, ai, palette, onArticle) { onDetail(2) }
+                                }
+                                FeedCard.Philippines -> PhilippinesCard(news, agenda.now, onArticle)
+                                FeedCard.Music -> MusicSuggestions(edition, palette)
+                                FeedCard.Week -> WeekCard(agenda.date, daily.steps, tasks) { onDetail(3) }
+                                FeedCard.Summary -> {
+                                    SamsungNarrativeCaption(
+                                        prefix = "Your ",
+                                        highlight = "daily summary",
+                                        suffix = ".",
+                                        palette = palette,
+                                        shimmerKey = "summary"
+                                    )
+                                    LaunchedEffect(signature,adapt) {
+                                        if (adapt) snapshotFlow { list.layoutInfo.visibleItemsInfo.any { it.key == FeedCard.Summary.name } }
+                                            .collect { if (it) seen.edit { putString(edition.name,signature) } }
+                                    }
+                                    SamsungBriefCard(palette = palette, onClick = { onDetail(0) }) {
+                                        Text(
+                                            text = if (adapt && repeated) "No changes since your last brief. Tap to review." else summary,
+                                            color = palette.ink,
+                                            fontSize = 15.sp,
+                                            lineHeight = 22.sp,
+                                            maxLines = if (compact) 3 else Int.MAX_VALUE,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.padding(18.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -692,6 +619,15 @@ internal fun DailyBriefFeed(
                     )
             )
 
+            androidx.compose.animation.AnimatedVisibility(
+                visible = collapsed, modifier = Modifier.align(Alignment.TopCenter),
+                enter = fadeIn(), exit = fadeOut()
+            ) {
+                Text(edition.title,color=palette.ink,fontSize=17.sp,fontWeight=FontWeight.Bold,
+                    modifier=Modifier.fillMaxWidth().background(palette.bgTop)
+                        .clickable { scope.launch { list.animateScrollToItem(0) } }
+                        .padding(start=22.dp,top=topInset+10.dp,bottom=12.dp))
+            }
             // Subtle bottom fade behind the floating footer buttons so scrolled text never clashes
             Box(
                 modifier = Modifier
@@ -766,6 +702,7 @@ internal fun DailyBriefFeed(
             onDismiss = { showInfoSheet = false },
             onRefresh = { showInfoSheet = false; onRefresh() },
             onOpenDetail = { page -> showInfoSheet = false; onDetail(page) },
+            onTool = { showInfoSheet = false; tool = it },
             onOpenEdit = { showInfoSheet = false; edit() },
             onOpenContentToInclude = { showInfoSheet = false; onOpenSettings("content") }
         )
@@ -834,7 +771,7 @@ private fun SamsungSmartInsightsCard(
     palette: SamsungBriefPalette,
     onDetail: (Int) -> Unit
 ) = with(content) {
-    val period = periodAt(hour)
+    val period = edition.planName()
     val keepLocal = highlights.visible.isNotEmpty() || highlights.hidden > 0
     val aiTitle = if (personal?.highlight.isNullOrBlank()) generated?.title.orEmpty() else personal?.title.orEmpty()
     val aiHighlight = personal?.highlight.orEmpty().ifBlank { generated?.highlight.orEmpty() }
@@ -940,11 +877,12 @@ private fun SamsungTomorrowCard(
     agenda: Agenda,
     state: BriefState,
     preparation: String,
-    palette: SamsungBriefPalette
+    palette: SamsungBriefPalette,
+    due: List<ChecklistItem>
 ) {
     val forecast = state.weather.preview(agenda.date)
     val events = agenda.tomorrow
-    if (forecast == null && events == null && preparation.isBlank()) return
+    if (forecast == null && events == null && preparation.isBlank() && due.isEmpty()) return
     val date = agenda.date.plusDays(1).format(java.time.format.DateTimeFormatter.ofPattern("EEE, MMM d"))
     Column {
         SamsungNarrativeCaption(
@@ -969,6 +907,7 @@ private fun SamsungTomorrowCard(
                         fontSize = 13.5.sp
                     )
                 }
+                due.forEach { Text("Due tomorrow · ${it.title}",color=palette.ink) }
                 if (preparation.isNotBlank()) {
                     GeminiLabel("Get ready", palette.accent)
                     Text(preparation, color = palette.ink, fontSize = 14.5.sp, lineHeight = 20.sp)
@@ -991,42 +930,44 @@ private fun SamsungTomorrowCard(
     }
 }
 
+private val briefingTimes = listOf(
+    "Auto" to null,
+    "Morning" to Edition.Morning,
+    "Midday" to Edition.Midday,
+    "Evening" to Edition.Evening,
+    "Late night" to Edition.Night
+)
+
 @Composable
-private fun SamsungDigitalWellbeingCard(
-    screenMinutes: Long,
-    palette: SamsungBriefPalette,
-    onOpenVitals: () -> Unit
+internal fun BriefingTimePicker(
+    current: Edition?,
+    accent: Color,
+    ink: Color,
+    onSelect: (Edition?) -> Unit
 ) {
-    Column {
-        SamsungNarrativeCaption(
-            prefix = "Check your ",
-            highlight = "Digital Wellbeing",
-            suffix = " screen time today.",
-            palette = palette,
-            shimmerKey = "wellbeing_$screenMinutes"
-        )
-        SamsungBriefCard(palette = palette, onClick = onOpenVitals) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
+    FlowRow(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        maxItemsInEachRow = 3
+    ) {
+        briefingTimes.forEach { (label, edition) ->
+            val selected = current == edition
+            Surface(
+                selected = selected,
+                onClick = { onSelect(edition) },
+                shape = CircleShape,
+                color = if (selected) accent else ink.copy(alpha = 0.07f),
+                modifier = Modifier.weight(1f)
             ) {
-                Box(
-                    Modifier.size(42.dp).background(Color(0xFF2DC36F), CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Rounded.PhoneAndroid, null, tint = Color.White, modifier = Modifier.size(22.dp))
+                Box(Modifier.padding(vertical = 9.dp), contentAlignment = Alignment.Center) {
+                    Text(
+                        label,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (selected) Color.White else ink
+                    )
                 }
-                Column(Modifier.weight(1f)) {
-                    Text("Screen time", color = palette.inkMuted, fontSize = 12.5.sp)
-                    Text(vitalDuration(screenMinutes), color = palette.ink, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                }
-                Text(
-                    if (screenMinutes <= 120) "Balanced" else "High usage",
-                    color = if (screenMinutes <= 120) Color(0xFF2DC36F) else Color(0xFFE05D44),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
             }
         }
     }
@@ -1041,6 +982,7 @@ private fun NowBriefInfoSheet(
     onDismiss: () -> Unit,
     onRefresh: () -> Unit,
     onOpenDetail: (Int) -> Unit,
+    onTool: (String) -> Unit,
     onOpenEdit: () -> Unit,
     onOpenContentToInclude: () -> Unit
 ) {
@@ -1073,7 +1015,7 @@ private fun NowBriefInfoSheet(
                     .clickable(enabled = false) {}
             ) {
                 Column(
-                    Modifier.padding(22.dp),
+                    Modifier.verticalScroll(rememberScrollState()).padding(22.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1087,40 +1029,14 @@ private fun NowBriefInfoSheet(
                         }
                     }
 
-                    // Preview any time-of-day edition right here!
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilledTonalButton({ onTool("ask") },Modifier.weight(1f)) { Text("Ask Now Brief") }
+                        FilledTonalButton({ onTool("history") },Modifier.weight(1f)) { Text("History") }
+                    }
                     Text("Briefing time", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = palette.inkMuted)
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        val options: List<Pair<String, Edition?>> = listOf(
-                            "Auto" to null,
-                            "Morning" to Edition.Morning,
-                            "Midday" to Edition.Midday,
-                            "Evening" to Edition.Evening
-                        )
-                        options.forEach { (label, ed) ->
-                            val selected = currentOverride == ed
-                            Surface(
-                                onClick = {
-                                    NowBriefPrefs.setEditionOverride(context, ed)
-                                    onDismiss()
-                                },
-                                shape = CircleShape,
-                                color = if (selected) palette.accent else palette.ink.copy(alpha = 0.07f),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Box(Modifier.padding(vertical = 9.dp), contentAlignment = Alignment.Center) {
-                                    Text(
-                                        label,
-                                        fontSize = 12.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (selected) Color.White else palette.ink,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                        }
+                    BriefingTimePicker(currentOverride, palette.accent, palette.ink) { edition ->
+                        NowBriefPrefs.setEditionOverride(context, edition)
+                        onDismiss()
                     }
 
                     // Quick jump to full views & tools
@@ -1129,7 +1045,8 @@ private fun NowBriefInfoSheet(
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        listOf("Weather" to 1, "News" to 2, "Vitals" to 3, "Widgets" to 4).forEach { (label, page) ->
+                        for (page in 1..widgetPages.lastIndex) {
+                            val label = widgetPages[page]
                             Surface(
                                 onClick = { onOpenDetail(page) },
                                 shape = RoundedCornerShape(16.dp),
@@ -1292,7 +1209,7 @@ internal fun NewsPhoto(url: String?, modifier: Modifier) {
 }
 
 private fun fetchNewsImage(url: String): ByteArray? {
-    val connection = java.net.URL(url).openConnection() as javax.net.ssl.HttpsURLConnection
+    val connection = java.net.URL(url).also { com.kakao.taxi.BriefControls.checkNetwork() }.openConnection() as javax.net.ssl.HttpsURLConnection
     connection.connectTimeout = 4000
     connection.readTimeout = 5000
     try {

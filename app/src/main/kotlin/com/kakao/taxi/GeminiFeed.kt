@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.first
 // Re-read consent when returning from Settings. No automatic sharing outside the visible feed.
 @Composable
 internal fun rememberAiOptions(): AiOptions? {
+    if (BriefControls.offline) return null
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     return produceState<AiOptions?>(null, lifecycle) {

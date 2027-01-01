@@ -15,8 +15,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
 import com.kakao.taxi.service.BriefArt
 
-internal val widgetModes = listOf("Default", "Original", "Classic", HomeChoice.ROTATE, "Weather", "Overview", "Tasks")
-internal val widgetPages = listOf("Today", "Weather", "News", "Vitals", "More")
+internal val widgetModes = listOf("Default", "Original", "Classic", HomeChoice.ROTATE, "Weather", "Overview", "Tasks", "Next event")
+internal val widgetPages = listOf("Today", "Weather", "News", "Vitals")
 internal const val WIDGET_PAGE = "widgetPage"
 
 internal data class WidgetChoice(val mode: String, val page: Int) {
@@ -69,9 +69,15 @@ internal fun WidgetEditor(default: HomeChoice) {
         }
         if (active == id) key(id) {
             var draft by remember { mutableStateOf(choice) }
-            val mode = previewStyle(draft.resolved(base), default.primary)
+            val mode = previewStyle(draft.resolved(base), default)
             val options = remember { SlideOptions.load(context) }
-            val sky = remember(options) { context.widgetSky(options) }
+            var calendarAllowed by remember { mutableStateOf(context.allowed(android.Manifest.permission.READ_CALENDAR)) }
+            val event by produceState<List<String>?>(null, mode, calendarAllowed) {
+                value = if (mode == "Next event") kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    context.nextEventLines()
+                } else null
+            }
+            val sky = remember(options, event) { context.widgetSky(options).copy(event = event) }
             val art = remember { BriefArt.current() }
             AlertDialog(onDismissRequest = { active = null }, title = { Text("$name #$id") },
                 text = {
@@ -82,9 +88,17 @@ internal fun WidgetEditor(default: HomeChoice) {
                         }
                         Text("Layout", style = MaterialTheme.typography.titleSmall)
                         BriefChoices(widgetModes, draft.mode) { draft = draft.copy(mode = widgetModes[it]) }
+                        if (mode == "Next event") {
+                            Text("Shows the next timed event on your home screen.",style=MaterialTheme.typography.bodySmall)
+                            val request = androidx.activity.compose.rememberLauncherForActivityResult(
+                                androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+                            ) { calendarAllowed = it; if (it) BriefHomeWidget.refresh(context) }
+                            if (!calendarAllowed)
+                                TextButton({ request.launch(android.Manifest.permission.READ_CALENDAR) }) { Text("Allow calendar access") }
+                        }
                         Text(if (mode == "Tasks") "Shows counts only. Task titles stay off the widget."
-                            else if (draft.resolved(base) == HomeChoice.ROTATE) "Classic icon and Original switch every 10 seconds."
-                            else "Default follows the $name widget settings.", style = MaterialTheme.typography.bodySmall)
+                            else if (draft.resolved(base) == HomeChoice.ROTATE) "Classic icon and Original switch every ${default.durationLabel}."
+                            else if (mode == "Next event") "Uses today and tomorrow’s calendars." else "Default follows the $name widget settings.", style = MaterialTheme.typography.bodySmall)
                         Text("Open on tap", style = MaterialTheme.typography.titleSmall)
                         BriefChoices(widgetPages, widgetPages[draft.page]) { draft = draft.copy(page = it) }
                         TextButton({ draft = WidgetChoice.read(null) }) { Text("Reset this widget") }

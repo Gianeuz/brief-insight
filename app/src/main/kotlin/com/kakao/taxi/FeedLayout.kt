@@ -13,7 +13,14 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.unit.toSize
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
@@ -25,7 +32,20 @@ import kotlin.math.abs
 internal enum class FeedCard(val title: String) {
     Weather("Weather"), Trip("Departure"), Calendar("Calendar"), Tasks("My tasks"), Tomorrow("Tomorrow"),
     Activity("Daily activity"), Week("Weekly recap"), News("Headlines"),
-    Philippines("Philippine updates"), Music("Music"), Summary("Daily summary")
+    Philippines("Philippine updates"), Music("Music"), Summary("Daily summary"),
+    Energy("Energy score"), Coupon("Coupons"), Moments("Memorable moments"),
+    Wellbeing("Digital Wellbeing"), Highlights("Smart highlights"),
+    Rain("Rain forecast"), Battery("Battery insights"), Sleep("Sleep summary"), School("School schedule"),
+    Spotify("Spotify"), Water("Hydration"), Dates("Birthdays and anniversaries"), Bedtime("Bedtime"),
+    Comparison("Daily comparison"), Month("Monthly recap"), Weekend("Weekend plans");
+
+    fun supports(edition: Edition) = when (this) {
+        Energy -> edition == Edition.Morning
+        Coupon -> edition == Edition.Midday
+        Calendar -> edition == Edition.Morning || edition == Edition.Midday
+        Bedtime, Tomorrow, Moments, Week, Month -> edition == Edition.Evening || edition == Edition.Night
+        else -> true
+    }
 }
 
 internal data class FeedLayout(
@@ -36,13 +56,15 @@ internal data class FeedLayout(
 ) {
     val visible get() = order.filterNot { it in hidden }.sortedByDescending { it in pinned }
 
+    fun visibleFor(edition: Edition) = visible.filter { it.supports(edition) }
+
     fun toggleVisibility(card: FeedCard) = if (card in hidden) copy(hidden = hidden - card)
         else copy(hidden = hidden + card, pinned = pinned - card)
     fun togglePin(card: FeedCard) = if (card in pinned) copy(pinned = pinned - card)
         else copy(pinned = pinned + card, hidden = hidden - card)
 
-    fun move(card: FeedCard, delta: Int): FeedLayout {
-        val group = visible.filter { (it in pinned) == (card in pinned) }
+    fun move(card: FeedCard, delta: Int, edition: Edition): FeedLayout {
+        val group = visibleFor(edition).filter { (it in pinned) == (card in pinned) }
         if (card !in group) return this
         val other = group.getOrNull(group.indexOf(card) + delta) ?: return this
         return copy(order = order.map { when (it) { card -> other; other -> card; else -> it } })
@@ -54,16 +76,18 @@ internal data class FeedLayout(
 
     companion object {
         fun defaults(edition: Edition): FeedLayout {
-            val order = FeedCard.entries.toMutableList()
-            if (edition == Edition.Evening || edition == Edition.Night) {
-                order.remove(FeedCard.Tomorrow)
-                order.add(0, FeedCard.Tomorrow)
+            val first = when (edition) {
+                Edition.Morning -> listOf(FeedCard.Weather, FeedCard.Energy, FeedCard.Calendar)
+                Edition.Midday -> listOf(FeedCard.Coupon, FeedCard.Calendar, FeedCard.Weather, FeedCard.Activity)
+                Edition.Evening, Edition.Night -> listOf(FeedCard.Tomorrow, FeedCard.Moments,
+                    FeedCard.Activity, FeedCard.Wellbeing, FeedCard.Weather)
             }
-            if (edition != Edition.Morning) {
-                order.removeAll(listOf(FeedCard.Activity, FeedCard.Week))
-                order.addAll(order.indexOf(FeedCard.Summary), listOf(FeedCard.Activity, FeedCard.Week))
-            }
-            return FeedLayout(order)
+            val rest = listOf(FeedCard.Highlights, FeedCard.Trip, FeedCard.Tasks, FeedCard.Activity,
+                FeedCard.School, FeedCard.Dates, FeedCard.Rain, FeedCard.Weekend, FeedCard.News, FeedCard.Philippines,
+                FeedCard.Music, FeedCard.Spotify, FeedCard.Sleep, FeedCard.Water, FeedCard.Battery,
+                FeedCard.Comparison, FeedCard.Bedtime, FeedCard.Week, FeedCard.Month, FeedCard.Summary)
+            // Keep other editions' cards in storage for Apply to all editions.
+            return FeedLayout((first + rest + FeedCard.entries).distinct())
         }
 
         fun decode(raw: String?, edition: Edition): FeedLayout {
@@ -80,7 +104,7 @@ internal data class FeedLayout(
 }
 
 @Composable
-internal fun FeedEditor(initial: Edition, close: () -> Unit) {
+internal fun FeedEditor(initial: Edition, dark: Boolean, oled: Boolean, state: com.kakao.taxi.data.model.BriefState, close: () -> Unit) {
     val prefs = LocalContext.current.getSharedPreferences("feed_layouts", 0)
     var edition by rememberSaveable { mutableStateOf(initial) }
     var expanded by remember { mutableStateOf(false) }
@@ -93,94 +117,138 @@ internal fun FeedEditor(initial: Edition, close: () -> Unit) {
         }
     }
     var confirm by remember { mutableStateOf(false) }
-    Dialog(close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize()) {
-            Column(Modifier.systemBarsPadding().padding(horizontal = 16.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Edit feed", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
-                    TextButton(close) { Text("Done") }
+    val feedback = androidx.compose.ui.platform.LocalView.current
+    var preview by rememberSaveable { mutableStateOf(false) }
+    val palette = rememberSamsungPalette(edition, dark, oled)
+    var previewFocus by remember(edition) { mutableStateOf<FeedCard?>(null) }
+    val visible = layout.visibleFor(edition)
+    val hidden = layout.order.filter { it in layout.hidden && it.supports(edition) }
+    val scroll = rememberScrollState()
+    LaunchedEffect(edition) { scroll.scrollTo(0) }
+    Dialog(close, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Column(Modifier.fillMaxSize().samsungBriefBackdrop(palette).safeDrawingPadding()
+            .padding(horizontal = 18.dp)) {
+            Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Card layout", Modifier.weight(1f), fontSize = 28.sp, fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.7).sp, color = palette.ink)
+                IconToggleButton(preview,{ preview = it }) {
+                    Icon(Icons.Default.Visibility,"Live preview",tint = if (preview) palette.accent else palette.inkMuted)
                 }
-                Box {
-                    OutlinedButton({ expanded = true }, Modifier.fillMaxWidth()) {
-                        Text(edition.title)
-                        Icon(Icons.Default.ArrowDropDown, null)
-                    }
-                    DropdownMenu(expanded, { expanded = false }) {
-                        Edition.entries.forEach { option ->
-                            DropdownMenuItem({ Text(option.title) }, { edition = option; expanded = false })
+                TextButton(close) {
+                    Text("Done", color = palette.accent, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            if (preview) {
+                val previewScroll = rememberScrollState()
+                val tasks = rememberTasks()
+                val today = java.time.LocalDate.now()
+                val coupons = rememberCoupons(today)
+                val stride = with(androidx.compose.ui.platform.LocalDensity.current) { 146.dp.roundToPx() }
+                LaunchedEffect(edition, visible, previewFocus) {
+                    val index = visible.indexOfFirst { it == previewFocus }
+                    if (index >= 0) previewScroll.scrollTo(index * stride)
+                    else if (previewFocus == null) previewScroll.scrollTo(0)
+                }
+                Row(Modifier.fillMaxWidth().horizontalScroll(previewScroll).padding(bottom = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    visible.forEachIndexed { position, card ->
+                        val detail = when (card) {
+                            FeedCard.Weather -> if (state.weather.forecast.isEmpty()) null else "${state.weather.temperature.toInt()}° · ${state.weather.condition}"
+                            FeedCard.Tasks -> tasks.taskHint(today, null)
+                            FeedCard.Coupon -> "${coupons.size} saved"
+                            FeedCard.Rain -> if (state.weather.forecast.isEmpty()) null else state.weather.rainReport(System.currentTimeMillis())
+                            FeedCard.News -> state.news.firstOrNull()?.title
+                            FeedCard.Summary -> state.summary.daySummary
+                            FeedCard.Tomorrow -> state.weather.tomorrow?.condition
+                            else -> null
+                        }
+                        Surface(color = if (card == FeedCard.Weather) Color(0xff4987cc) else palette.cardSurface,
+                            contentColor = if (card == FeedCard.Weather) Color.White else palette.ink,
+                            shape = RoundedCornerShape(18.dp),modifier = Modifier.width(138.dp)) {
+                            Column(Modifier.padding(12.dp)) {
+                                Text("${position+1} · ${card.title}",fontSize=12.sp,fontWeight=FontWeight.Bold,maxLines=1)
+                                if (!layout.compact) {
+                                    Text(detail?.takeIf { it.isNotBlank() } ?: "When available",
+                                        fontSize = 11.sp, lineHeight = 14.sp, minLines = 2, maxLines = 2,
+                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                }
+                            }
                         }
                     }
                 }
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            }
+            var viewport by remember { mutableStateOf(Rect.Zero) }
+            Column(Modifier.weight(1f).onGloballyPositioned {
+                viewport = Rect(it.positionInRoot(), it.size.toSize())
+            }.verticalScroll(scroll).padding(bottom = 24.dp)) {
+                SamsungBriefCard(palette) {
+                    Box {
+                        Row(Modifier.fillMaxWidth().clickable { expanded = true }.padding(18.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text(edition.title, Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                            Icon(Icons.Default.KeyboardArrowDown, "Choose edition", tint = palette.inkSecondary)
+                        }
+                        DropdownMenu(expanded, { expanded = false }) {
+                            Edition.entries.forEach { option ->
+                                DropdownMenuItem({ Text(option.title) }, { edition = option; expanded = false })
+                            }
+                        }
+                    }
+                    Row(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp)
+                        .background(palette.ink.copy(alpha = .06f), CircleShape).padding(4.dp)) {
                         listOf(false, true).forEach { compact ->
-                            FilterChip(layout.compact == compact, { save(layout.copy(compact = compact)) },
-                                { Text(if (compact) "Compact" else "Expanded") })
+                            val selected = layout.compact == compact
+                            Surface(selected = selected, onClick = { save(layout.copy(compact = compact)) },
+                                shape = CircleShape, modifier = Modifier.weight(1f),
+                                color = if (selected) palette.accent else Color.Transparent,
+                                contentColor = if (!selected) palette.ink else if (dark) Color.Black else Color.White) {
+                                Box(Modifier.padding(vertical = 9.dp), contentAlignment = Alignment.Center) {
+                                    Text(if (compact) "Compact" else "Expanded", fontWeight = FontWeight.SemiBold)
+                                }
+                            }
                         }
                     }
-                    Text("Drag the handles to reorder. Pin cards to keep them first. Changes save automatically.",
-                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    val visible = layout.visible
-                    if (visible.isEmpty()) Text("Only the opening and shortcuts are visible.", Modifier.padding(vertical = 12.dp))
-                    visible.forEach { card ->
+                }
+                Text("Drag to reorder. Pinned cards stay at the top.",
+                    Modifier.padding(horizontal = 10.dp, vertical = 14.dp), color = palette.inkSecondary,
+                    style = MaterialTheme.typography.bodyMedium)
+                SamsungBriefCard(palette) {
+                    if (visible.isEmpty()) Text("Add a card from Hidden to show it in this brief.", Modifier.padding(18.dp))
+                    visible.forEachIndexed { index, card ->
                         key(edition, card) {
-                            var offset by remember { mutableFloatStateOf(0f) }
-                            var height by remember { mutableIntStateOf(0) }
-                            var dragging by remember { mutableStateOf(false) }
-                            fun move(direction: Int): Boolean {
-                                val next = layout.move(card, direction)
-                                if (next == layout) return false
-                                save(next)
-                                return true
-                            }
-                            val drag = rememberDraggableState { delta ->
-                                offset += delta
-                                while (height > 0 && abs(offset) > height / 2f) {
-                                    val direction = if (offset > 0) 1 else -1
-                                    if (!move(direction)) { offset = 0f; break }
-                                    offset -= direction * height
-                                }
-                            }
-                            val pinned = card in layout.pinned
-                            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).onSizeChanged { height = it.height }
-                                .zIndex(if (dragging) 1f else 0f).graphicsLayer { translationY = offset }
-                                .background(if (dragging) MaterialTheme.colorScheme.secondaryContainer
-                                    else MaterialTheme.colorScheme.surface, RoundedCornerShape(16.dp)),
+                            EditorCardRow(card, palette, card in layout.pinned, index != visible.lastIndex,
+                                scroll, viewport,
+                                canMoveUp = index > 0 && (visible[index - 1] in layout.pinned) == (card in layout.pinned),
+                                canMoveDown = index < visible.lastIndex && (visible[index + 1] in layout.pinned) == (card in layout.pinned),
+                                move = { direction ->
+                                    val next = layout.move(card, direction, edition)
+                                    if (next == layout) false else { feedback.briefTick(); previewFocus = card; save(next); true }
+                                },
+                                pin = { previewFocus = card; save(layout.togglePin(card)) },
+                                hide = { save(layout.toggleVisibility(card)) })
+                        }
+                    }
+                }
+                if (hidden.isNotEmpty()) {
+                    Text("Hidden", Modifier.padding(start = 12.dp, top = 22.dp, bottom = 8.dp),
+                        color = palette.inkSecondary, fontWeight = FontWeight.SemiBold)
+                    SamsungBriefCard(palette) {
+                        hidden.forEach { card ->
+                            Row(Modifier.fillMaxWidth().clickable { previewFocus = card; save(layout.toggleVisibility(card)) }
+                                .padding(horizontal = 16.dp).heightIn(min = 52.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.DragHandle, "Reorder ${card.title}", Modifier.size(48.dp)
-                                    .semantics {
-                                        customActions = listOf(CustomAccessibilityAction("Move up") { move(-1) },
-                                            CustomAccessibilityAction("Move down") { move(1) })
-                                    }.draggable(drag, Orientation.Vertical,
-                                        onDragStarted = { dragging = true },
-                                        onDragStopped = { dragging = false; offset = 0f }).padding(12.dp))
-                                Text(card.title, Modifier.weight(1f))
-                                IconButton({ save(layout.togglePin(card)) }) {
-                                    Icon(if (pinned) Icons.Default.PushPin else Icons.Outlined.PushPin,
-                                        (if (pinned) "Unpin " else "Pin ") + card.title,
-                                        tint = if (pinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                                IconButton({ save(layout.toggleVisibility(card)) }) {
-                                    Icon(Icons.Default.VisibilityOff, "Hide ${card.title}")
-                                }
+                                Icon(Icons.Default.AddCircle, "Show ${card.title}", tint = palette.accent)
+                                Text(card.title, Modifier.padding(start = 12.dp), fontWeight = FontWeight.Medium)
                             }
                         }
                     }
-                    if (layout.hidden.isNotEmpty()) {
-                        HorizontalDivider()
-                        Text("Hidden", Modifier.padding(vertical = 12.dp), style = MaterialTheme.typography.titleMedium)
-                        layout.order.filter { it in layout.hidden }.forEach { card ->
-                            TextButton({ save(layout.toggleVisibility(card)) }) {
-                                Icon(Icons.Default.Add, null)
-                                Text("Show ${card.title}")
-                            }
-                        }
-                    }
-                    HorizontalDivider()
-                    TextButton({ confirm = true }) { Text("Apply to all editions") }
-                    TextButton({ save(FeedLayout.defaults(edition)) }) { Text("Reset this edition") }
-                    Text("Cards appear when data is available. Hiding a card only changes Today. Manage permissions and Gemini sharing in Settings.",
-                        style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 20.dp))
+                }
+                Text("Changes save automatically. Cards appear when their content is enabled and available.",
+                    Modifier.padding(12.dp), color = palette.inkSecondary, style = MaterialTheme.typography.bodySmall)
+                SamsungBriefCard(palette) {
+                    TextButton({ confirm = true }, Modifier.fillMaxWidth()) { Text("Apply to all editions", color = palette.accent) }
+                    HorizontalDivider(Modifier.padding(horizontal = 18.dp), color = palette.ink.copy(alpha = .09f))
+                    TextButton({ save(FeedLayout.defaults(edition)) }, Modifier.fillMaxWidth()) { Text("Reset this edition", color = palette.inkSecondary) }
                 }
             }
         }
@@ -189,4 +257,75 @@ internal fun FeedEditor(initial: Edition, close: () -> Unit) {
         text = { Text("Use this order, card visibility and size for all four editions.") },
         confirmButton = { TextButton({ save(layout, true); confirm = false }) { Text("Apply") } },
         dismissButton = { TextButton({ confirm = false }) { Text("Cancel") } })
+}
+
+@Composable
+private fun EditorCardRow(
+    card: FeedCard, palette: SamsungBriefPalette, pinned: Boolean, divider: Boolean,
+    scroll: ScrollState, viewport: Rect, canMoveUp: Boolean, canMoveDown: Boolean,
+    move: (Int) -> Boolean, pin: () -> Unit, hide: () -> Unit
+) {
+    var offset by remember { mutableFloatStateOf(0f) }
+    var height by remember { mutableIntStateOf(0) }
+    var dragging by remember { mutableStateOf(false) }
+    var handleTop by remember { mutableFloatStateOf(0f) }
+    var finger by remember { mutableFloatStateOf(0f) }
+    fun shift(delta: Float) {
+        offset += delta
+        while (height > 0 && abs(offset) > height / 2f) {
+            val direction = if (offset > 0) 1 else -1
+            if (!move(direction)) {
+                offset = 0f
+                break
+            }
+            offset -= direction * height
+        }
+    }
+    val drag = rememberDraggableState { delta ->
+        finger += delta
+        shift(delta)
+    }
+    // Move the list under the held handle when a drag reaches the viewport edge.
+    val shiftBy by rememberUpdatedState(::shift)
+    LaunchedEffect(dragging, viewport, canMoveUp, canMoveDown) {
+        while (dragging) {
+            withFrameNanos { }
+            val step = when {
+                canMoveUp && finger < viewport.top + height / 2 -> -height / 12f
+                canMoveDown && finger > viewport.bottom - height / 2 -> height / 12f
+                else -> 0f
+            }
+            if (step != 0f) shiftBy(scroll.scrollBy(step))
+        }
+    }
+    Box(Modifier.fillMaxWidth().onGloballyPositioned { height = it.size.height }
+        .zIndex(if (dragging) 1f else 0f).graphicsLayer { translationY = offset }
+        .background(if (dragging) palette.cardSurface else Color.Transparent, RoundedCornerShape(16.dp))) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.DragHandle, "Reorder ${card.title}", Modifier.size(48.dp)
+                .onGloballyPositioned { handleTop = it.positionInRoot().y }
+                .semantics {
+                    customActions = buildList {
+                        if (canMoveUp) add(CustomAccessibilityAction("Move up") { move(-1) })
+                        if (canMoveDown) add(CustomAccessibilityAction("Move down") { move(1) })
+                    }
+                }.draggable(drag, Orientation.Vertical,
+                    onDragStarted = { finger = handleTop + it.y; dragging = true },
+                    onDragStopped = { dragging = false; offset = 0f }).padding(12.dp),
+                tint = if (dragging) palette.accent else palette.inkMuted)
+            Text(card.title, Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.Medium)
+            IconButton(pin) {
+                Icon(if (pinned) Icons.Default.PushPin else Icons.Outlined.PushPin,
+                    (if (pinned) "Unpin " else "Pin ") + card.title,
+                    tint = if (pinned) palette.accent else palette.inkMuted, modifier = Modifier.size(21.dp))
+            }
+            IconButton(hide) {
+                Icon(Icons.Default.RemoveCircle, "Hide ${card.title}", tint = Color(0xFFEB5757),
+                    modifier = Modifier.size(21.dp))
+            }
+        }
+        if (divider && !dragging) HorizontalDivider(Modifier.align(Alignment.BottomCenter)
+            .padding(start = 52.dp, end = 18.dp), color = palette.ink.copy(alpha = .09f))
+    }
 }

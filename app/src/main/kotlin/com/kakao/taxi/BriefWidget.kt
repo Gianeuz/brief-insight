@@ -109,7 +109,7 @@ class BriefWidget : AppWidgetProvider() {
             val p = app.getSharedPreferences("brief", 0)
             if ((SlideKind.Weather in options || SlideKind.Alert in options) &&
                 app.canShowForecast() &&
-                System.currentTimeMillis() - p.getLong("forecastTime", 0) !in 0L..1_500_000L) {
+                System.currentTimeMillis() - p.getLong("forecastTime", 0) !in 0L until BriefControls.refreshMs("weatherRefresh")) {
                 koin.get<NowBriefRepository>().widgetWeather()?.let { cacheWeather(app, it); changed = true }
             }
             if (changed) {

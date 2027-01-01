@@ -165,14 +165,30 @@ private fun DetailTitle(title: String, subtitle: String? = null) {
 }
 
 // ─── MAIN SCREEN ──────────────────────────────────────────────────────
+internal object BriefPager {
+    private val count = widgetPages.size
+    val size = 3 * count
+
+    fun page(position: Int) = position % count
+    fun middle(page: Int) = count + page
+    fun nearest(position: Int, page: Int) =
+        (page until size step count).minBy { abs(it - position) }
+
+    // Keep a neighbor on either side without jumping during a drag.
+    fun recenter(position: Int) =
+        if (position == 0 || position == size - 1) middle(page(position)) else position
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun NowBriefScreen(repo: NowBriefRepository, preferences: DataStoreRepository, isOled: Boolean, appDark: Boolean, widgetRequest: Pair<Int, Int>? = null, launchId: Int = 0) {
     val state   by repo.briefState.collectAsState()
     val scope   = rememberCoroutineScope()
-    val pager   = rememberPagerState(initialPage = widgetRequest?.first ?: 0, pageCount = { widgetPages.size })
+    // Start in the middle copy so both ends of the brief have a neighbor.
+    val pager = rememberPagerState(initialPage = BriefPager.middle(widgetRequest?.first ?: 0)) { BriefPager.size }
+    val currentPage = BriefPager.page(pager.currentPage)
+    val saved = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     val context = LocalContext.current
-    val tabs    = widgetPages
     val isNeo        by preferences.isNeoThemeEnabled.collectAsState(initial = false)
     var articleUrl   by remember { mutableStateOf<String?>(null) }
     var articleTitle by remember { mutableStateOf("") }
@@ -204,11 +220,11 @@ fun NowBriefScreen(repo: NowBriefRepository, preferences: DataStoreRepository, i
         val changed = enabled != weatherEnabled
         weatherEnabled = enabled
         val current = repo.briefState.value
-        val stale = System.currentTimeMillis() - current.lastUpdated !in 0L until 15 * 60_000L
+        val stale = System.currentTimeMillis() - current.lastUpdated !in 0L until 5 * 60_000L
         val missingOrRevoked = enabled != (current.weatherAt > 0)
         val refresh = current.error != null || stale || missingOrRevoked
         if (changed || (!current.isLoading && refresh && (!locationPicker || current.lastUpdated == 0L))) {
-            scope.launch { repo.refreshAll() }
+            scope.launch { repo.refreshAll(force = changed || missingOrRevoked) }
         }
         onPauseOrDispose {}
     }
@@ -221,7 +237,7 @@ fun NowBriefScreen(repo: NowBriefRepository, preferences: DataStoreRepository, i
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(lifecycle, repo) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            while (true) { kotlinx.coroutines.delay(5 * 60 * 1000L); repo.refreshQuoteAndMusic() }
+            while (true) { kotlinx.coroutines.delay(5 * 60 * 1000L); repo.refreshAll(force = false); repo.refreshQuoteAndMusic() }
         }
     }
 
@@ -235,7 +251,7 @@ fun NowBriefScreen(repo: NowBriefRepository, preferences: DataStoreRepository, i
             summary = false
             editing = false
             showWelcome = false
-            pager.scrollToPage(page)
+            pager.scrollToPage(BriefPager.middle(page))
         }
     }
     LifecycleResumeEffect(context) {
@@ -244,13 +260,18 @@ fun NowBriefScreen(repo: NowBriefRepository, preferences: DataStoreRepository, i
         }
         onPauseOrDispose {}
     }
-    val editionOverride = rememberEditionOverride()
-    val edition = editionOverride ?: briefEdition()
+    val edition = briefEdition()
     val palette = rememberSamsungPalette(edition, appDark, isOled)
     val layouts = context.getSharedPreferences("feed_layouts", 0)
-    val layout = remember(editing, edition) { FeedLayout.decode(layouts.getString(edition.name, null), edition) }
+    var layoutVersion by remember { mutableIntStateOf(0) }
+    DisposableEffect(layouts) {
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> layoutVersion++ }
+        layouts.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { layouts.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    val layout = remember(layoutVersion, edition) { FeedLayout.decode(layouts.getString(edition.name, null), edition) }
     if (editing) MaterialTheme(colorScheme = briefColors(appDark, isOled)) {
-        FeedEditor(edition) { editing = false }
+        FeedEditor(edition, appDark, isOled, state) { editing = false }
     }
     val view = LocalView.current
     SideEffect {
@@ -264,8 +285,9 @@ fun NowBriefScreen(repo: NowBriefRepository, preferences: DataStoreRepository, i
     fun navigateTo(index: Int) {
         if (index == 0) summary = false
         scope.launch {
-            if (motion && abs(index - pager.currentPage) == 1) pager.animateScrollToPage(index, animationSpec = tween(260))
-            else pager.scrollToPage(index)
+            val target = BriefPager.nearest(pager.currentPage, index)
+            if (motion && abs(target - pager.currentPage) == 1) pager.animateScrollToPage(target, animationSpec = tween(BriefControls.duration(260)))
+            else pager.scrollToPage(target)
         }
     }
     fun openSettings(destination: String? = null) {
@@ -273,10 +295,18 @@ fun NowBriefScreen(repo: NowBriefRepository, preferences: DataStoreRepository, i
         if (destination != null) intent.putExtra("settings_dest", destination)
         context.startActivity(intent)
     }
-    androidx.activity.compose.BackHandler((summary || pager.currentPage != 0) && articleUrl == null && !editing && !showWelcome) {
+    androidx.activity.compose.BackHandler((summary || currentPage != 0) && articleUrl == null && !editing && !showWelcome) {
         navigateTo(0)
     }
-    LaunchedEffect(pager.settledPage) { if (pager.settledPage != 0) summary = false }
+    var previousPage by remember { mutableIntStateOf(currentPage) }
+    LaunchedEffect(pager.settledPage) {
+        val settled = pager.settledPage
+        if (BriefPager.page(settled) != previousPage) view.briefTick()
+        previousPage = BriefPager.page(settled)
+        if (previousPage != 0) summary = false
+        val target = BriefPager.recenter(settled)
+        if (target != settled) pager.scrollToPage(target)
+    }
     val colors = briefColors(appDark, isOled)
     MaterialTheme(colorScheme = colors) {
         CompositionLocalProvider(LocalContentColor provides colors.onSurface) {
@@ -304,9 +334,10 @@ fun NowBriefScreen(repo: NowBriefRepository, preferences: DataStoreRepository, i
                     ) {
                         HorizontalPager(
                             state = pager,
-                            userScrollEnabled = false,
+                            userScrollEnabled = articleUrl == null && !editing && !locationPicker,
                             modifier = Modifier.weight(1f).fillMaxWidth()
-                        ) { page ->
+                        ) { position ->
+                            val page = BriefPager.page(position)
                             val isEdgeToEdgeFeed = page == 0 && !summary
                             Column(
                                 Modifier
@@ -316,7 +347,7 @@ fun NowBriefScreen(repo: NowBriefRepository, preferences: DataStoreRepository, i
                                         else Modifier.systemBarsPadding().displayCutoutPadding()
                                     )
                             ) {
-                                if (page in 1..4 || (page == 0 && summary)) {
+                                if (!isEdgeToEdgeFeed) {
                                     TopHeader(
                                         state.isLoading,
                                         locationLabel,
@@ -335,8 +366,7 @@ fun NowBriefScreen(repo: NowBriefRepository, preferences: DataStoreRepository, i
                                 }
                                 when (page) {
                                     0 -> {
-                                        val content = rememberBriefContent(state, personalRefresh, editionOverride)
-                                        val saved = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+                                        val content = rememberBriefContent(state, personalRefresh, edition)
                                         if (summary) SummaryTab(state, content, onRefresh = ::refreshBrief, onDetail = ::navigateTo)
                                         else saved.SaveableStateProvider("today") {
                                             DailyBriefFeed(
@@ -362,8 +392,7 @@ fun NowBriefScreen(repo: NowBriefRepository, preferences: DataStoreRepository, i
                                         articleTitle = state.news.firstOrNull { it.url == url }?.title ?: "Article"
                                         articleUrl = url
                                     })
-                                    3 -> VitalsTab(active = pager.currentPage == 3)
-                                    4 -> MoreScreen(appDark, preferences) { editing = true }
+                                    3 -> VitalsTab(active = currentPage == 3)
                                 }
                             }
                         }
@@ -458,6 +487,7 @@ fun ArticleViewer(url: String, title: String, isNeo: Boolean, onClose: () -> Uni
                 // WebView
                 AndroidView(factory = { ctx ->
                     android.webkit.WebView(ctx).apply {
+                        settings.blockNetworkLoads = BriefControls.offline
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
                         settings.loadWithOverviewMode = true
@@ -1711,7 +1741,7 @@ suspend fun smartNewsAnswer(query: String, news: List<NewsArticle>): String =
 
         fun fetch(url: String): String? {
             ensureActive()
-            val connection = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+            val connection = java.net.URL(url).also { com.kakao.taxi.BriefControls.checkNetwork() }.openConnection() as java.net.HttpURLConnection
             return try {
                 connection.connectTimeout = 5000
                 connection.readTimeout = 5000
@@ -1911,7 +1941,7 @@ fun buildWeatherInsight(weather: com.kakao.taxi.data.model.WeatherData): String 
         if (query != null) {
             val enc  = java.net.URLEncoder.encode(query, "UTF-8")
             val conn = java.net.URL("https://en.wikipedia.org/api/rest_v1/page/summary/$enc")
-                .openConnection() as java.net.HttpURLConnection
+                .also { com.kakao.taxi.BriefControls.checkNetwork() }.openConnection() as java.net.HttpURLConnection
             conn.connectTimeout = 3000; conn.readTimeout = 3000
             conn.setRequestProperty("User-Agent", "NowBriefApp/1.0")
             if (conn.responseCode == 200) {
@@ -2082,7 +2112,7 @@ internal fun hasUsageAccess(context: Context): Boolean {
     } catch (_: Exception) { false }
 }
 
-private data class AppUsage(val packageName: String, val appName: String, val minutesUsed: Long, val icon: android.graphics.drawable.Drawable?)
+internal data class AppUsage(val packageName: String, val appName: String, val minutesUsed: Long, val icon: android.graphics.drawable.Drawable?)
 
 // Packages that are NOT real "screen time" — launchers, system UI, input, etc.
 private val SYSTEM_PACKAGE_BLOCKLIST = setOf(
@@ -2130,18 +2160,14 @@ private fun isSystemApp(pm: android.content.pm.PackageManager, pkg: String): Boo
  */
 internal fun getScreenTimeMinutesToday(context: Context): Long = getScreenTimeToday(context).first
 
-private fun getScreenTimeToday(context: Context): Pair<Long, List<AppUsage>> {
+internal fun getScreenTimeToday(context: Context, day: java.time.LocalDate = java.time.LocalDate.now()): Pair<Long, List<AppUsage>> {
     val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager
         ?: return Pair(0L, emptyList())
     val pm = context.packageManager
 
-    // Since midnight today
-    val cal = Calendar.getInstance().apply {
-        set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
-        set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-    }
-    val startMs = cal.timeInMillis
-    val endMs   = System.currentTimeMillis()
+    val zone = java.time.ZoneId.systemDefault()
+    val startMs = day.atStartOfDay(zone).toInstant().toEpochMilli()
+    val endMs = minOf(System.currentTimeMillis(),day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli())
 
     // Collect raw events
     val events  = usm.queryEvents(startMs, endMs)
@@ -2378,7 +2404,7 @@ fun VitalsTab(active: Boolean) {
     }
 
     // ── Sleep onboarding state ─────────────────────────────────────────
-    var sleepOnboardDone      by remember { mutableStateOf(true) }   // assume done; LaunchedEffect corrects
+    var skippedSleepSetup by rememberSaveable { mutableStateOf(false) }
     var showSleepOnboard      by remember { mutableStateOf(false) }
     var sleepTargetHours      by remember { mutableStateOf(7.5f) }   // NIGHT goal
     var sleepNapTargetHours   by remember { mutableStateOf(1.5f) }   // NAP goal
@@ -2393,8 +2419,7 @@ fun VitalsTab(active: Boolean) {
     var sleepBehaviorsNone    by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        sleepOnboardDone = dataStoreRepo.isSleepOnboardDone()
-        if (!sleepOnboardDone) showSleepOnboard = true
+        if (!skippedSleepSetup && !dataStoreRepo.isSleepOnboardDone()) showSleepOnboard = true
         val (nightGoal, napGoal, behaviors) = dataStoreRepo.loadSleepOnboarding()
         sleepTargetHours     = nightGoal
         sleepNapTargetHours  = napGoal
@@ -2648,7 +2673,7 @@ fun VitalsTab(active: Boolean) {
         }
 
         AlertDialog(
-            onDismissRequest = {},
+            onDismissRequest = { skippedSleepSetup = true; showSleepOnboard = false },
             containerColor = MaterialTheme.colorScheme.surface,
             shape = RoundedCornerShape(28.dp),
             title = {
@@ -2820,7 +2845,9 @@ fun VitalsTab(active: Boolean) {
             },
             dismissButton = if (sleepOnboardStep > 0) {
                 { TextButton(onClick = { sleepOnboardStep-- }) { Text("← Back") } }
-            } else null
+            } else {
+                { TextButton({ skippedSleepSetup = true; showSleepOnboard = false }) { Text("Later") } }
+            }
         )
     }
 

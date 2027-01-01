@@ -112,7 +112,11 @@ class SettingsActivity : ComponentActivity() {
             return
         }
 
+        var query by rememberSaveable { mutableStateOf("") }
         val sections = listOf(
+            Section("Brief preferences", Icons.Rounded.Schedule, Color(0xFF2457A0)) {
+                com.kakao.taxi.ControlSettings()
+            },
             Section(stringResource(R.string.settings_category_general), Icons.Rounded.Tune, Color(0xFF2254AE)) {
                 GeneralSection(viewModel)
             },
@@ -141,7 +145,21 @@ class SettingsActivity : ComponentActivity() {
                 AboutSection()
             }
         )
+        val keywords = listOf(
+            "times schedule sleep weekend history priority priorities color accent animation speed data offline battery saver backup restore refresh budget haptic spotify weather motion",
+            "name language appearance dark theme motion wallpaper location",
+            "gemini key usage requests sharing insights personality",
+            "home widget rotation interval gradient opacity calendar",
+            "lock widget classic height preview customize smart rotation",
+            "travel tasks commute departure rain class reminders",
+            "health connect sleep steps","battery notification now bar background","update github","developer version license"
+        )
+        val matches = sections.filterIndexed { i, section ->
+            query.trim().split(" ").all { term -> (section.title + " " + keywords.getOrNull(i)).contains(term,true) }
+        }
+        val showPrimary = query.isBlank() || "content to include preview edition welcome greeting notification service".contains(query.trim(),true)
         val list = rememberLazyListState()
+        LaunchedEffect(query) { if (query.isNotBlank()) list.scrollToItem(0) }
         val scope = rememberCoroutineScope()
         val focus = LocalFocusManager.current
         var menu by remember { mutableStateOf(false) }
@@ -149,7 +167,7 @@ class SettingsActivity : ComponentActivity() {
         LaunchedEffect(initialDest) {
             if (initialDest == "routines") {
                 val idx = sections.indexOfFirst { it.title == "Routines & commute" }
-                if (idx >= 0) list.scrollToItem(idx + 1)
+                if (idx >= 0) list.scrollToItem(idx + 2)
             }
         }
 
@@ -184,11 +202,11 @@ class SettingsActivity : ComponentActivity() {
                                     tint = if (menu) MaterialTheme.colorScheme.primary
                                         else MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            SectionMenu(sections, menu, dark, cardSurface, onDismiss = { menu = false }) { index ->
+                            SectionMenu(matches, menu, dark, cardSurface, onDismiss = { menu = false }) { index ->
                                 menu = false
                                 focus.clearFocus()
                                 // The introductory settings occupy the first list item.
-                                scope.launch { list.scrollToItem(index + 1) }
+                                scope.launch { list.scrollToItem(index + if (showPrimary) 2 else 1) }
                             }
                         }
                     },
@@ -203,7 +221,14 @@ class SettingsActivity : ComponentActivity() {
                 contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                item("now_brief_primary") {
+                item("search") {
+                    OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
+                        placeholder = { Text("Search settings") }, shape = CircleShape,
+                        leadingIcon = { Icon(Icons.Rounded.Search,null) },
+                        trailingIcon = { if (query.isNotEmpty()) IconButton({ query = "" }) { Icon(Icons.Rounded.Close,"Clear") } })
+                }
+                if (!showPrimary && matches.isEmpty()) item { Text("No matching settings") }
+                if (showPrimary) item("now_brief_primary") {
                     NowBriefPrimarySettingsCards(
                         dark = dark,
                         onOpenContentToInclude = { showContentToInclude = true },
@@ -213,8 +238,8 @@ class SettingsActivity : ComponentActivity() {
                         }
                     )
                 }
-                items(sections.size) { index ->
-                    SettingsCard(sections[index], cardSurface)
+                items(matches.size, key = { matches[it].title }) { index ->
+                    SettingsCard(matches[index], cardSurface)
                 }
             }
         }
@@ -684,11 +709,6 @@ fun AboutSection() {
     SettingRow(
         title = { Text(stringResource(R.string.edition_author)) },
         summary = { Text(stringResource(R.string.edition_description)) }
-    )
-    SectionDivider()
-    SettingRow(
-        title = { Text(stringResource(R.string.original_creators)) },
-        summary = { Text(stringResource(R.string.personal_credits)) }
     )
     SectionDivider()
     Text(

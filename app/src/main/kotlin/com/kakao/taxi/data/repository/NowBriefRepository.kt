@@ -212,9 +212,9 @@ class NowBriefRepository(
     private val cache = BriefCache(context.noBackupFilesDir)
     private var restored = false
 
-    private fun offline() = context.getSystemService(android.net.ConnectivityManager::class.java).activeNetwork == null
+    private fun offline() = com.kakao.taxi.BriefControls.offline || context.getSystemService(android.net.ConnectivityManager::class.java).activeNetwork == null
 
-    suspend fun refreshAll() = withContext(Dispatchers.IO) {
+    suspend fun refreshAll(force: Boolean = true) = withContext(Dispatchers.IO) {
         refreshLock.withLock {
             val saved = if (restored) null else cache.read()
             restored = true
@@ -232,9 +232,20 @@ class NowBriefRepository(
                 }
                 return@withLock
             }
+            val existing = _briefState.value
+            val nowMs = System.currentTimeMillis()
+            fun due(key: String, at: Long) = force || nowMs - at !in 0 until com.kakao.taxi.BriefControls.refreshMs(key)
+            val needNews = due("newsRefresh", existing.newsAt)
+            val needWeather = enabled && due("weatherRefresh",existing.weatherAt)
+            val needSummary = due("summaryRefresh",existing.summaryAt)
+            if (!needWeather && !needNews && !needSummary) {
+                _briefState.update { it.copy(error = null,isLoading = false) }
+                return@withLock
+            }
             _briefState.update { it.copy(isLoading = true, error = null) }
             try {
                 val newsRequest = async {
+                    if (!needNews) return@async existing.news
                     val articles = try { fetchNews() }
                     catch (e: CancellationException) { throw e }
                     catch (e: Exception) { emptyList<NewsArticle>() }
@@ -243,9 +254,9 @@ class NowBriefRepository(
                     }
                     articles
                 }
-                val place = city ?: if (enabled) devicePlace() else null
-                val weather = if (place != null && version == selectionVersion) fetchWeather(place) else WeatherData()
-                val received = weather.forecast.isNotEmpty() && publishWeather(version, weather)
+                val place = if (needWeather) city ?: devicePlace() else null
+                val weather = if (!needWeather && enabled) existing.weather else if (place != null && version == selectionVersion) fetchWeather(place) else WeatherData()
+                val received = weather.forecast.isNotEmpty() && (!needWeather || publishWeather(version, weather))
                 val news = newsRequest.await()
                 if (version != selectionVersion) return@withLock
                 val missing = listOfNotNull(
@@ -254,6 +265,7 @@ class NowBriefRepository(
                 ).joinToString(" and ")
                 // Build a local summary from this refresh's successes only.
                 val summary = when {
+                    !needSummary -> null
                     received && news.isNotEmpty() -> fetchGeminiSummary(weather, news)
                     received || news.isNotEmpty() -> localSummary(if (received) weather else WeatherData(), news,
                         context.routinePrefs.getString("language", null))
@@ -333,7 +345,7 @@ class NowBriefRepository(
     private fun reverseGeocode(lat: Double, lon: Double): String {
         return try {
             val url = "https://nominatim.openstreetmap.org/reverse?lat=$lat&lon=$lon&format=json&zoom=10&accept-language=en"
-            val conn = URL(url).openConnection() as HttpURLConnection
+            val conn = URL(url).also { com.kakao.taxi.BriefControls.checkNetwork() }.openConnection() as HttpURLConnection
             conn.requestMethod = "GET"
             conn.connectTimeout = 8000
             conn.readTimeout = 8000
@@ -582,7 +594,7 @@ class NowBriefRepository(
 
     /** Each news source can fail independently. */
     private fun httpGetSafe(urlStr: String, headers: Map<String, String> = emptyMap()): String {
-        val conn = java.net.URL(urlStr).openConnection() as HttpURLConnection
+        val conn = java.net.URL(urlStr).also { com.kakao.taxi.BriefControls.checkNetwork() }.openConnection() as HttpURLConnection
         conn.requestMethod  = "GET"
         conn.connectTimeout = 12000
         conn.readTimeout    = 12000
@@ -637,7 +649,7 @@ class NowBriefRepository(
                 focus = DailyFocus(data.line("goal"), data.line("steps")),
                 generated = GeneratedBrief(
                     data.line("highlightTitle", 70), data.line("highlight", 240), data.line("plan"), outfit,
-                    data.line("tomorrow").takeIf { "tomorrow" in facts }.orEmpty(), periodAt(time.hour)
+                    data.line("tomorrow").takeIf { "tomorrow" in facts }.orEmpty(), periodAt(time.hour,time.minute)
                 )
             )
         } catch (e: Exception) {
@@ -697,7 +709,7 @@ class NowBriefRepository(
     // ── HELPERS ─────────────────────────────────────────────────────
 
     private fun httpGet(urlStr: String, headers: Map<String, String> = emptyMap(), timeout: Int = 10000): String {
-        val conn = URL(urlStr).openConnection() as HttpURLConnection
+        val conn = URL(urlStr).also { com.kakao.taxi.BriefControls.checkNetwork() }.openConnection() as HttpURLConnection
         conn.requestMethod  = "GET"
         conn.connectTimeout = timeout
         conn.readTimeout    = timeout

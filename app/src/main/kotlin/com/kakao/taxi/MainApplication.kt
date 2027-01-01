@@ -22,6 +22,7 @@ class MainApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        BriefControls.init(this)
         routinePrefs.registerOnSharedPreferenceChangeListener(taskListener)
 
         startKoin {
@@ -29,6 +30,17 @@ class MainApplication : Application() {
             androidContext(this@MainApplication)
             modules(appModule)
         }
+
+        ContextCompat.registerReceiver(this,object : BroadcastReceiver() {
+            private var paused: Boolean? = null
+            override fun onReceive(context: Context,intent: Intent) {
+                val next = context.pauseHomeRotation()
+                if (next != paused && BriefHomeWidget.installed(context)) BriefHomeWidget.refresh(context)
+                paused = next
+            }
+        },IntentFilter(Intent.ACTION_BATTERY_CHANGED).apply {
+            addAction(android.os.PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
+        }, ContextCompat.RECEIVER_NOT_EXPORTED)
 
         // Android delivers screen wakes only to dynamically registered receivers.
         ContextCompat.registerReceiver(this, object : BroadcastReceiver() {

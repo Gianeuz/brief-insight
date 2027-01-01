@@ -1170,6 +1170,13 @@ internal const val SAMSUNG_STEPS_GOAL = 6000
 internal const val SAMSUNG_MINS_GOAL = 90
 internal const val SAMSUNG_CAL_GOAL = 500
 
+private data class ActivityRing(val active: Color, val track: Color)
+
+private val stepsRing = ActivityRing(Color(0xFF79C500), Color(0xFFC8EBB0))
+private val minutesRing = ActivityRing(Color(0xFF17BFE8), Color(0xFFAFE6FA))
+private val caloriesRing = ActivityRing(Color(0xFFBC62FF), Color(0xFFE4C5F8))
+private val activityRings = listOf(stepsRing, minutesRing, caloriesRing)
+
 internal fun reachedActivityTargets(activity: DailyActivity): Int {
     var count = 0
     if ((activity.steps ?: 0) >= SAMSUNG_STEPS_GOAL) count++
@@ -1218,21 +1225,21 @@ internal fun SamsungDailyActivityCard(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     SamsungActivityMetricRow(
-                        badgeColor = Color(0xFF2EC951),
+                        badgeColor = stepsRing.active,
                         icon = Icons.AutoMirrored.Rounded.DirectionsWalk,
                         value = activity.steps?.let { "%,d".format(it) } ?: "0",
                         goal = "/%,d".format(SAMSUNG_STEPS_GOAL),
                         palette = palette
                     )
                     SamsungActivityMetricRow(
-                        badgeColor = Color(0xFF21A7FA),
+                        badgeColor = minutesRing.active,
                         icon = Icons.Rounded.Timer,
                         value = activity.minutes?.toString() ?: "0",
                         goal = "/$SAMSUNG_MINS_GOAL mins",
                         palette = palette
                     )
                     SamsungActivityMetricRow(
-                        badgeColor = Color(0xFFFA4B7B),
+                        badgeColor = caloriesRing.active,
                         icon = Icons.Rounded.LocalFireDepartment,
                         value = activity.calories?.toString() ?: "0",
                         goal = "/$SAMSUNG_CAL_GOAL Cal",
@@ -1298,9 +1305,30 @@ private fun SamsungActivityMetricRow(
     }
 }
 
-/**
- * Samsung Health iconic concentric triple-heart ring (Green steps, Sky Blue active mins, Pink calories).
- */
+// In a 330-unit square, keep the lobe centers fixed as each track moves inward.
+// The smaller arcs meet at a deeper notch, with progress starting at that join.
+private fun activityHeart(inset: Float): Path {
+    val radius = 114f - inset
+    val sweep = 90f + Math.toDegrees(kotlin.math.asin(39.0 / radius)).toFloat()
+    val right = 318f - inset
+    val left = 330f - right
+    val tip = 72f - inset
+    val dx = tip * 0.56f
+    val y = 229f + tip * 0.83f
+    val handle = 57f - inset * 0.34f
+    fun lobe(x: Float) = androidx.compose.ui.geometry.Rect(Offset(x, 141f), radius)
+
+    return Path().apply {
+        arcTo(lobe(204f), -sweep, sweep, true)
+        cubicTo(right, 141f + handle, 165f + dx + handle, y - handle * 0.675f, 165f + dx, y)
+        cubicTo(165f + dx * 0.39f, 229f + tip * 1.057f,
+            165f - dx * 0.39f, 229f + tip * 1.057f, 165f - dx, y)
+        cubicTo(165f - dx - handle, y - handle * 0.675f, left, 141f + handle, left, 141f)
+        arcTo(lobe(126f), 180f, sweep, false)
+        close()
+    }
+}
+
 @Composable
 internal fun SamsungTripleHeartRings(
     activity: DailyActivity,
@@ -1308,10 +1336,14 @@ internal fun SamsungTripleHeartRings(
     modifier: Modifier = Modifier
 ) {
     val motion = LocalBriefMotion.current
+    val reveal = remember { Animatable(if (motion) 0f else 1f) }
+    LaunchedEffect(motion) {
+        if (motion) reveal.animateTo(1f,tween(BriefControls.duration(680))) else reveal.snapTo(1f)
+    }
     val targets = listOf(
-        ((activity.steps ?: 0) / SAMSUNG_STEPS_GOAL.toFloat()).coerceIn(0.06f, 1f),
-        ((activity.minutes ?: 0) / SAMSUNG_MINS_GOAL.toFloat()).coerceIn(0.06f, 1f),
-        ((activity.calories ?: 0) / SAMSUNG_CAL_GOAL.toFloat()).coerceIn(0.06f, 1f)
+        ((activity.steps ?: 0) / SAMSUNG_STEPS_GOAL.toFloat()).coerceIn(0f, 1f),
+        ((activity.minutes ?: 0) / SAMSUNG_MINS_GOAL.toFloat()).coerceIn(0f, 1f),
+        ((activity.calories ?: 0) / SAMSUNG_CAL_GOAL.toFloat()).coerceIn(0f, 1f)
     )
     val animated = targets.mapIndexed { idx, target ->
         animateFloatAsState(
@@ -1320,38 +1352,28 @@ internal fun SamsungTripleHeartRings(
             label = "heartRing$idx"
         )
     }
-    val ringColors = listOf(Color(0xFF2EC951), Color(0xFF21A7FA), Color(0xFFFA4B7B))
-
+    val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     Spacer(modifier.drawWithCache {
-        val unit = size.minDimension / 80f
-        val stroke = Stroke(width = 6.2f * unit, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        val tracks = List(ringColors.size) { ring ->
-            val r = 36f - ring * 8.6f
-            val top = 40f - r
-            val bottom = 40f + r
-            val dip = 1.6f + ring * 1.4f
-            Path().apply {
-                moveTo(40f, top + dip)
-                cubicTo(40f + r * 0.48f, top - dip, 40f + r, top + r * 0.26f, 40f + r, 38f)
-                cubicTo(40f + r, 38f + r * 0.46f, 40f + r * 0.35f, bottom, 40f, bottom)
-                cubicTo(40f - r * 0.35f, bottom, 40f - r, 38f + r * 0.46f, 40f - r, 38f)
-                cubicTo(40f - r, top + r * 0.26f, 40f - r * 0.48f, top - dip, 40f, top + dip)
-                close()
+        val unit = size.minDimension / 330f
+        val stroke = Stroke(width = 22f * unit, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val tracks = List(activityRings.size) { ring ->
+            activityHeart(ring * 27.5f).apply {
                 transform(Matrix().apply { scale(unit, unit) })
             }
         }
         val measures = tracks.map { path -> PathMeasure().apply { setPath(path, true) } }
         val segments = List(tracks.size) { Path() }
         onDrawBehind {
-            val progress = entrance.ringProgress()
-            ringColors.forEachIndexed { ring, color ->
-                drawPath(tracks[ring], color.copy(alpha = .20f), style = stroke)
+            val progress = minOf(entrance.ringProgress(),reveal.value)
+            activityRings.forEachIndexed { ring, colors ->
+                val track = if (dark) colors.active.copy(alpha = .28f) else colors.track
+                drawPath(tracks[ring], track, style = stroke)
                 val p = (animated[ring].value * progress).coerceIn(0f, 1f)
                 val measure = measures[ring]
                 val segment = segments[ring]
                 segment.rewind()
                 if (measure.getSegment(0f, measure.length * p, segment)) {
-                    drawPath(segment, color, style = stroke)
+                    drawPath(segment, colors.active, style = stroke)
                 }
             }
         }

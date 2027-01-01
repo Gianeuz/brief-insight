@@ -101,7 +101,7 @@ internal fun RoutineSettings() {
     }
     Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Start Now Brief in More and allow notifications. Routines run once a day while active. Android may delay them.",
+        Text("Start Now Brief in Settings and allow notifications. Routines run once a day while active. Android may delay them.",
             color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         if (!context.getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled()) {
             TextButton({ context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
@@ -139,6 +139,20 @@ internal fun RoutineSettings() {
                 requested = minutes
                 permission.launch(Manifest.permission.READ_CALENDAR)
             }
+        }
+        val classTimes = listOf(0,5,10,15,30,60)
+        val classLabels = classTimes.map { if (it == 0) "Off" else "$it min" }
+        var requestedClass by remember { mutableIntStateOf(0) }
+        val calendar = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+            if (it) context.controls.edit { putInt("classMinutes",requestedClass) }
+            denied = !it
+        }
+        ChoiceSetting("Class reminders",classLabels,classLabels[classTimes.indexOf(BriefControls.number("classMinutes",0)).coerceAtLeast(0)],
+            "For timed calendar entries with course codes, classes, lectures, labs and exams.") {
+            requestedClass = classTimes[it]
+            if (requestedClass == 0 || context.allowed(Manifest.permission.READ_CALENDAR))
+                context.controls.edit { putInt("classMinutes",requestedClass) }
+            else calendar.launch(Manifest.permission.READ_CALENDAR)
         }
         if (travel > 0) {
             SectionDivider()

@@ -70,9 +70,6 @@ class BriefEntranceTest {
             assertEquals(0, classic.copy(motion = false).gradientResource(period, true))
             assertEquals(0, classic.copy(opacity = 0).gradientResource(period, true))
             assertEquals(0, classic.copy(adaptive = true).gradientResource(period, true))
-            for (style in listOf("Glass", "Minimal", "Landscape")) {
-                assertEquals(0, classic.copy(style = style).gradientResource(period, true))
-            }
         }
     }
 

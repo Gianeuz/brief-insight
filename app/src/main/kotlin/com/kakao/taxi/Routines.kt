@@ -62,7 +62,8 @@ internal class RoutineRunner(private val app: Context) {
     fun check(state: BriefState) {
         val rules = app.routines().filter { it.enabled }
         val lead = prefs.getInt("travel", 0)
-        if (rules.isEmpty() && lead == 0) return
+        val classMinutes = BriefControls.number("classMinutes",0)
+        if (rules.isEmpty() && lead == 0 && classMinutes == 0) return
         val now = System.currentTimeMillis()
         val local = LocalDateTime.now()
         val alarm = app.getSystemService(AlarmManager::class.java).nextAlarmClock?.triggerTime ?: 0L
@@ -109,6 +110,19 @@ internal class RoutineRunner(private val app: Context) {
         }
         headphones = connected
         wifi = network
+        if (classMinutes > 0 && app.allowed(Manifest.permission.READ_CALENDAR)) {
+            val day = local.toLocalDate()
+            val events = app.readTodayEvents(day) + app.readTodayEvents(day.plusDays(1))
+            val prior = prefs.getStringSet("classAlerts",emptySet()).orEmpty()
+            val sent = prior.filter { (it.substringAfter(':').toLongOrNull() ?: 0L) > now }.toMutableSet()
+            for (event in events) {
+                if (!event.isClass() || event.time == null || event.begin-now !in 1L..classMinutes*60000L) continue
+                val key = "${event.id}:${event.begin}"
+                val message = listOf(event.title,event.place).filter { it.isNotBlank() }.joinToString(" · ")
+                if (key !in sent && post(1002,"Class at ${event.time}",message,key)) sent.add(key)
+            }
+            if (prior != sent) prefs.edit().putStringSet("classAlerts",sent).apply()
+        }
         if (lead <= 0) return
         val extra = prefs.getInt("rainBuffer", 0)
         val due = departures(app.upcomingTrips(), now, lead + (extra.takeIf { it in rainOptions } ?: 0))

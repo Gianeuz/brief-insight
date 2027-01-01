@@ -23,6 +23,17 @@ internal fun Context.countGemini(requests: Long = 0, tokens: Long = 0, reused: L
     }
 }
 
+internal fun allowGeminiRequest(offline: Boolean, limit: Int, used: Long) =
+    !offline && (limit == 0 || used < limit)
+
+@Synchronized
+internal fun Context.reserveGeminiRequest(): Boolean {
+    val limit = BriefControls.number("budget",0)
+    if (!allowGeminiRequest(BriefControls.offline, limit, geminiUsage().requests)) return false
+    countGemini(requests = 1)
+    return true
+}
+
 // In-memory only. A new key, pause or sharing change invalidates previous entries.
 internal class AnswerCache<T>(private val maxEntries: Int = 12) {
     private val entries = linkedMapOf<String, Pair<Long, T>>()

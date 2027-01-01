@@ -79,7 +79,7 @@ internal fun cityResults(body: String): List<WeatherPlace> {
 internal suspend fun searchCities(query: String): List<WeatherPlace> = withContext(Dispatchers.IO) {
     val name = URLEncoder.encode(query.trim(), "UTF-8")
     val conn = URL("https://geocoding-api.open-meteo.com/v1/search?name=$name&count=10&language=en")
-        .openConnection() as HttpURLConnection
+        .also { com.kakao.taxi.BriefControls.checkNetwork() }.openConnection() as HttpURLConnection
     try {
         conn.connectTimeout = 6000
         conn.readTimeout = 6000
