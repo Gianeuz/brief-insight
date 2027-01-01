@@ -1,8 +1,8 @@
 package com.kakao.taxi
 
+import com.kakao.taxi.ui.settings.SettingsDialog
+import com.kakao.taxi.ui.settings.SettingsAction
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -37,10 +37,10 @@ internal fun InsightEditor(source: Insight, close: () -> Unit, saved: () -> Unit
     }
     val travel = values[Detail.travelMinutes].orEmpty()
     val validTravel = travel.isBlank() || travel.toIntOrNull() in 1..1440
-    AlertDialog(onDismissRequest = close, properties = privateDialog,
+    SettingsDialog(onDismissRequest = close, properties = privateDialog,
         title = { Text(source.title) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Saved on this device. Sharing with Gemini is controlled separately.", style = MaterialTheme.typography.bodySmall)
                 if (fields.isNotEmpty()) {
                     Text("Leave fields blank to omit them. Keep sensitive details out of shared text.")
@@ -84,7 +84,7 @@ internal fun InsightEditor(source: Insight, close: () -> Unit, saved: () -> Unit
             }
         },
         confirmButton = {
-            Button({
+            SettingsAction({
                 if (validItem) addItem()
                 prefs.edit {
                     if (fields.isEmpty()) putString("list.$source", items.joinToString("\n") { it.encode() })
@@ -99,5 +99,5 @@ internal fun InsightEditor(source: Insight, close: () -> Unit, saved: () -> Unit
                 close()
             }, enabled = validTravel && (title.isBlank() || validItem)) { Text("Save") }
         },
-        dismissButton = { TextButton(close) { Text("Cancel") } })
+        dismissButton = { SettingsAction(close) { Text("Cancel") } })
 }

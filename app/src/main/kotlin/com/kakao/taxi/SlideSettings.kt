@@ -1,8 +1,9 @@
 // Modified by Gianeuz for Brief Insight (2026). See NOTICE.
 package com.kakao.taxi
 
+import com.kakao.taxi.ui.settings.SettingsDialog
+import com.kakao.taxi.ui.settings.SettingsAction
 import android.Manifest
-import androidx.compose.foundation.verticalScroll
 import com.kakao.taxi.service.BriefArt
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
@@ -29,7 +30,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowUp
@@ -283,12 +283,12 @@ internal fun LockScreenWidgetOptions(showHeader: Boolean = false) {
             }
         }
     }
-    if (preview) AlertDialog(
+    if (preview) SettingsDialog(
         onDismissRequest = { preview = false },
         title = { Text("Lock screen · Classic") },
         text = {
             Column(
-                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
@@ -303,7 +303,7 @@ internal fun LockScreenWidgetOptions(showHeader: Boolean = false) {
                 }
             }
         },
-        confirmButton = { TextButton({ preview = false }) { Text("Done") } }
+        confirmButton = { SettingsAction({ preview = false }) { Text("Done") } }
     )
 }
 

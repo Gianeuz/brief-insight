@@ -1,12 +1,12 @@
 // Modified by Gianeuz for Brief Insight (2026). See NOTICE.
 package com.kakao.taxi
 
+import com.kakao.taxi.ui.settings.SettingsDialog
+import com.kakao.taxi.ui.settings.SettingsAction
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -79,9 +79,9 @@ internal fun WidgetEditor(default: HomeChoice) {
             }
             val sky = remember(options, event) { context.widgetSky(options).copy(event = event) }
             val art = remember { BriefArt.current() }
-            AlertDialog(onDismissRequest = { active = null }, title = { Text("$name #$id") },
+            SettingsDialog(onDismissRequest = { active = null }, title = { Text("$name #$id") },
                 text = {
-                    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         WidgetCanvas(Modifier.fillMaxWidth().heightIn(max = 152.dp)
                             .aspectRatio(size.width.toFloat() / size.height), size) {
                             context.drawWidgetArtwork(it, art, options, sky, size, mode)
@@ -103,13 +103,13 @@ internal fun WidgetEditor(default: HomeChoice) {
                         BriefChoices(widgetPages, widgetPages[draft.page]) { draft = draft.copy(page = it) }
                         TextButton({ draft = WidgetChoice.read(null) }) { Text("Reset this widget") }
                     }
-                }, confirmButton = { Button({
+                }, confirmButton = { SettingsAction({
                     context.widgetChoices.edit { putString(id.toString(), draft.encode()) }
                     BriefHomeWidget.refresh(context)
                     version++
                     active = null
                 }) { Text("Save") } },
-                dismissButton = { TextButton({ active = null }) { Text("Cancel") } })
+                dismissButton = { SettingsAction({ active = null }) { Text("Cancel") } })
         }
     }
 }

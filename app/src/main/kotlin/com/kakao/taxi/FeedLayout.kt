@@ -1,6 +1,8 @@
 // Modified by Gianeuz for Brief Insight (2026). See NOTICE.
 package com.kakao.taxi
 
+import com.kakao.taxi.ui.settings.SettingsDialog
+import com.kakao.taxi.ui.settings.SettingsAction
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.layout.*
@@ -253,10 +255,10 @@ internal fun FeedEditor(initial: Edition, dark: Boolean, oled: Boolean, state: c
             }
         }
     }
-    if (confirm) AlertDialog({ confirm = false }, title = { Text("Replace all feed layouts?") },
+    if (confirm) SettingsDialog({ confirm = false }, title = { Text("Replace all feed layouts?") },
         text = { Text("Use this order, card visibility and size for all four editions.") },
-        confirmButton = { TextButton({ save(layout, true); confirm = false }) { Text("Apply") } },
-        dismissButton = { TextButton({ confirm = false }) { Text("Cancel") } })
+        confirmButton = { SettingsAction({ save(layout, true); confirm = false }) { Text("Apply") } },
+        dismissButton = { SettingsAction({ confirm = false }) { Text("Cancel") } })
 }
 
 @Composable

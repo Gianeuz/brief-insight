@@ -1,13 +1,13 @@
 package com.kakao.taxi
 
+import com.kakao.taxi.ui.settings.SettingsDialog
+import com.kakao.taxi.ui.settings.SettingsAction
 import android.app.TimePickerDialog
 import android.content.Context
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -58,8 +58,8 @@ internal fun ControlSettings() {
     groups.keys.forEach { title -> SettingRow({ Text(title) }, onClick = { panel = title },
         trailing = { Text("›", style = MaterialTheme.typography.headlineSmall) }) }
     if (panel.isEmpty()) return
-    AlertDialog(onDismissRequest = { panel = "" }, title = { Text(panel) }, text = {
-        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    SettingsDialog(onDismissRequest = { panel = "" }, title = { Text(panel) }, text = {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (panel == "Briefing times") {
                 Text("Auto switches at these local times. Choose a start time to edit it.")
                 Edition.entries.forEachIndexed { index, edition ->
@@ -115,7 +115,7 @@ internal fun ControlSettings() {
                 "Backup and restore" -> PreferenceFiles()
             }
         }
-    },confirmButton = { TextButton({ panel = "" }) { Text("Done") } })
+    },confirmButton = { SettingsAction({ panel = "" }) { Text("Done") } })
 }
 
 @Composable

@@ -1,6 +1,8 @@
 // Modified by Gianeuz for Brief Insight (2026). See NOTICE.
 package com.kakao.taxi
 
+import com.kakao.taxi.ui.settings.SettingsDialog
+import com.kakao.taxi.ui.settings.SettingsAction
 import com.kakao.taxi.ui.settings.ChoiceSetting
 import com.kakao.taxi.ui.settings.SectionDivider
 import com.kakao.taxi.ui.settings.SettingRow
@@ -172,10 +174,10 @@ internal fun RoutineSettings() {
         val existing = rules.any { it.id == rule.id }
         val valid = (rule.action != RoutineAction.Note || rule.note.isNotBlank()) &&
             (rule.trigger != Trigger.Home || rule.wifi.isNotBlank())
-        AlertDialog(onDismissRequest = { editing = null },
+        SettingsDialog(onDismissRequest = { editing = null },
             title = { Text(if (existing) "Edit routine" else "New routine") },
             text = {
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("When")
                     BriefChoices(Trigger.entries.map { it.title }, rule.trigger.title) { editing = rule.copy(trigger = Trigger.entries[it]) }
                     when (rule.trigger) {
@@ -210,13 +212,13 @@ internal fun RoutineSettings() {
                     }) { Text("Delete routine", color = MaterialTheme.colorScheme.error) }
                 }
             },
-            confirmButton = { TextButton({
+            confirmButton = { SettingsAction({
                 val result = rule.copy(note = if (rule.action == RoutineAction.Note) rule.note.trim() else "",
                     wifi = if (rule.trigger == Trigger.Home) rule.wifi else "")
                 save(if (existing) rules.map { if (it.id == rule.id) result else it } else rules + result)
                 editing = null
             }, enabled = valid) { Text("Save") } },
-            dismissButton = { TextButton({ editing = null }) { Text("Cancel") } })
+            dismissButton = { SettingsAction({ editing = null }) { Text("Cancel") } })
     }
 }
 

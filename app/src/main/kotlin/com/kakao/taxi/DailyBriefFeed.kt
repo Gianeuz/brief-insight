@@ -1403,13 +1403,15 @@ private fun MusicSuggestions(edition: Edition, palette: SamsungBriefPalette) {
 private data class MusicTheme(val lead: String, val highlight: String, val base: Color, val glow: Color)
 
 @Composable
-internal fun UpdatedAt(time: Long, color: Color = ink) {
-    if (time <= 0L) return
-    val stamp = remember(time) {
-        java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT)
+internal fun UpdatedAt(time: Long, color: Color = ink, reserveLine: Boolean = false) {
+    if (time <= 0L && !reserveLine) return
+    val label = remember(time) {
+        if (time <= 0L) return@remember ""
+        val stamp = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT)
             .format(java.util.Date(time))
+        "Updated $stamp"
     }
-    Text("Updated $stamp", Modifier.padding(start = 6.dp, bottom = 5.dp),
+    Text(label, Modifier.padding(start = 6.dp, bottom = 5.dp),
         fontSize = 12.sp, color = color.copy(alpha = .76f))
 }
 

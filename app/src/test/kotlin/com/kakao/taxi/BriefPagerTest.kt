@@ -23,6 +23,24 @@ class BriefPagerTest {
         }
     }
 
+    @Test fun headerStaysFixedBetweenDetailPagesInBothDirections() {
+        for (page in 1..2) {
+            val start = BriefPager.middle(page)
+            for (fraction in listOf(0f, .25f, .5f)) {
+                assertEquals(0f, BriefPager.headerOffset(start, fraction), 0f)
+                assertEquals(0f, BriefPager.headerOffset(start + 1, -fraction), 0f)
+            }
+        }
+    }
+
+    @Test fun headerMovesWithDetailPageAtBothEdgesOfToday() {
+        val today = BriefPager.middle(0)
+        for (direction in listOf(-1, 1)) {
+            assertEquals(direction * .75f, BriefPager.headerOffset(today, direction * .25f), 0f)
+            assertEquals(direction * .25f, BriefPager.headerOffset(today + direction, -direction * .25f), 0f)
+        }
+    }
+
     @Test fun shortcutsAndBackReachTheNearestCopy() {
         for (page in widgetPages.indices) {
             assertEquals(page, BriefPager.page(BriefPager.middle(page)))

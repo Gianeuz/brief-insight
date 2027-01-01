@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -466,44 +467,75 @@ internal fun SamsungNarrativeCaption(
     modifier: Modifier = Modifier
 ) {
     val motion = LocalBriefMotion.current
-    val glint = remember(shimmerKey, motion) { Animatable(if (motion) 0f else 1f) }
-    LaunchedEffect(shimmerKey, motion) {
+    val glint = remember(shimmerKey, highlight, motion) { Animatable(if (motion) 0f else 1f) }
+    LaunchedEffect(glint) {
         if (motion) {
-            glint.snapTo(0f)
             kotlinx.coroutines.delay(220L)
-            glint.animateTo(1f, tween(980, easing = FastOutSlowInEasing))
-        } else {
-            glint.snapTo(1f)
+            glint.animateTo(1f, tween(BriefControls.duration(1150), easing = LinearEasing))
         }
     }
 
-    val settled by remember(glint) { derivedStateOf { glint.value >= .99f } }
-    val highlightSpan = if (settled) {
-        SpanStyle(color = palette.accent, fontWeight = FontWeight.Medium)
-    } else remember(glint, palette) {
-        val sheen = if (palette.isDark) Color.White else Color(0xFFD6EAFF)
-        val colors = listOf(palette.accent, sheen, palette.accent)
-        val brush = MotionTextBrush {
-            val g = glint.value
-            val center = -120f + g * 580f
-            LinearGradientShader(Offset(center - 90f, 0f), Offset(center + 90f, 0f), colors)
+    val caption = remember(prefix, highlight, suffix, palette.accent) {
+        buildAnnotatedString {
+            append(prefix)
+            withStyle(SpanStyle(color = palette.accent, fontWeight = FontWeight.Medium)) { append(highlight) }
+            append(suffix)
         }
-        SpanStyle(brush = brush, fontWeight = FontWeight.Medium)
     }
+    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    val sweeping by remember(glint) { derivedStateOf { glint.value < 1f } }
+    val sheen = if (!sweeping || highlight.isEmpty()) Modifier else Modifier
+        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+        .drawWithCache {
+            val result = layout
+            val start = prefix.length
+            val end = start + highlight.length
+            if (result == null || result.layoutInput.text != caption) {
+                return@drawWithCache onDrawWithContent { drawContent() }
+            }
+            // Treat wrapped parts as one continuous strip in reading order.
+            val runs = (result.getLineForOffset(start)..result.getLineForOffset(end - 1)).map { line ->
+                val first = maxOf(start, result.getLineStart(line))
+                val last = minOf(end, result.getLineEnd(line, visibleEnd = true))
+                if (last > first) result.getPathForRange(first, last).getBounds() else androidx.compose.ui.geometry.Rect.Zero
+            }
+            val width = runs.sumOf { it.width.toDouble() }.toFloat()
+            val radius = (width * .32f).coerceIn(22.dp.toPx(), 72.dp.toPx())
+            val clear = Color.White.copy(alpha = 0f)
+            val beam = Brush.horizontalGradient(
+                listOf(clear, Color.White.copy(alpha = .92f), clear), startX = -radius, endX = radius
+            )
+            onDrawWithContent {
+                drawContent()
+                var center = captionGlintCenter(glint.value, width, radius)
+                for (run in runs) {
+                    if (center > -radius && center < run.width + radius) {
+                        clipRect(run.left, run.top, run.right, run.bottom) {
+                            translate(left = run.left + center) {
+                                // Light only the painted letters, leaving the background and surrounding text alone.
+                                drawRect(beam, Offset(-radius, run.top), Size(radius * 2, run.height),
+                                    blendMode = BlendMode.SrcAtop)
+                            }
+                        }
+                    }
+                    center -= run.width
+                }
+            }
+        }
 
     Text(
-        text = buildAnnotatedString {
-            append(prefix)
-            withStyle(highlightSpan) { append(highlight) }
-            append(suffix)
-        },
+        text = caption,
+        onTextLayout = { layout = it },
         color = palette.ink,
         fontSize = 16.5.sp,
         lineHeight = 23.sp,
         letterSpacing = (-0.15).sp,
-        modifier = modifier.padding(start = 4.dp, end = 4.dp, bottom = 12.dp)
+        modifier = modifier.padding(start = 4.dp, end = 4.dp, bottom = 12.dp).then(sheen)
     )
 }
+
+internal fun captionGlintCenter(progress: Float, width: Float, radius: Float) =
+    progress * (width + 2f * radius) - radius
 
 /**
  * Samsung One UI 7 frosted card container (24.dp corners, subtle rim, press spring).
