@@ -33,6 +33,13 @@ class BriefPagerTest {
         }
     }
 
+    @Test fun headerIsOffscreenOnlyOnTodayAfterSwipesSettle() {
+        for (position in 0 until BriefPager.size) {
+            val expected = if (BriefPager.page(position) == 0) 1f else 0f
+            assertEquals(expected, BriefPager.headerOffset(position, 0f), 0f)
+        }
+    }
+
     @Test fun headerMovesWithDetailPageAtBothEdgesOfToday() {
         val today = BriefPager.middle(0)
         for (direction in listOf(-1, 1)) {

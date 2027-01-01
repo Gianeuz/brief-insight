@@ -47,6 +47,7 @@ import androidx.compose.ui.draw.*
 import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.*
@@ -344,38 +345,43 @@ fun NowBriefScreen(repo: NowBriefRepository, preferences: DataStoreRepository, i
                         contentColor = colors.onSurface,
                         contentWindowInsets = WindowInsets(0),
                         topBar = {
-                            if (summary || currentPage != 0 || pager.isScrollInProgress) {
-                                Column(
-                                    Modifier.fillMaxWidth().offset {
+                            // Keep the header measured while Today is visible so neighboring
+                            // pages get their final top padding even during pager prefetch.
+                            Column(
+                                Modifier.fillMaxWidth().layout { measurable, constraints ->
+                                    val header = measurable.measure(constraints)
+                                    layout(header.width, header.height) {
                                         val shift = if (summary) 0f else BriefPager.headerOffset(
                                             pager.currentPage, pager.currentPageOffsetFraction
                                         )
-                                        IntOffset((shift * pager.layoutInfo.pageSize).roundToInt(), 0)
-                                    }.windowInsetsPadding(
-                                        WindowInsets.systemBars.union(WindowInsets.displayCutout)
-                                            .only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
-                                    )
-                                ) {
-                                    TopHeader(
-                                        state.isLoading,
-                                        locationLabel,
-                                        appDark,
-                                        chooseLocation = { locationPicker = true },
-                                        onBack = { navigateTo(0) },
-                                        onRefresh = ::refreshBrief,
-                                        onThemeToggle = { scope.launch { preferences.setDarkOverride(!appDark) } }
-                                    )
-                                    val settled = BriefPager.page(pager.settledPage)
-                                    val detail = if (settled == 0) BriefPager.page(pager.targetPage) else settled
-                                    val updated = when (detail) {
-                                        1 -> state.weatherAt
-                                        2 -> state.newsAt
-                                        3 -> vitalsAt
-                                        else -> 0L
+                                        if (abs(shift) < 1f) {
+                                            header.placeRelative((shift * header.width).roundToInt(), 0)
+                                        }
                                     }
-                                    if (!summary || detail != 0) Box(Modifier.padding(horizontal = 18.dp)) {
-                                        UpdatedAt(updated, reserveLine = true)
-                                    }
+                                }.windowInsetsPadding(
+                                    WindowInsets.systemBars.union(WindowInsets.displayCutout)
+                                        .only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+                                )
+                            ) {
+                                TopHeader(
+                                    state.isLoading,
+                                    locationLabel,
+                                    appDark,
+                                    chooseLocation = { locationPicker = true },
+                                    onBack = { navigateTo(0) },
+                                    onRefresh = ::refreshBrief,
+                                    onThemeToggle = { scope.launch { preferences.setDarkOverride(!appDark) } }
+                                )
+                                val settled = BriefPager.page(pager.settledPage)
+                                val detail = if (settled == 0) BriefPager.page(pager.targetPage) else settled
+                                val updated = when (detail) {
+                                    1 -> state.weatherAt
+                                    2 -> state.newsAt
+                                    3 -> vitalsAt
+                                    else -> 0L
+                                }
+                                if (!summary || detail != 0) Box(Modifier.padding(horizontal = 18.dp)) {
+                                    UpdatedAt(updated, reserveLine = true)
                                 }
                             }
                         }
@@ -392,8 +398,12 @@ fun NowBriefScreen(repo: NowBriefRepository, preferences: DataStoreRepository, i
                                     .fillMaxSize()
                                     .then(
                                         if (isEdgeToEdgeFeed) Modifier
-                                        else Modifier.padding(headerPadding).consumeWindowInsets(headerPadding)
-                                            .systemBarsPadding().displayCutoutPadding()
+                                        // The header already includes the top inset. Prefetched pages
+                                        // must not add it again when the header appears during a swipe.
+                                        else Modifier.padding(headerPadding).windowInsetsPadding(
+                                            WindowInsets.systemBars.union(WindowInsets.displayCutout)
+                                                .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
+                                        )
                                     )
                             ) {
                                 when (page) {
