@@ -4,15 +4,27 @@
 
 ## Today feed
 
-From v1.4.0 onward, open **Today** and tap the sliders beside the date, or go to **More → Edit Today feed**. Choose the edition at the top. Changes save on this device.
+Open the main brief, tap the information button, then choose **Card layout**. Choose the edition at the top. Changes save on this device.
 
 - Drag a handle to change the order. With TalkBack, use the handle’s **Move up** and **Move down** actions.
 - Tap the pin to keep a card above unpinned cards. Drag within either group to reorder it.
-- Hide a card with the crossed-out eye. Restore it under **Hidden**. Cards such as departures only appear when there’s something to show.
-- **Compact** shortens calendar, headline and summary previews and removes the hourly strip and activity rings from Today. **Expanded** restores the details.
+- Tap the red minus to hide a card. Restore it under **Hidden**. Cards such as departures only appear when there’s something to show.
+- **Compact** reduces the space between cards and shortens calendar and summary previews. **Expanded** restores the details.
 - **Reset this edition** restores one default layout. **Apply to all editions** replaces all four layouts after confirmation.
 
-The greeting, highlights and shortcuts remain available. Hiding a card changes the feed only. Use **More → Settings** for permissions and Gemini sharing. Home and lock screen widgets have separate controls.
+The greeting and shortcuts remain available. Hiding a card changes the feed only. Use **Settings** for permissions and Gemini sharing. Home and lock screen widgets have separate controls.
+
+Tap the eye in **Card layout** to preview the saved order. The live brief skips unavailable cards. Under **Smart cards**, **Prioritize urgent cards** can move deadlines, rain, low battery or imminent trips just below pins. **Weekend mode** can also change the order on Saturday and Sunday. Turn both off for strict manual order.
+
+## Timing, cards and history
+
+- **Briefing times** controls the four local start times. Auto defaults to 04:00, 12:00, 17:00 and 22:00. A manual edition overrides Auto. With sleep timing enabled, available Health Connect readings can adjust wake, evening and late night.
+- **Smart cards** includes contextual greetings, expandable details, repeated summary handling and optional Spotify controls. Grant notification access to control an active Spotify session. Recent tracks are limited to those observed while the card is open.
+- Add course codes and rooms to calendar events and set due dates in **My tasks**. The school card recognizes class titles and shows upcoming deadlines. Enable **Class reminders** in routines with ongoing updates running. Calendar birthdays and anniversaries appear when recognized.
+- The evening bedtime suggestion uses tomorrow’s first timed event, the Vitals sleep goal, one hour to prepare and your travel time. Sleep variation, daily comparisons, top apps and battery estimates depend on available readings and permissions.
+- Open **History** from the information button to start saving daily records. Weekly and monthly totals cover recorded days only. Turn off **Save briefing history** to delete records.
+- **Colors and motion** controls the accent, weather background, animation speed and haptic feedback. **Data and battery** controls offline mode, home rotation on low battery, automatic weather, headline and summary refresh intervals, and the daily Gemini request limit. Zero means unlimited. Failed requests can count. Pull to refresh manually. Automatic checks depend on the app or ongoing service running and Android scheduling.
+- **Backup and restore** exports layouts, home style and selected display, timing and refresh settings. Restoring replaces those preferences. See [privacy](../PRIVACY.md#local-cards-and-exports).
 
 ## New in v1.6.0
 
@@ -57,7 +69,7 @@ Start the live brief under **More** and allow notifications. Open **More → Set
 
 ## Phone checks for v1.4.0
 
-1. Open the launcher, swipe through the five tabs and press Back from More. Check that Today returns and the widget settings are still under More.
+1. Swipe left through Main, Weather, News and Vitals. Check that the next swipe returns to Main and widget controls remain in Settings.
 2. Drag a card, pin another, hide a third, select Compact and reopen the app. Confirm the order, visibility and size persisted.
 3. Switch editions in the editor and verify that changes stay separate. Test applying to all editions and resetting one.
 4. Pull down from the top of Today, then try offline. Check the retry message, saved content and the detailed tabs.
@@ -65,15 +77,15 @@ Start the live brief under **More** and allow notifications. Open **More → Set
 
 ## Home screen
 
-1. In **More → Home widget**, choose **Classic icon** or **Original**. Select both to rotate every 10 seconds.
+1. In **Settings → Home widget**, choose **Classic icon** or **Original**. Select both to rotate. **Switch interval** sets the time between changes for all rotating home widgets, from 1 to 60 seconds. The default is 10 seconds.
 2. Turn off **Rotate styles** to keep the first style on screen. Uncheck either style to use the other one by itself.
 3. Tap **Preview widget** to check the time-of-day colors. On your launcher, open **Widgets → Now Brief** and add **Home · Classic icon and Original**.
-4. Under **Individual widgets**, choose **Default** to follow the home settings or **Rotate** to cycle both styles on that widget. You can set its tap destination separately.
+4. Under **Individual widgets**, choose **Default** to follow the home settings or **Rotate** to cycle both styles on that widget. You can set its tap destination separately. **Next event** shows the next timed calendar entry today or tomorrow. Set the home gradient and background opacity in Home widget. Low-battery pause applies at 20% or below while unplugged.
 
 ## Lock screen
 
 1. In **More** find **Lock screen** and tap **Customize**. Adjust **Pill height** to leave room for the clock and media controls.
-2. Select **Classic**, **Landscape**, **Glass** or **Minimal**. For a moving time-of-day gradient, choose **Classic**, turn off **Match wallpaper colors**, and enable **Animate icon and gradient**. The gradient animates on each wake. The sparkle intro plays at most once every five minutes. Reduce motion and Battery Saver pause the effect.
+2. The lock screen widget always uses **Classic**. For a moving time-of-day gradient, turn off **Match wallpaper colors** and enable **Animate icon and gradient**. The gradient animates on each wake. The sparkle intro plays at most once every five minutes. Reduce motion and Battery Saver pause the effect.
 3. Under **Available cards**, enable what you need. In **Card rotation**, drag the handles or use the arrows. Tap a timer to change how long a card stays visible.
 4. Turn **Smart rotation** off to keep manual ordering. Use **Next card** to preview, then **Done**. Changes apply to all copies of the rotating widget.
 5. Follow [Add the widget to LockStar](lockscreen.md). See [card timing and permissions](brief/smart-cards.md) for details.

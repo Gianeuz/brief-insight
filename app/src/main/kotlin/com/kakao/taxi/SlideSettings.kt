@@ -2,22 +2,8 @@
 package com.kakao.taxi
 
 import android.Manifest
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import com.kakao.taxi.service.BriefArt
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Path
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-import com.kyant.backdrop.drawBackdrop
-import com.kyant.backdrop.effects.blur
-import com.kyant.backdrop.effects.lens
-import com.kyant.backdrop.effects.vibrancy
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
@@ -120,7 +106,6 @@ internal fun LockScreenWidgetOptions(showHeader: Boolean = false) {
             index = (current + 1) % slides.size
         }
     }
-    val styles = listOf("Classic", "Landscape", "Glass", "Minimal")
     Column(
         Modifier.padding(
             horizontal = if (showHeader) 14.dp else 18.dp,
@@ -148,7 +133,7 @@ internal fun LockScreenWidgetOptions(showHeader: Boolean = false) {
                 }
             }
         }
-        WidgetPreview(o.style == "Glass", o.opacity, o.lockHeight) {
+        WidgetPreview(o.lockHeight) {
             PreviewBackground(art, o, motion)
             Crossfade(slide, Modifier.matchParentSize(),
                 animationSpec = if (motion) androidx.compose.animation.core.tween(280) else androidx.compose.animation.core.snap(),
@@ -159,61 +144,6 @@ internal fun LockScreenWidgetOptions(showHeader: Boolean = false) {
             }
             if (motion) BriefBadgeMotion(art, Modifier.matchParentSize())
         }
-        @Composable
-        fun StyleCard(style: String, modifier: Modifier) {
-            val selected = o.style == style
-            val colors = MaterialTheme.colorScheme
-            val option = remember(o, style) { o.copy(style = style) }
-            val label = greeting(art, o.name)
-            Surface(
-                modifier = modifier.selectable(selected, role = Role.RadioButton) {
-                    set(o.copy(style = style))
-                },
-                shape = RoundedCornerShape(18.dp),
-                color = if (selected) colors.secondaryContainer else colors.surface,
-                border = BorderStroke(
-                    if (selected) 2.dp else 1.dp,
-                    if (selected) colors.primary else colors.outlineVariant
-                )
-            ) {
-                Column(Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    val pillModifier = Modifier.fillMaxWidth().aspectRatio(384f / 104f)
-                    val frame = if (style == "Glass") {
-                        Modifier.clip(RoundedCornerShape(12.dp))
-                            .background(Brush.linearGradient(
-                                listOf(Color(0xFF253C76), Color(0xFF8482CF), Color(0xFFF5B19B))
-                            )).padding(horizontal = 6.dp)
-                    } else Modifier
-                    Box(Modifier.fillMaxWidth().then(frame).padding(vertical = 7.dp),
-                        contentAlignment = Alignment.Center) {
-                        WidgetCanvas(pillModifier) {
-                            drawSlideBackground(it, context, art, option, animated = false)
-                            drawSlideText(it, option, label)
-                        }
-                    }
-                    Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(selected, onClick = null)
-                        Spacer(Modifier.width(6.dp))
-                        Text(style, style = MaterialTheme.typography.labelLarge)
-                    }
-                }
-            }
-        }
-        BoxWithConstraints(Modifier.fillMaxWidth().selectableGroup()) {
-            val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
-            val wide = maxWidth >= 110.dp + 180.dp * fontScale
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (wide) {
-                    styles.chunked(2).forEach { pair ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            pair.forEach { style -> StyleCard(style, Modifier.weight(1f)) }
-                        }
-                    }
-                } else {
-                    styles.forEach { style -> StyleCard(style, Modifier.fillMaxWidth()) }
-                }
-            }
-        }
         Text(
             "Lock-screen pill with time-of-day icon, colors, and rotating highlights.",
             style = MaterialTheme.typography.bodySmall
@@ -222,7 +152,7 @@ internal fun LockScreenWidgetOptions(showHeader: Boolean = false) {
         ToggleRow("Smart rotation", o.smart) { set(o.copy(smart = it)) }
         if (o.smart) Text("Show timely cards first and skip repeated highlights.",
             style = MaterialTheme.typography.bodySmall)
-        ToggleRow(if (o.style == "Classic" && !o.adaptive) "Animate icon and gradient" else "Animate icon", o.motion) { set(o.copy(motion = it)) }
+        ToggleRow(if (!o.adaptive) "Animate icon and gradient" else "Animate icon", o.motion) { set(o.copy(motion = it)) }
         if (o.motion && !motion) Text("Motion is paused by your appearance or power settings.")
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             TextButton(onClick = { index = (current + 1) % slides.size }, enabled = slides.size > 1) {
@@ -355,7 +285,7 @@ internal fun LockScreenWidgetOptions(showHeader: Boolean = false) {
     }
     if (preview) AlertDialog(
         onDismissRequest = { preview = false },
-        title = { Text("Lock screen · ${o.style}") },
+        title = { Text("Lock screen · Classic") },
         text = {
             Column(
                 Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
@@ -365,7 +295,7 @@ internal fun LockScreenWidgetOptions(showHeader: Boolean = false) {
                 for (period in BriefArt.entries) {
                     Text(period.scheduleLabel, style = MaterialTheme.typography.titleSmall)
                     val label = greeting(period, o.name)
-                    WidgetPreview(o.style == "Glass", o.opacity, o.lockHeight.coerceAtMost(64)) {
+                    WidgetPreview(o.lockHeight.coerceAtMost(64)) {
                         PreviewBackground(period, o, motion)
                         WidgetCanvas(Modifier.matchParentSize()) { drawSlideText(it, o, label) }
                         if (motion) BriefBadgeMotion(period, Modifier.matchParentSize())
@@ -390,45 +320,10 @@ private fun BoxScope.PreviewBackground(art: BriefArt, options: SlideOptions, mot
 }
 
 @Composable
-private fun WidgetPreview(glass: Boolean, opacity: Int, height: Int, content: @Composable BoxScope.() -> Unit) {
+private fun WidgetPreview(height: Int, content: @Composable BoxScope.() -> Unit) {
     val frame = Modifier.fillMaxWidth().padding(vertical = 8.dp)
     val pill = Modifier.width((height * 384f / 104f).dp).aspectRatio(384f / 104f)
-    if (!glass) {
-        Box(frame, contentAlignment = Alignment.Center) { Box(pill, content = content) }
-        return
-    }
-    // Only the preview owns its backdrop. Keep the lock-screen bitmap and
-    // its icon/text layers above the lens so the lettering stays sharp.
-    val backdrop = rememberLayerBackdrop()
-    Box(frame.clip(RoundedCornerShape(22.dp)), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.matchParentSize().layerBackdrop(backdrop)) {
-            val w = size.width
-            val h = size.height
-            drawRect(Brush.linearGradient(listOf(Color(0xFF253C76), Color(0xFF8482CF), Color(0xFFF5B19B))))
-            val wave = Path().apply {
-                moveTo(0f, .18f * h)
-                cubicTo(.33f * w, 1.27f * h, .51f * w, -.26f * h, w, .18f * h)
-                lineTo(w, h)
-                lineTo(0f, h)
-                close()
-            }
-            drawPath(wave, Brush.linearGradient(listOf(Color(0xFF71DBD5), Color(0xFF337EB0),
-                Color(0xFF28356E)), Offset.Zero, Offset(.8f * w, h)))
-            drawCircle(Brush.radialGradient(listOf(Color(0xFFFFCE9E), Color(0xFFEB8BB8),
-                Color(0x00DB7CC2)), Offset(w, .8f * h), .43f * w), .43f * w, Offset(w, .8f * h))
-        }
-        Box(Modifier.padding(horizontal = 12.dp, vertical = 21.dp).then(pill)) {
-            if (opacity > 0) Box(Modifier.matchParentSize().padding(1.dp)
-                .graphicsLayer { alpha = opacity / 100f }
-                .drawBackdrop(backdrop = backdrop, shape = { RoundedCornerShape(50) },
-                    effects = {
-                        vibrancy()
-                        blur(6.dp.toPx())
-                        lens(12.dp.toPx(), 19.dp.toPx(), chromaticAberration = true)
-                    }))
-            content()
-        }
-    }
+    Box(frame, contentAlignment = Alignment.Center) { Box(pill, content = content) }
 }
 
 @Composable

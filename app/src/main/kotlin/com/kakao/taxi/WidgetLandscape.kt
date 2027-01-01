@@ -9,7 +9,7 @@ import android.text.TextUtils
 import com.kakao.taxi.service.BriefArt
 import com.kakao.taxi.data.repository.widgetForecastAllowed
 
-internal data class WidgetSky(val code: Int? = null, val report: String = "", val sun: String = "")
+internal data class WidgetSky(val code: Int? = null, val report: String = "", val sun: String = "", val event: List<String>? = null)
 
 // On a software bitmap, clipPath can leave stair-stepped edges. Clear the outside
 // once after compositing so all layers share a single antialiased silhouette.
@@ -87,12 +87,13 @@ internal fun Context.drawWidgetArtwork(
     val weather = data.report
     val extra = if (weather.isNotBlank()) prefs.getString("details", "").orEmpty() else ""
     val lines = when {
+        mode == "Next event" -> data.event ?: listOf("Next event","Calendar",day)
         mode == "Tasks" -> {
             val tasks = routinePrefs.items(Insight.Tasks)
             listOf("My tasks", tasks.dueReminder(date) ?: "Nothing due today",
                 "${tasks.count { it.progress == 0 }} open · ${tasks.count { it.progress > 0 }} done", day)
         }
-        mode == "Weather" -> listOf(weather.ifBlank { "Weather" },
+        mode == "Weather" -> listOf(weather.ifBlank { "Weather" }.let { if (data.code == null) it else "${weatherSymbol(data.code)} $it" },
             if (weather.isBlank()) "Open for forecast" else data.sun, extra, day)
         mode == "Overview" -> buildList {
             add(day)
@@ -120,7 +121,7 @@ internal fun Context.drawWidgetArtwork(
         val width = height * ratio
         val stacked = h - height >= 36
         if (stacked || w - width > 65) {
-            c.drawRoundRect(0f, 0f, w, h, radius, radius, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = art.color })
+            c.drawRoundRect(0f, 0f, w, h, radius, radius, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = art.color; alpha = backgroundAlpha })
             paint.textSize = minOf(18f, w * .085f)
             val space = if (stacked) w - 16 else w - width - 14
             val text = TextUtils.ellipsize(day, paint, space, TextUtils.TruncateAt.END).toString()
@@ -129,6 +130,17 @@ internal fun Context.drawWidgetArtwork(
         }
         val left = if (w - width > 65) 0f else (w - width) / 2
         val top = if (stacked) 0f else (h - height) / 2
+        if (BriefControls.number("gradient",0) != 0 || backgroundAlpha < 255) {
+            c.translate(left,top)
+            c.scale(width/232f,height/105f)
+            art.paintPill(c,232f,105f)
+            getDrawable(art.badge)?.apply { setBounds(14,21,77,84); draw(c) }
+            paint.color = Color.BLACK
+            paint.textSize = 22f
+            paint.typeface = Typeface.DEFAULT_BOLD
+            c.drawText("Now brief",90f,60f,paint)
+            return art.title
+        }
         getDrawable(art.homeArtwork())?.apply {
             // Keep the vector's original viewport and preserve sub-dp placement.
             c.translate(left, top)
@@ -141,24 +153,7 @@ internal fun Context.drawWidgetArtwork(
     if (original) {
         // Exact Samsung One UI 7 Home screen Now Brief pill (00:31):
         // Full pastel horizontal capsule with centered clock time over greeting ("08:45 AM / Good morning")
-        val pillRadius = minOf(w, h) / 2f
-        val gradientColors = when (art) {
-            BriefArt.MORNING -> intArrayOf(0xFFA2CEFF.toInt(), 0xFFC0E5FF.toInt(), 0xFFD4FBF2.toInt())
-            BriefArt.AFTERNOON -> intArrayOf(0xFFC8F3DA.toInt(), 0xFFE6F3CE.toInt(), 0xFFFCE6BC.toInt())
-            BriefArt.EVENING -> intArrayOf(0xFFC8BFFF.toInt(), 0xFFE5C5F6.toInt(), 0xFFFBD6D0.toInt())
-            BriefArt.NIGHT -> intArrayOf(0xFFA7BEFF.toInt(), 0xFFC1BFFF.toInt(), 0xFFDFD0FF.toInt())
-        }
-        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG).apply {
-            shader = LinearGradient(0f, 0f, w, h * 0.25f, gradientColors, floatArrayOf(0f, 0.52f, 1f), Shader.TileMode.CLAMP)
-        }
-        c.drawRoundRect(RectF(0f, 0f, w, h), pillRadius, pillRadius, bgPaint)
-        val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 1.2f
-            color = 0x88FFFFFF.toInt()
-        }
-        c.drawRoundRect(RectF(0.6f, 0.6f, w - 0.6f, h - 0.6f), pillRadius, pillRadius, borderPaint)
-
+        art.paintPill(c,w,h)
         val clockText = clockOverride
             ?: java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault()).format(java.util.Date())
         val greetingLabel = art.greetingLabel()
@@ -188,7 +183,13 @@ internal fun Context.drawWidgetArtwork(
     if (c.isHardwareAccelerated) {
         c.clipPath(Path().apply { addRoundRect(0f, 0f, w, h, radius, radius, Path.Direction.CW) })
     }
-    widgetScene(art, options, data).draw(c, w, h, 0f)
+    val layer = c.saveLayerAlpha(0f,0f,w,h,backgroundAlpha)
+    if (BriefControls.number("gradient",0) == 0) widgetScene(art, options, data).draw(c, w, h, 0f)
+    else {
+        art.paintPill(c,w,h,radius,255)
+        c.drawColor(0x70000000)
+    }
+    c.restoreToCount(layer)
     val rows = lines.take(when {
         h < 50 -> 1
         h < 92 -> 2
@@ -210,4 +211,63 @@ internal fun Context.drawWidgetArtwork(
     }
     if (!c.isHardwareAccelerated) c.clearOutsideWidget(w, h, radius)
     return rows.joinToString(", ")
+}
+
+private val backgroundAlpha get() = BriefControls.number("widgetOpacity",100)*255/100
+
+internal fun BriefArt.backgroundBitmap(size: WidgetSize): Bitmap {
+    val (bitmap,canvas) = size.rasterCanvas(1f)
+    paintPill(canvas,size.width.toFloat(),size.height.toFloat())
+    return bitmap
+}
+
+private fun BriefArt.paintPill(c: Canvas,w: Float,h: Float,radius: Float = minOf(w,h)/2,opacity: Int = backgroundAlpha) {
+        val gradientColors = when (BriefControls.number("gradient",0)) {
+            1 -> intArrayOf(0xff95cfff.toInt(),0xff99e4fa.toInt(),0xffa6fae1.toInt())
+            2 -> intArrayOf(0xffc4b6ff.toInt(),0xffe1caff.toInt(),0xffffcbe2.toInt())
+            3 -> intArrayOf(0xffffc1ad.toInt(),0xffffddbb.toInt(),0xffffedab.toInt())
+            else -> when (this) {
+            BriefArt.MORNING -> intArrayOf(0xFFA2CEFF.toInt(), 0xFFC0E5FF.toInt(), 0xFFD4FBF2.toInt())
+            BriefArt.AFTERNOON -> intArrayOf(0xFFC8F3DA.toInt(), 0xFFE6F3CE.toInt(), 0xFFFCE6BC.toInt())
+            BriefArt.EVENING -> intArrayOf(0xFFC8BFFF.toInt(), 0xFFE5C5F6.toInt(), 0xFFFBD6D0.toInt())
+            BriefArt.NIGHT -> intArrayOf(0xFFA7BEFF.toInt(), 0xFFC1BFFF.toInt(), 0xFFDFD0FF.toInt())
+        }
+    }
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG).apply {
+        shader = LinearGradient(0f,0f,w,h*.25f,gradientColors,null,Shader.TileMode.CLAMP)
+        alpha = opacity
+    }
+    c.drawRoundRect(0f,0f,w,h,radius,radius,paint)
+}
+
+internal fun weatherSymbol(code: Int) = when(code) {
+    0 -> "☀️"
+    1,2 -> "🌤️"
+    45,48 -> "🌫️"
+    in 51..67, in 80..82 -> "🌧️"
+    in 71..77,85,86 -> "❄️"
+    in 95..99 -> "⛈️"
+    else -> "☁️"
+}
+
+internal fun Context.nextEventLines(): List<String> {
+    if (!allowed(Manifest.permission.READ_CALENDAR)) return listOf("Next event","Allow calendar access")
+    val now = System.currentTimeMillis()
+    val today = java.time.LocalDate.now()
+    return runCatching {
+        for (date in listOf(today,today.plusDays(1))) {
+            val event = readTodayEvents(date).firstOrNull { it.time != null && it.begin > now } ?: continue
+            val prefix = if (date == today) "Today" else "Tomorrow"
+            return listOf("$prefix · ${event.time}",event.title,event.place)
+        }
+        listOf("Next event","Nothing scheduled today or tomorrow")
+    }.getOrDefault(listOf("Next event","Calendar unavailable"))
+}
+
+internal fun Context.pauseHomeRotation(): Boolean {
+    if (BriefControls.saver) return true
+    if (!BriefControls.flag("batteryRotation",true)) return false
+    val battery = getSystemService(android.os.BatteryManager::class.java)
+    return getSystemService(android.os.PowerManager::class.java).isPowerSaveMode ||
+        (!battery.isCharging && battery.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY) in 0..20)
 }

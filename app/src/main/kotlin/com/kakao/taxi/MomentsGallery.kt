@@ -14,6 +14,7 @@ import android.widget.Toast
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.pager.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -58,9 +59,9 @@ internal data class MomentPhoto(val uri: Uri, val takenAt: Long)
  * Queries up to 3 photos from MediaStore (preferring photos taken today,
  * falling back to the 3 most recent photos so Moments always feels alive).
  */
-internal suspend fun Context.loadTodayMoments(): List<MomentPhoto> = withContext(Dispatchers.IO) {
+internal suspend fun Context.loadTodayMoments(since: LocalDate = LocalDate.now(), fallback: Boolean = true): List<MomentPhoto> = withContext(Dispatchers.IO) {
     if (!allowed(galleryPermission())) return@withContext emptyList()
-    val startOfDaySec = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toEpochSecond()
+    val startOfDaySec = since.atStartOfDay(ZoneId.systemDefault()).toEpochSecond()
     val projection = arrayOf(MediaStore.Images.Media._ID, MediaStore.Images.Media.DATE_ADDED)
     fun query(selection: String?, args: Array<String>?): List<MomentPhoto> {
         val out = mutableListOf<MomentPhoto>()
@@ -74,7 +75,7 @@ internal suspend fun Context.loadTodayMoments(): List<MomentPhoto> = withContext
             )?.use { cursor ->
                 val idCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
                 val dateCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DATE_ADDED)
-                while (cursor.moveToNext() && out.size < 3) {
+                while (cursor.moveToNext() && out.size < 30) {
                     val id = cursor.getLong(idCol)
                     val sec = cursor.getLong(dateCol)
                     val uri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id)
@@ -85,7 +86,7 @@ internal suspend fun Context.loadTodayMoments(): List<MomentPhoto> = withContext
         return out
     }
     query("${MediaStore.Images.Media.DATE_ADDED} >= ?", arrayOf(startOfDaySec.toString()))
-        .ifEmpty { query(null, null) }
+        .ifEmpty { if (fallback) query(null, null) else emptyList() }
 }
 
 /**
@@ -283,54 +284,63 @@ internal fun SamsungMemorableMomentsCollage(
     }
 
     previewIndex?.let { index ->
-        photos.getOrNull(index)?.let { photo ->
+        photos.getOrNull(index)?.let {
             val thumbnail = when (index) {
                 0 -> bmp0
                 1 -> bmp1
                 else -> bmp2
             }
-            MomentViewer(photo.uri, thumbnail, onClose = { previewIndex = null })
+            MomentViewer(photos, index, thumbnail, onClose = { previewIndex = null })
         }
     }
 }
 
 @Composable
-private fun MomentViewer(uri: Uri, thumbnail: ImageBitmap?, onClose: () -> Unit) {
+private fun MomentViewer(photos: List<MomentPhoto>, start: Int, thumbnail: ImageBitmap?, onClose: () -> Unit) {
     val context = LocalContext.current
-    var showControls by remember(uri) { mutableStateOf(true) }
+    val pager = rememberPagerState(initialPage = start) { photos.size }
+    val uri = photos[pager.currentPage.coerceIn(photos.indices)].uri
+    var showControls by remember(start) { mutableStateOf(true) }
     Dialog(
         onDismissRequest = onClose,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
-        BoxWithConstraints(
-            Modifier.fillMaxSize().background(Color.Black)
-                .clickable(onClickLabel = "Toggle photo controls") { showControls = !showControls },
+        Box(
+            Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.84f))
+                .clickable(onClickLabel = "Toggle photo controls") { showControls = !showControls }
+                .safeDrawingPadding(),
             contentAlignment = Alignment.Center
         ) {
-            val photo = rememberMomentBitmap(uri, IntSize(constraints.maxWidth, constraints.maxHeight), PhotoUse.Viewer)
-                ?: thumbnail
-            if (photo != null) {
-                Image(
-                    bitmap = photo,
-                    contentDescription = "Memorable moment",
-                    contentScale = PhotoUse.Viewer.contentScale,
-                    filterQuality = FilterQuality.High,
-                    modifier = Modifier.fillMaxSize()
-                )
-            } else {
-                Text("Photo unavailable", color = Color.White)
+            // Keep the same space for controls even when they're hidden.
+            BoxWithConstraints(
+                Modifier.padding(horizontal = 16.dp, vertical = 72.dp)
+                    .fillMaxWidth().fillMaxHeight(0.92f),
+                contentAlignment = Alignment.Center
+            ) {
+                val viewport = IntSize(constraints.maxWidth, constraints.maxHeight)
+                HorizontalPager(state = pager,modifier = Modifier.fillMaxSize()) { page ->
+                    val photo = rememberMomentBitmap(photos[page].uri, viewport, PhotoUse.Viewer)
+                        ?: thumbnail.takeIf { page == start }
+                    if (photo != null) {
+                        Image(bitmap = photo,contentDescription = "Memorable moment",
+                            contentScale = PhotoUse.Viewer.contentScale,filterQuality = FilterQuality.High,
+                            modifier = Modifier.fillMaxSize())
+                    } else Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
+                        Text("Photo unavailable",color = Color.White)
+                    }
+                }
             }
             if (showControls) {
                 IconButton(
                     onClick = onClose,
-                    modifier = Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(16.dp)
+                    modifier = Modifier.align(Alignment.TopEnd).padding(horizontal = 16.dp, vertical = 12.dp)
                         .background(Color.Black.copy(alpha = 0.65f), CircleShape)
                 ) {
                     Icon(Icons.Default.Close, "Close", tint = Color.White)
                 }
                 Button(
                     onClick = { context.openMomentInGallery(uri) },
-                    modifier = Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(16.dp),
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp, vertical = 12.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black)
                 ) {
                     Icon(Icons.Rounded.PhotoLibrary, null, Modifier.size(20.dp))

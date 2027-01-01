@@ -103,11 +103,12 @@ internal object Gemini {
     private val answers = AnswerCache<JsonObject>()
     private val locks = Request.entries.associateWith { Mutex() }
     enum class Request(val tokens: Int) {
-        Summary(2500), Personal(1200), News(600);
+        Summary(2500), Personal(1200), News(600), Ask(800);
 
         fun accepts(result: JsonObject, facts: Map<String, Any>) = when (this) {
             Summary -> result.line("daySummary").isNotBlank()
             Personal -> personalCards(result, facts).hasContent
+            Ask -> result.line("answer").isNotBlank()
             News -> result.line("explanation").isNotBlank()
         }
     }
@@ -148,7 +149,7 @@ internal object Gemini {
 
     private fun generate(c: Context, key: String, body: String): String {
         require(validGeminiInput(key))
-        val conn = URL(endpoint).openConnection() as HttpsURLConnection
+        val conn = URL(endpoint).also { com.kakao.taxi.BriefControls.checkNetwork() }.openConnection() as HttpsURLConnection
         try {
             conn.instanceFollowRedirects = false
             conn.connectTimeout = 10000
@@ -157,7 +158,7 @@ internal object Gemini {
             conn.doOutput = true
             conn.setRequestProperty("Content-Type", "application/json")
             conn.setRequestProperty("x-goog-api-key", key)
-            c.countGemini(requests = 1)
+            if (!c.reserveGeminiRequest()) throw IOException("Offline or daily request limit reached")
             conn.outputStream.use { it.write(body.encodeToByteArray()) }
             val status = conn.responseCode
             if (status !in 200..299) throw GeminiFailure(status)

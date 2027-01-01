@@ -87,7 +87,7 @@ internal fun oilLabel(html: String) =
         .find(html)?.value
 
 private fun page(address: String): String {
-    val connection = URL(address).openConnection() as HttpURLConnection
+    val connection = URL(address).also { com.kakao.taxi.BriefControls.checkNetwork() }.openConnection() as HttpURLConnection
     return try {
         connection.connectTimeout = 5000
         connection.readTimeout = 5000

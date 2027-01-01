@@ -70,7 +70,9 @@ internal fun rememberSamsungPalette(
 ): SamsungBriefPalette {
     val motion = LocalBriefMotion.current
     val spec = if (motion) tween<Color>(650, easing = FastOutSlowInEasing) else snap()
-    val raw = samsungPaletteRaw(edition, dark, oled)
+    val base = samsungPaletteRaw(edition, dark, oled)
+    val custom = BriefControls.number("accent",0)
+    val raw = if (custom == 0) base else base.copy(accent = Color(custom))
     val bgTop by animateColorAsState(raw.bgTop, spec, label = "bgTop")
     val bgMid by animateColorAsState(raw.bgMid, spec, label = "bgMid")
     val bgBottom by animateColorAsState(raw.bgBottom, spec, label = "bgBottom")

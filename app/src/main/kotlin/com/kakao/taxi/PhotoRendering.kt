@@ -15,7 +15,7 @@ import kotlin.math.sqrt
 internal enum class PhotoUse(val contentScale: ContentScale, private val maxPixels: Int) {
     Medallion(ContentScale.Crop, 1_572_864),
     News(ContentScale.Crop, 4_194_304),
-    Viewer(ContentScale.Fit, 8_388_608);
+    Viewer(ContentScale.Inside, 8_388_608);
 
     fun decodeSize(source: IntSize, viewport: IntSize): IntSize {
         val demand = contentScale.computeScaleFactor(source.toSize(), viewport.toSize()).scaleX

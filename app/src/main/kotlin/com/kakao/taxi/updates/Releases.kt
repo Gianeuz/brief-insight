@@ -60,7 +60,7 @@ internal fun evaluate(json: String, installed: String): Check {
 
 internal fun fetchRelease(installed: String): Check {
     val connection = URL("https://api.github.com/repos/Gianeuz/brief-insight/releases/latest")
-        .openConnection() as HttpsURLConnection
+        .also { com.kakao.taxi.BriefControls.checkNetwork() }.openConnection() as HttpsURLConnection
     try {
         connection.instanceFollowRedirects = false
         connection.connectTimeout = 6000

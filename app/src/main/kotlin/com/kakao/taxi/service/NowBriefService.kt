@@ -329,18 +329,15 @@ class NowBriefService : Service() {
     private fun startPeriodicRefresh() {
         refreshJob?.cancel()
         refreshJob = scope.launch {
-            try { briefRepository.refreshAll() } catch (e: Exception) { Log.e(TAG, "initial refresh", e) }
-            var cycles = 0
+            try { briefRepository.refreshAll(force = false) } catch (e: Exception) { Log.e(TAG, "initial refresh", e) }
+
             while (true) {
-                delay(10 * 60 * 1000L)
+                delay(5 * 60 * 1000L)
                 com.kakao.taxi.BriefWidget.refresh(this@NowBriefService, false)
-                cycles++
-                if (cycles >= 3) {
-                    try { briefRepository.refreshAll() } catch (e: Exception) { Log.e(TAG, "periodic", e) }
-                    cycles = 0
-                } else {
-                    try { briefRepository.refreshQuoteAndMusic() } catch (e: Exception) { Log.e(TAG, "quote", e) }
-                }
+                try {
+                    briefRepository.refreshAll(force = false)
+                    briefRepository.refreshQuoteAndMusic()
+                } catch (e: Exception) { Log.e(TAG, "periodic", e) }
             }
         }
     }

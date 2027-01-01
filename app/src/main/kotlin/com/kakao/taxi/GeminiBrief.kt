@@ -49,10 +49,16 @@ internal fun Context.aiOptions() = with(routinePrefs) {
         getLong("insightVersion", 0))
 }
 
-internal fun periodAt(hour: Int) = when (hour) {
-    in 4..11 -> "Morning planner"
-    in 12..16 -> "Afternoon plan"
+internal fun Edition.planName() = when (this) {
+    Edition.Morning -> "Morning planner"
+    Edition.Midday -> "Afternoon plan"
     else -> "Evening recap"
+}
+
+internal fun periodAt(hour: Int, minute: Int = 0) = when (BriefControls.schedule.at(hour * 60 + minute)) {
+    com.kakao.taxi.service.BriefArt.MORNING -> Edition.Morning.planName()
+    com.kakao.taxi.service.BriefArt.AFTERNOON -> Edition.Midday.planName()
+    else -> Edition.Evening.planName()
 }
 
 internal fun BriefState.hasFreshWeather(now: Long) =
@@ -74,7 +80,7 @@ internal fun personalRequest(options: AiOptions?, date: LocalDate, period: Strin
 internal fun weatherFacts(weather: WeatherData, time: LocalDateTime) = buildMap<String, Any> {
     put("date", time.toLocalDate().toString())
     put("hour", time.hour)
-    put("edition", periodAt(time.hour))
+    put("edition", periodAt(time.hour,time.minute))
     if (!weather.defaultCity && weather.forecast.isNotEmpty()) {
         put("city", weather.cityName)
         put("weather", weather.condition)

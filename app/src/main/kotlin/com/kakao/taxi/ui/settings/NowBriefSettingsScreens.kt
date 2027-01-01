@@ -572,31 +572,8 @@ internal fun NowBriefPrimarySettingsCards(
                 HorizontalDivider(thickness = 0.6.dp, color = ink.copy(alpha = 0.08f))
 
                 Text("Preview edition", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = ink)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(
-                        "Auto" to null,
-                        "Morning" to Edition.Morning,
-                        "Midday" to Edition.Midday,
-                        "Evening" to Edition.Evening
-                    ).forEach { (label, ed) ->
-                        val selected = currentOverride == ed
-                        Surface(
-                            onClick = { NowBriefPrefs.setEditionOverride(context, ed) },
-                            shape = CircleShape,
-                            color = if (selected) Color(0xFF3478F6) else ink.copy(alpha = 0.07f),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Box(Modifier.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
-                                Text(
-                                    label,
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (selected) Color.White else ink,
-                                    maxLines = 1
-                                )
-                            }
-                        }
-                    }
+                BriefingTimePicker(currentOverride, Color(0xFF3478F6), ink) { edition ->
+                    NowBriefPrefs.setEditionOverride(context, edition)
                 }
 
                 HorizontalDivider(thickness = 0.6.dp, color = ink.copy(alpha = 0.08f))

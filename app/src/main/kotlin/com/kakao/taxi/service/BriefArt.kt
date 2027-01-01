@@ -38,18 +38,20 @@ internal enum class BriefArt(
     }
 
     val scheduleLabel: String
-        get() = when (this) {
-            MORNING -> "Morning  ·  4 AM – Noon"
-            AFTERNOON -> "Afternoon  ·  Noon – 5 PM"
-            EVENING -> "Evening  ·  5 PM – $nightStartLabel"
-            NIGHT -> "Late night  ·  $nightStartLabel – 4 AM"
+        get() {
+            val times = com.kakao.taxi.BriefControls.schedule.starts
+            fun label(minutes: Int): String {
+                val pattern = if (minutes % 60 == 0) "h a" else "h:mm a"
+                return LocalTime.ofSecondOfDay(minutes * 60L).format(java.time.format.DateTimeFormatter.ofPattern(pattern,java.util.Locale.US))
+            }
+            return "$title · ${label(times[ordinal])} – ${label(times[(ordinal + 1) % 4])}"
         }
 
     companion object {
         const val NIGHT_START = 22
         private val nightStartLabel = "${NIGHT_START - 12} PM"
 
-        fun current() = atHour(LocalTime.now().hour)
+        fun current() = com.kakao.taxi.BriefControls.schedule.at(LocalTime.now().toSecondOfDay() / 60)
 
         fun atHour(hour: Int) = when (hour) {
             in 4..11 -> MORNING

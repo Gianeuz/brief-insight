@@ -33,6 +33,23 @@ class HomeChoiceTest {
         }
     }
 
+    @Test fun intervalSurvivesPausingAndReselectingStyles() {
+        val choice = HomeChoice.fromSaved("Classic", true, true, 17)
+        assertEquals(17000, choice.intervalMillis)
+        assertEquals(17, choice.copy(rotate = false).seconds)
+        assertEquals(choice, choice.toggle("Original").toggle("Original"))
+        assertEquals(17, choice.toggle("Classic").seconds)
+    }
+
+    @Test fun intervalDefaultsAndBounds() {
+        assertEquals(10000, HomeChoice.fromSaved(null).intervalMillis)
+        assertEquals(1000, HomeChoice.fromSaved(null, seconds = 1).intervalMillis)
+        assertEquals(60000, HomeChoice.fromSaved(null, seconds = 60).intervalMillis)
+        for (invalid in listOf(-1, 0, 61, Int.MAX_VALUE)) {
+            assertEquals(10, HomeChoice.fromSaved(null, seconds = invalid).seconds)
+        }
+    }
+
     @Test fun rotationSupportsDefaultsAndIndividualOverrides() {
         assertEquals("Rotate", WidgetChoice.read(null).resolved("Rotate"))
         assertEquals("Original", WidgetChoice.read("Original|0").resolved("Rotate"))

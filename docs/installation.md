@@ -13,7 +13,7 @@
 1. Visit [Brief Insight releases](https://github.com/Gianeuz/brief-insight/releases). Choose a stable release with a signed APK. The source ZIP cannot be installed as an Android app.
 2. Compare its SHA-256 checksum with the release checksum when provided. Open the APK and follow Android’s prompts. Keep Play Protect enabled. Stop if you see a security warning.
 3. Launch **Now Brief**. Version 1.4.0 and later open **Today** directly. On v1.3.10, tap **Open NowBrief** below the controls. Tap **Choose location** to search for a city or use approximate device location. You can skip this and still read the news. Tap **Change** below the forecast to switch later.
-4. Tap the forecast for **Weather** or a news heading for **News**. Swipe or tap the bottom tabs to switch between **Today**, **Weather**, **News**, **Vitals** and **More**. Open **Full summary** from Today for a longer briefing.
+4. Tap the forecast for **Weather** or a news heading for **News**. Swipe left to move through **Main**, **Weather**, **News** and **Vitals**, then back to **Main**. Widget controls are in **Settings**. Open **Full summary** from Today for a longer briefing.
 
 ## Turn on ongoing updates
 

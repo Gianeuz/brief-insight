@@ -119,7 +119,7 @@ internal fun briefBackground(isDarkTheme: Boolean, isOledTheme: Boolean): Brush 
 @Composable
 internal fun currentPeriod(): BriefArt {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    return produceState(BriefArt.current(), lifecycle) {
+    return produceState(BriefArt.current(), lifecycle, com.kakao.taxi.BriefControls.schedule) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
                 value = BriefArt.current()
