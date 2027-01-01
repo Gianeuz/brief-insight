@@ -36,6 +36,21 @@ class ArtworkTest(unittest.TestCase):
                 self.assertGreater(outline.get("d").count("M"), 0)
                 self.assertEqual(outline.get("d").count("M"), outline.get("d").count("Z"))
 
+    def test_night_intro_joins_the_preview_star_loop(self):
+        try:
+            from PIL import Image
+        except ImportError:
+            self.skipTest("Pillow is required to decode animated WebP")
+
+        def frame(name, index):
+            with Image.open(RES / "drawable-nodpi" / f"brief_motion_{name}.webp") as image:
+                image.seek(image.n_frames - 1 if index == -1 else index)
+                # Premultiply alpha to ignore RGB values in transparent pixels.
+                return image.convert("RGBa").tobytes()
+
+        self.assertTrue(frame("lock_night", -1) == frame("stars", 0),
+                        "The night intro must settle on the preview's stars")
+
     def test_webp_format_and_timing(self):
         def check(name, width, height, seconds, loops):
             with self.subTest(animation=name):

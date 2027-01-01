@@ -24,8 +24,7 @@ import com.kakao.taxi.ClassicFlow
 import androidx.core.content.ContextCompat
 import com.kakao.taxi.NowBriefActivity
 import com.kakao.taxi.BriefWidget
-import com.kakao.taxi.lockMotionLayer
-import com.kakao.taxi.settledLockLayer
+import com.kakao.taxi.lockLayer
 import com.kakao.taxi.LockSparkle
 import com.kakao.taxi.Slide
 import com.kakao.taxi.SlideOptions
@@ -127,7 +126,7 @@ internal class BriefOverlay(private val context: Context) {
         val options = SlideOptions.load(context)
         val gradient = options.gradientResource(theme, animate)
         val intro = animate && pill == null && LockSparkle.Overlay.claim(context)
-        val layer = if (intro) theme.lockMotionLayer() else theme.settledLockLayer()
+        val layer = theme.lockLayer(intro)
         wave?.cancel()
         wave = null
         if (gradient != 0) {

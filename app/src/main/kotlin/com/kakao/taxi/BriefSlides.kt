@@ -134,9 +134,12 @@ internal fun drawSlideBackground(canvas: Canvas, context: Context, art: BriefArt
         floatArrayOf(0f, 0.52f, 1f), Shader.TileMode.CLAMP)
     paint.alpha = alpha
     canvas.drawRoundRect(RectF(1f, 1f, 383f, 103f), 52f, 52f, paint)
-    if (!animated) context.getDrawable(art.badge)?.apply {
-        setBounds(20, 20, 84, 84)
-        draw(canvas)
+    if (!animated) {
+        val badge = if (art == BriefArt.NIGHT) R.drawable.brief_badge_stars else art.badge
+        context.getDrawable(badge)?.apply {
+            setBounds(20, 20, 84, 84)
+            draw(canvas)
+        }
     }
 }
 

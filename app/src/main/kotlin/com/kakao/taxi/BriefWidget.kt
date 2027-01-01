@@ -84,7 +84,7 @@ class BriefWidget : AppWidgetProvider() {
                             setImageViewResource(R.id.slide_background, gradient)
                             setInt(R.id.slide_background, "setImageAlpha", options.opacity * 255 / 100)
                         }
-                        setImageViewResource(R.id.slide_icon, if (intro) art.lockMotionLayer() else art.settledLockLayer())
+                        setImageViewResource(R.id.slide_icon, art.lockLayer(intro))
                     }
                     manager.partiallyUpdateAppWidget(locked, wake)
                     if (intro) {
@@ -92,7 +92,7 @@ class BriefWidget : AppWidgetProvider() {
                         delay(6000L)
                         if (animationsEnabled(app)) {
                             val settled = RemoteViews(app.packageName, R.layout.brief_lock_frame)
-                            settled.setImageViewResource(R.id.slide_icon, BriefArt.current().settledLockLayer())
+                            settled.setImageViewResource(R.id.slide_icon, BriefArt.current().motionLayer())
                             manager.partiallyUpdateAppWidget(locked, settled)
                         }
                     }
@@ -264,7 +264,6 @@ class BriefWidget : AppWidgetProvider() {
                 views.removeAllViews(R.id.brief_widget)
                 views.setImageViewResource(R.id.slide_icon, when {
                     !animate -> 0
-                    lock -> art.settledLockLayer()
                     else -> art.motionLayer()
                 })
                 views.setOnClickPendingIntent(R.id.slide_container, open)

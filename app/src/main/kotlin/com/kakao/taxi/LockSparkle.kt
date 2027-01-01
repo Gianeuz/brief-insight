@@ -28,7 +28,5 @@ internal enum class LockSparkle {
     }
 }
 
-// The regular night artwork is a cluster of stars. Use the sunset badge that
-// ends the night introduction instead, so the cooldown never shows sparkles.
-internal fun BriefArt.settledLockLayer() =
-    if (this == BriefArt.NIGHT) BriefArt.EVENING.motionLayer() else motionLayer()
+internal fun BriefArt.lockLayer(intro: Boolean) =
+    if (intro) lockMotionLayer() else motionLayer()

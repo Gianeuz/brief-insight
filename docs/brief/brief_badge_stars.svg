@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <g transform="translate(-20 -20)">
+    <linearGradient id="g1" gradientUnits="userSpaceOnUse" x1="34" y1="52" x2="78" y2="52">
+        <stop offset="0" stop-color="#139DFF"/>
+        <stop offset="1" stop-color="#1353EA"/>
+    </linearGradient>
+    <path fill="url(#g1)" d="M56 26 C61.5 43.94 64.8 46.8 78 52 C64.8 57.2 61.5 60.06 56 78 C50.5 60.06 47.2 57.2 34 52 C47.2 46.8 50.5 43.94 56 26Z"/>
+    <linearGradient id="g2" gradientUnits="userSpaceOnUse" x1="22" y1="60" x2="46" y2="60">
+        <stop offset="0" stop-color="#02D7FF"/>
+        <stop offset="1" stop-color="#197AFF"/>
+    </linearGradient>
+    <path fill="url(#g2)" d="M34 45 C37.0 55.35 38.8 57.0 46 60 C38.8 63.0 37.0 64.65 34 75 C31.0 64.65 29.2 63.0 22 60 C29.2 57.0 31.0 55.35 34 45Z"/>
+    <path fill="#10B9EC" opacity="1" d="M38 21 C39.5 26.52 40.4 27.4 44 29 C40.4 30.6 39.5 31.48 38 37 C36.5 31.48 35.6 30.6 32 29 C35.6 27.4 36.5 26.52 38 21Z"/>
+    <path fill="#1166F7" opacity="1" d="M71 65 C72.5 70.52 73.4 71.4 77 73 C73.4 74.6 72.5 75.48 71 81 C69.5 75.48 68.6 74.6 65 73 C68.6 71.4 69.5 70.52 71 65Z"/>
+  </g>
+</svg>

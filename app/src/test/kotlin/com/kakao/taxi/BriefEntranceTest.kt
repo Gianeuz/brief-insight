@@ -55,8 +55,16 @@ class BriefEntranceTest {
         assertTrue(sparkleDue(last, last + 300_000L))
         assertTrue(sparkleDue(last, 1L))
         for (art in BriefArt.entries) {
-            assertNotEquals(art.lockMotionLayer(), art.settledLockLayer())
+            assertEquals(art.motionLayer(), art.lockLayer(intro = false))
             assertNotEquals(0, SlideOptions().gradientResource(art, true))
+        }
+    }
+
+    @Test fun lateNightLockScreenUsesStarsAcrossMidnight() {
+        for (hour in listOf(22, 23, 0, 3)) {
+            val art = BriefArt.atHour(hour)
+            assertEquals(R.drawable.brief_lock_night, art.lockLayer(intro = true))
+            assertEquals(R.drawable.brief_layer_stars, art.lockLayer(intro = false))
         }
     }
 
