@@ -20,9 +20,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
@@ -268,57 +270,39 @@ internal fun Modifier.samsungBriefBackdrop(palette: SamsungBriefPalette, opening
         remember { mutableFloatStateOf(0.5f) }
     }
 
-    return this.drawBehind {
-        drawRect(
-            brush = Brush.verticalGradient(
-                colorStops = arrayOf(
-                    0.0f to palette.bgTop,
-                    0.52f to palette.bgMid,
-                    1.0f to palette.bgBottom
-                )
-            )
+    // Keep shaders in local coordinates. The light moves, but its gradient never changes.
+    return drawWithCache {
+        val sky = Brush.verticalGradient(
+            colorStops = arrayOf(0f to palette.bgTop, .52f to palette.bgMid, 1f to palette.bgBottom)
         )
-        // The opening light travels diagonally behind the heading, then fades into the ambient drift.
-        val sweep = opening.sweep
-        if (sweep < 1f) {
-            val center = Offset(size.width * (-.28f + 1.65f * sweep), size.height * (.56f - .52f * sweep))
-            val radius = size.width * .82f
-            val light = if (palette.isDark) palette.shimmerMid.copy(alpha = .18f)
-                else lerp(palette.shimmerMid, Color.White, .88f).copy(alpha = .72f)
-            drawCircle(
-                Brush.radialGradient(listOf(light, light.copy(alpha = 0f)), center, radius),
-                radius, center, alpha = kotlin.math.sin(sweep * Math.PI).toFloat()
-            )
+        val radius = size.width * .82f
+        val r1 = size.width * .88f
+        val r2 = size.width * .92f
+        val light = if (palette.isDark) palette.shimmerMid.copy(alpha = .18f)
+            else lerp(palette.shimmerMid, Color.White, .88f).copy(alpha = .72f)
+        val beam = Brush.radialGradient(listOf(light, light.copy(alpha = 0f)), Offset.Zero, radius)
+        val primary = Brush.radialGradient(listOf(palette.orbPrimary, Color.Transparent), Offset.Zero, r1)
+        val secondary = Brush.radialGradient(listOf(palette.orbSecondary, Color.Transparent), Offset.Zero, r2)
+
+        onDrawBehind {
+            if (size.isEmpty()) return@onDrawBehind
+            drawRect(sky)
+            val sweep = opening.sweep
+            val phase = drift
+            if (sweep < 1f) {
+                translate(size.width * (-.28f + 1.65f * sweep), size.height * (.56f - .52f * sweep)) {
+                    drawCircle(beam, radius, Offset.Zero, alpha = kotlin.math.sin(sweep * Math.PI).toFloat())
+                }
+            }
+            translate(size.width * (.18f + .10f * phase + .64f * (1f - sweep)),
+                size.height * (.09f + .04f * phase)) {
+                drawCircle(primary, r1, Offset.Zero)
+            }
+            translate(size.width * (.86f - .12f * phase),
+                size.height * (.58f - .05f * phase - .32f * (1f - sweep))) {
+                drawCircle(secondary, r2, Offset.Zero)
+            }
         }
-        // Top-left & mid-right soft glowing orbs for One UI 7 atmospheric depth
-        val r1 = size.width * 0.88f
-        val c1 = Offset(
-            x = size.width * (0.18f + 0.10f * drift + .64f * (1f - sweep)),
-            y = size.height * (0.09f + 0.04f * drift)
-        )
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(palette.orbPrimary, Color.Transparent),
-                center = c1,
-                radius = r1
-            ),
-            radius = r1,
-            center = c1
-        )
-        val r2 = size.width * 0.92f
-        val c2 = Offset(
-            x = size.width * (0.86f - 0.12f * drift),
-            y = size.height * (0.58f - 0.05f * drift - .32f * (1f - sweep))
-        )
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(palette.orbSecondary, Color.Transparent),
-                center = c2,
-                radius = r2
-            ),
-            radius = r2,
-            center = c2
-        )
     }
 }
 
@@ -355,6 +339,20 @@ internal fun GalaxyAiSparkleIcon(
     }
 }
 
+// Text observes shader state when painting. Keep the brush and the measured text
+// stable while the colors or the sweep position change.
+internal class MotionTextBrush(private val shader: () -> Shader) : ShaderBrush() {
+    override fun createShader(size: Size): Shader = shader()
+}
+
+// Match Modifier.blur's rectangular clamp and clipping, including the original
+// cutoff. Only layer properties depend on the animation clock.
+internal fun Modifier.revealBlur(radius: () -> Dp) = graphicsLayer {
+    val blur = radius()
+    clip = blur > .2.dp
+    renderEffect = if (clip) BlurEffect(blur.toPx(), blur.toPx(), TileMode.Clamp) else null
+}
+
 /**
  * Signature Samsung Now Brief opening animation:
  * 1) Galaxy AI sparkle appears above title, scales + gently rotates, then dissolves cleanly.
@@ -369,42 +367,43 @@ internal fun SamsungBriefHeaderReveal(
     opening: BriefOpening,
     modifier: Modifier = Modifier
 ) {
-    val p = opening.header
-    fun phase(start: Float, end: Float) = ((p - start) / (end - start)).coerceIn(0f, 1f)
-    val sparkleAlpha = phase(0f, .09f) * (1f - phase(.52f, .76f))
-    val sparkleScale = .65f + .5f * sparkleAlpha
-    val sparkleRot = -18f + p * 95f
-    val titleReveal = phase(0f, .32f)
-    val titleBlurDp = ((1f - titleReveal) * 3f).dp
-    val subProgress = phase(.43f, .97f)
-    val subBlurDp = ((1f - subProgress) * 4f).dp
-
-    // Move the color stops in dp so the sweep has the same speed on dense screens.
+    val titleReveal by remember(opening) {
+        derivedStateOf { (opening.header / .32f).coerceIn(0f, 1f) }
+    }
+    val subProgress by remember(opening) {
+        derivedStateOf { ((opening.header - .43f) / (.97f - .43f)).coerceIn(0f, 1f) }
+    }
     val span = with(LocalDensity.current) { 420.dp.toPx() }
-    val titleBrush = remember(p, span, palette) {
-        if (p >= .96f) SolidColor(palette.ink) else {
-            val edge = span * (1.9f * p - 1f)
-            Brush.horizontalGradient(
-                listOf(palette.ink, palette.shimmerEnd, palette.shimmerMid,
-                    palette.shimmerStart, palette.shimmerStart.copy(alpha = 0f)),
-                startX = edge, endX = edge + span
-            )
+    val titleBrush = remember(opening, span, palette) {
+        val colors = listOf(palette.ink, palette.shimmerEnd, palette.shimmerMid,
+            palette.shimmerStart, palette.shimmerStart.copy(alpha = 0f))
+        if (opening === BriefOpening.Still) SolidColor(palette.ink) else {
+            val solid = listOf(palette.ink, palette.ink)
+            val sweep by derivedStateOf { opening.header.coerceAtMost(.96f) }
+            MotionTextBrush {
+                val p = sweep
+                val edge = span * (1.9f * p - 1f)
+                LinearGradientShader(Offset(edge, 0f), Offset(edge + span, 0f),
+                    if (p >= .96f) solid else colors)
+            }
         }
     }
 
     Column(modifier = modifier.fillMaxWidth()) {
         // Reserve subtle headroom for the dissolving Galaxy AI sparkle above the title
         Box(Modifier.height(22.dp), contentAlignment = Alignment.BottomStart) {
-            if (sparkleAlpha > 0.01f) {
+            if (opening !== BriefOpening.Still) {
                 GalaxyAiSparkleIcon(
-                    modifier = Modifier
-                        .size(20.dp)
-                        .graphicsLayer {
-                            alpha = sparkleAlpha
-                            scaleX = sparkleScale
-                            scaleY = sparkleScale
-                            rotationZ = sparkleRot
-                        },
+                    modifier = Modifier.size(20.dp).graphicsLayer {
+                        val p = opening.header
+                        val fadeIn = (p / .09f).coerceIn(0f, 1f)
+                        val fadeOut = ((p - .52f) / (.76f - .52f)).coerceIn(0f, 1f)
+                        val opacity = fadeIn * (1f - fadeOut)
+                        alpha = if (opacity > .01f) opacity else 0f
+                        scaleX = .65f + .5f * opacity
+                        scaleY = scaleX
+                        rotationZ = -18f + p * 95f
+                    },
                     primaryColor = palette.accent,
                     secondaryColor = palette.shimmerMid
                 )
@@ -425,24 +424,26 @@ internal fun SamsungBriefHeaderReveal(
                     alpha = titleReveal
                     translationY = (1f - titleReveal) * 3.dp.toPx()
                 }
-                .then(if (titleBlurDp > 0.2.dp) Modifier.blur(titleBlurDp) else Modifier)
+                .revealBlur { ((1f - titleReveal) * 3f).dp }
         )
         if (subtitle.isNotBlank()) {
             Spacer(Modifier.height(4.dp))
-            Text(
+            BasicText(
                 text = subtitle,
-                color = lerp(palette.accent, palette.inkSecondary, subProgress),
-                fontSize = 17.5.sp,
-                lineHeight = 23.sp,
-                fontWeight = FontWeight.Normal,
-                letterSpacing = (-0.15).sp,
+                color = { lerp(palette.accent, palette.inkSecondary, subProgress) },
+                style = LocalTextStyle.current.copy(
+                    fontSize = 17.5.sp,
+                    lineHeight = 23.sp,
+                    fontWeight = FontWeight.Normal,
+                    letterSpacing = (-0.15).sp
+                ),
                 modifier = Modifier
                     .graphicsLayer {
                         alpha = subProgress
                         translationY = (1f - subProgress) * 3.dp.toPx()
                     }
                     .drawWithContent { clipRect(right = size.width * subProgress) { this@drawWithContent.drawContent() } }
-                    .then(if (subBlurDp > 0.2.dp) Modifier.blur(subBlurDp) else Modifier)
+                    .revealBlur { ((1f - subProgress) * 4f).dp }
             )
         }
     }
@@ -474,20 +475,18 @@ internal fun SamsungNarrativeCaption(
         }
     }
 
-    val g = glint.value
-    val highlightSpan = if (!motion || g >= 0.99f) {
+    val settled by remember(glint) { derivedStateOf { glint.value >= .99f } }
+    val highlightSpan = if (settled) {
         SpanStyle(color = palette.accent, fontWeight = FontWeight.Medium)
-    } else {
-        val beamCenter = -120f + g * 580f
-        val sheenColor = if (palette.isDark) Color.White else Color(0xFFD6EAFF)
-        SpanStyle(
-            brush = Brush.linearGradient(
-                colors = listOf(palette.accent, sheenColor, palette.accent),
-                start = Offset(beamCenter - 90f, 0f),
-                end = Offset(beamCenter + 90f, 0f)
-            ),
-            fontWeight = FontWeight.Medium
-        )
+    } else remember(glint, palette) {
+        val sheen = if (palette.isDark) Color.White else Color(0xFFD6EAFF)
+        val colors = listOf(palette.accent, sheen, palette.accent)
+        val brush = MotionTextBrush {
+            val g = glint.value
+            val center = -120f + g * 580f
+            LinearGradientShader(Offset(center - 90f, 0f), Offset(center + 90f, 0f), colors)
+        }
+        SpanStyle(brush = brush, fontWeight = FontWeight.Medium)
     }
 
     Text(

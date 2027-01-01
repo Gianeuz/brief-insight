@@ -277,14 +277,15 @@ internal fun SkyView(scene: Landscape, modifier: Modifier) {
     val elapsed = remember(scene) { mutableLongStateOf(0L) }
     LaunchedEffect(motion, visible, scene) {
         if (!motion || !visible) return@LaunchedEffect
-        val start = android.os.SystemClock.uptimeMillis() - elapsed.longValue
+        // Use the display clock, preserving the phase across visibility changes.
+        val resumedAt = elapsed.longValue
+        val firstFrame = withFrameNanos { it }
         while (isActive) {
-            elapsed.longValue = android.os.SystemClock.uptimeMillis() - start
-            delay(42L)
+            withFrameNanos { now -> elapsed.longValue = resumedAt + (now - firstFrame) }
         }
     }
     ComposeCanvas(modifier.onGloballyPositioned { visible = !it.boundsInWindow().isEmpty }) {
-        val ms = elapsed.longValue
+        val ms = elapsed.longValue / 1_000_000f
         val progress = if (motion) FastOutSlowInEasing.transform((ms / 4000f).coerceAtMost(1f)) else 1f
         drawIntoCanvas {
             scene.draw(it.nativeCanvas, size.width, size.height, ms / 8000f,

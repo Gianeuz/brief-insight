@@ -8,6 +8,29 @@ import org.junit.Test
 
 class BriefEntranceTest {
 
+    @Test fun displayPreferenceKeepsNativeFractionalRatesAndLeavesStandardDisplaysAlone() {
+        assertNull(briefRefreshRate(emptyList()))
+        assertNull(briefRefreshRate(listOf(30f, 59.94f, 60f)))
+        assertEquals(90f, briefRefreshRate(listOf(90f, 60f)))
+        assertEquals(119.88f, briefRefreshRate(listOf(90f, 119.88f, 60f)))
+        assertEquals(120f, briefRefreshRate(listOf(60f, 144f, 120f, 90f)))
+    }
+
+    @Test fun openingUsesTheSameTimelineAtEveryRefreshRate() {
+        for (hz in listOf(60, 90, 120)) {
+            val elapsed = mutableStateOf(0f)
+            val opening = BriefOpening(elapsed)
+            for (frame in 0..3 * hz) {
+                val ms = frame * 1000f / hz
+                elapsed.value = ms
+                assertEquals(ms >= 1680f, opening.showCards)
+                assertEquals((ms / 1800f).coerceAtMost(1f), opening.header, 0f)
+                assertEquals((ms / 2600f).coerceAtMost(1f), opening.sweep, 0f)
+                assertEquals(((ms - 2300f) / 600f).coerceIn(0f, 1f), opening.cards.ringProgress(), .00001f)
+            }
+        }
+    }
+
     @Test fun editionChangesAtLocalBoundaries() {
         assertEquals(BriefArt.NIGHT, BriefArt.atHour(3))
         assertEquals(BriefArt.MORNING, BriefArt.atHour(4))

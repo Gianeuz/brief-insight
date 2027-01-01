@@ -1,7 +1,6 @@
 // Modified by Gianeuz for Brief Insight (2026). See NOTICE.
 package com.kakao.taxi
 
-import android.os.Build
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -14,7 +13,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -63,15 +61,15 @@ internal fun NowBriefWelcomeScreen(
         }
     }
 
-    val p = progress.value
-    // Phase 1 (0..0.45): warm luminous gold/mint sweep -> Phase 2 (0.45..0.82): sage-teal -> crisp charcoal ink
-    val titleAlpha = if (!motion) 1f else (p / 0.28f).coerceIn(0f, 1f)
-    val sagePhase = if (!motion) 1f else ((p - 0.18f) / 0.32f).coerceIn(0f, 1f)
-    val inkPhase = if (!motion) 1f else ((p - 0.50f) / 0.32f).coerceIn(0f, 1f)
-    val titleBlur = if (!motion || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) 0.dp
-        else ((1f - (p / 0.50f).coerceIn(0f, 1f)) * 5f).dp
-    val subAlpha = if (!motion) 1f else ((p - 0.48f) / 0.35f).coerceIn(0f, 1f)
-    val btnAlpha = if (!motion) 1f else ((p - 0.62f) / 0.32f).coerceIn(0f, 1f)
+    val titleAlpha by remember(progress) {
+        derivedStateOf { (progress.value / .28f).coerceIn(0f, 1f) }
+    }
+    val subAlpha by remember(progress) {
+        derivedStateOf { ((progress.value - .48f) / .35f).coerceIn(0f, 1f) }
+    }
+    val btnAlpha by remember(progress) {
+        derivedStateOf { ((progress.value - .62f) / .32f).coerceIn(0f, 1f) }
+    }
 
     val greetingWord = when (edition) {
         Edition.Morning -> "morning"
@@ -84,19 +82,21 @@ internal fun NowBriefWelcomeScreen(
     val sageColor = if (dark) Color(0xFF7FD9B8) else Color(0xFF4F7567)
     val tealColor = if (dark) Color(0xFF7BB3FF) else Color(0xFF5D8980)
 
-    val textBrush = remember(sagePhase, inkPhase, dark) {
-        if (inkPhase >= 0.99f) {
-            SolidColor(palette.ink)
-        } else {
-            val mid1 = lerp(goldColor, sageColor, sagePhase)
-            val mid2 = lerp(Color(0xFFA2E2CE), tealColor, sagePhase)
-            val c1 = lerp(mid1, palette.ink, inkPhase)
-            val c2 = lerp(mid2, palette.ink, inkPhase)
-            Brush.linearGradient(
-                colors = listOf(c1, c2, c1),
-                start = Offset(0f, 0f),
-                end = Offset(520f, 260f)
-            )
+    val textBrush = remember(progress, dark, palette.ink) {
+        MotionTextBrush {
+            val p = progress.value
+            val sagePhase = ((p - .18f) / .32f).coerceIn(0f, 1f)
+            val inkPhase = ((p - .50f) / .32f).coerceIn(0f, 1f)
+            val colors = if (inkPhase >= .99f) {
+                listOf(palette.ink, palette.ink)
+            } else {
+                val mid1 = lerp(goldColor, sageColor, sagePhase)
+                val mid2 = lerp(Color(0xFFA2E2CE), tealColor, sagePhase)
+                val c1 = lerp(mid1, palette.ink, inkPhase)
+                val c2 = lerp(mid2, palette.ink, inkPhase)
+                listOf(c1, c2, c1)
+            }
+            LinearGradientShader(Offset.Zero, Offset(520f, 260f), colors)
         }
     }
 
@@ -127,7 +127,7 @@ internal fun NowBriefWelcomeScreen(
                         alpha = titleAlpha
                         translationY = if (motion) (1f - titleAlpha) * 14.dp.toPx() else 0f
                     }
-                    .then(if (titleBlur > 0.2.dp) Modifier.blur(titleBlur) else Modifier)
+                    .revealBlur { ((1f - (progress.value / .50f).coerceIn(0f, 1f)) * 5f).dp }
             ) {
                 Text("Good", style = titleStyle)
                 if (preferredName.isNotBlank()) {

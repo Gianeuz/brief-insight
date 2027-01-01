@@ -57,7 +57,7 @@ import com.kakao.taxi.util.isServiceRunning
 @Composable
 internal fun NowBriefSettingsHeroPreview(dark: Boolean) {
     val motion = LocalBriefMotion.current
-    val cycle by if (motion) {
+    val cycle = if (motion) {
         rememberInfiniteTransition(label = "settingsHero").animateFloat(
             initialValue = 0f,
             targetValue = 1f,
@@ -67,19 +67,29 @@ internal fun NowBriefSettingsHeroPreview(dark: Boolean) {
     } else remember { mutableFloatStateOf(0.55f) }
 
     // 0.0..0.42: weather card visible & sliding up; 0.42..0.92: energy score card + popping sparkle
-    val cardShift = when {
-        !motion -> 1f
-        cycle < 0.30f -> 0f
-        cycle < 0.48f -> FastOutSlowInEasing.transform((cycle - 0.30f) / 0.18f)
-        cycle < 0.86f -> 1f
-        else -> 1f - FastOutSlowInEasing.transform((cycle - 0.86f) / 0.14f)
+    val cardShift by remember(cycle) {
+        derivedStateOf {
+            val phase = cycle.value
+            when {
+                !motion -> 1f
+                phase < .30f -> 0f
+                phase < .48f -> FastOutSlowInEasing.transform((phase - .30f) / .18f)
+                phase < .86f -> 1f
+                else -> 1f - FastOutSlowInEasing.transform((phase - .86f) / .14f)
+            }
+        }
     }
-    val sparklePop = when {
-        !motion -> 1f
-        cycle in 0.50f..0.62f -> FastOutSlowInEasing.transform((cycle - 0.50f) / 0.12f)
-        cycle in 0.62f..0.82f -> 1f
-        cycle in 0.82f..0.90f -> 1f - (cycle - 0.82f) / 0.08f
-        else -> 0f
+    val sparklePop by remember(cycle) {
+        derivedStateOf {
+            val phase = cycle.value
+            when {
+                !motion -> 1f
+                phase in 0.50f..0.62f -> FastOutSlowInEasing.transform((phase - .50f) / .12f)
+                phase in 0.62f..0.82f -> 1f
+                phase in 0.82f..0.90f -> 1f - (phase - .82f) / .08f
+                else -> 0f
+            }
+        }
     }
 
     val cardBg = if (dark) Color(0xFF1A1C23) else Color.White
@@ -197,21 +207,19 @@ internal fun NowBriefSettingsHeroPreview(dark: Boolean) {
             }
 
             // Popping Galaxy AI 4-point blue sparkle on top-right corner of preview card (00:58!)
-            if (sparklePop > 0.02f) {
-                GalaxyAiSparkleIcon(
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .offset(x = 64.dp, y = 26.dp)
-                        .size(28.dp)
-                        .graphicsLayer {
-                            alpha = sparklePop
-                            scaleX = 0.55f + 0.55f * sparklePop
-                            scaleY = scaleX
-                        },
-                    primaryColor = Color(0xFF2D7BF6),
-                    secondaryColor = Color(0xFF67BDFF)
-                )
-            }
+            GalaxyAiSparkleIcon(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .offset(x = 64.dp, y = 26.dp)
+                    .size(28.dp)
+                    .graphicsLayer {
+                        alpha = if (sparklePop > .02f) sparklePop else 0f
+                        scaleX = 0.55f + 0.55f * sparklePop
+                        scaleY = scaleX
+                    },
+                primaryColor = Color(0xFF2D7BF6),
+                secondaryColor = Color(0xFF67BDFF)
+            )
         }
     }
 }

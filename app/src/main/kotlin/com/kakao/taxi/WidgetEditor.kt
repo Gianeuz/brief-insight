@@ -4,7 +4,6 @@ package com.kakao.taxi
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
-import android.widget.ImageView
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -13,7 +12,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.edit
 import com.kakao.taxi.service.BriefArt
 
@@ -72,15 +70,16 @@ internal fun WidgetEditor(default: HomeChoice) {
         if (active == id) key(id) {
             var draft by remember { mutableStateOf(choice) }
             val mode = previewStyle(draft.resolved(base), default.primary)
-            val preview = remember(mode, size) {
-                val options = SlideOptions.load(context)
-                context.widgetArtwork(BriefArt.current(), options, context.widgetSky(options), size, mode).first
-            }
+            val options = remember { SlideOptions.load(context) }
+            val sky = remember(options) { context.widgetSky(options) }
+            val art = remember { BriefArt.current() }
             AlertDialog(onDismissRequest = { active = null }, title = { Text("$name #$id") },
                 text = {
                     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        AndroidView(factory = { ImageView(it) }, update = { it.setImageBitmap(preview) },
-                            modifier = Modifier.fillMaxWidth().heightIn(max = 152.dp).aspectRatio(size.width.toFloat() / size.height))
+                        WidgetCanvas(Modifier.fillMaxWidth().heightIn(max = 152.dp)
+                            .aspectRatio(size.width.toFloat() / size.height), size) {
+                            context.drawWidgetArtwork(it, art, options, sky, size, mode)
+                        }
                         Text("Layout", style = MaterialTheme.typography.titleSmall)
                         BriefChoices(widgetModes, draft.mode) { draft = draft.copy(mode = widgetModes[it]) }
                         Text(if (mode == "Tasks") "Shows counts only. Task titles stay off the widget."

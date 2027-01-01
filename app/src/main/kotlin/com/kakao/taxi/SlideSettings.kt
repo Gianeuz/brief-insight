@@ -39,7 +39,6 @@ import com.kakao.taxi.ui.theme.currentPeriod
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import android.widget.ImageView
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -54,8 +53,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -103,7 +103,6 @@ internal fun LockScreenWidgetOptions(showHeader: Boolean = false) {
     }
     val art = currentPeriod()
     val motion = o.motion && LocalBriefMotion.current
-    val scale = androidx.compose.ui.platform.LocalDensity.current.density
     val slides by produceState(listOf(greeting(art, o.name) to 5), life, art, o) {
         life.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
@@ -150,16 +149,13 @@ internal fun LockScreenWidgetOptions(showHeader: Boolean = false) {
             }
         }
         WidgetPreview(o.style == "Glass", o.opacity, o.lockHeight) {
-            PreviewBackground(art, o, motion, scale)
+            PreviewBackground(art, o, motion)
             Crossfade(slide, Modifier.matchParentSize(),
                 animationSpec = if (motion) androidx.compose.animation.core.tween(280) else androidx.compose.animation.core.snap(),
                 label = "Widget preview") { frame ->
-                val bitmap = remember(scale, o.style, o.opacity, frame) { slideText(o, frame, scale) }
-                AndroidView(factory = { ImageView(it) }, modifier = Modifier.fillMaxSize(),
-                    update = {
-                        it.setImageBitmap(bitmap)
-                        it.contentDescription = listOf(frame.title, frame.subtitle).joinToString(" ")
-                    })
+                WidgetCanvas(Modifier.fillMaxSize().semantics {
+                    contentDescription = listOf(frame.title, frame.subtitle).joinToString(" ")
+                }) { drawSlideText(it, o, frame) }
             }
             if (motion) BriefBadgeMotion(art, Modifier.matchParentSize())
         }
@@ -168,12 +164,7 @@ internal fun LockScreenWidgetOptions(showHeader: Boolean = false) {
             val selected = o.style == style
             val colors = MaterialTheme.colorScheme
             val option = remember(o, style) { o.copy(style = style) }
-            val previewBg = remember(scale, art, style, o.opacity, o.adaptive, o.cards) {
-                slideBackground(context, art, option, animated = false, scale = scale)
-            }
-            val previewText = remember(scale, art, style, o.opacity, o.name) {
-                slideText(option, greeting(art, o.name), scale)
-            }
+            val label = greeting(art, o.name)
             Surface(
                 modifier = modifier.selectable(selected, role = Role.RadioButton) {
                     set(o.copy(style = style))
@@ -187,34 +178,17 @@ internal fun LockScreenWidgetOptions(showHeader: Boolean = false) {
             ) {
                 Column(Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     val pillModifier = Modifier.fillMaxWidth().aspectRatio(384f / 104f)
-                    if (style == "Glass") {
-                        Box(
-                            Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(
-                                    Brush.linearGradient(
-                                        listOf(Color(0xFF253C76), Color(0xFF8482CF), Color(0xFFF5B19B))
-                                    )
-                                )
-                                .padding(horizontal = 6.dp, vertical = 7.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Box(pillModifier) {
-                                AndroidView(factory = { ImageView(it) }, modifier = Modifier.matchParentSize(),
-                                    update = { it.setImageBitmap(previewBg) })
-                                AndroidView(factory = { ImageView(it) }, modifier = Modifier.matchParentSize(),
-                                    update = { it.setImageBitmap(previewText) })
-                            }
-                        }
-                    } else {
-                        Box(Modifier.fillMaxWidth().padding(vertical = 7.dp), contentAlignment = Alignment.Center) {
-                            Box(pillModifier) {
-                                AndroidView(factory = { ImageView(it) }, modifier = Modifier.matchParentSize(),
-                                    update = { it.setImageBitmap(previewBg) })
-                                AndroidView(factory = { ImageView(it) }, modifier = Modifier.matchParentSize(),
-                                    update = { it.setImageBitmap(previewText) })
-                            }
+                    val frame = if (style == "Glass") {
+                        Modifier.clip(RoundedCornerShape(12.dp))
+                            .background(Brush.linearGradient(
+                                listOf(Color(0xFF253C76), Color(0xFF8482CF), Color(0xFFF5B19B))
+                            )).padding(horizontal = 6.dp)
+                    } else Modifier
+                    Box(Modifier.fillMaxWidth().then(frame).padding(vertical = 7.dp),
+                        contentAlignment = Alignment.Center) {
+                        WidgetCanvas(pillModifier) {
+                            drawSlideBackground(it, context, art, option, animated = false)
+                            drawSlideText(it, option, label)
                         }
                     }
                     Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -390,13 +364,10 @@ internal fun LockScreenWidgetOptions(showHeader: Boolean = false) {
             ) {
                 for (period in BriefArt.entries) {
                     Text(period.scheduleLabel, style = MaterialTheme.typography.titleSmall)
-                    val periodText = remember(scale, period, o.style, o.opacity, o.name) {
-                        slideText(o, greeting(period, o.name), scale)
-                    }
+                    val label = greeting(period, o.name)
                     WidgetPreview(o.style == "Glass", o.opacity, o.lockHeight.coerceAtMost(64)) {
-                        PreviewBackground(period, o, motion, scale)
-                        AndroidView(factory = { ImageView(it) }, modifier = Modifier.matchParentSize(),
-                            update = { it.setImageBitmap(periodText) })
+                        PreviewBackground(period, o, motion)
+                        WidgetCanvas(Modifier.matchParentSize()) { drawSlideText(it, o, label) }
                         if (motion) BriefBadgeMotion(period, Modifier.matchParentSize())
                     }
                 }
@@ -407,22 +378,14 @@ internal fun LockScreenWidgetOptions(showHeader: Boolean = false) {
 }
 
 @Composable
-private fun BoxScope.PreviewBackground(art: BriefArt, options: SlideOptions, motion: Boolean, scale: Float) {
+private fun BoxScope.PreviewBackground(art: BriefArt, options: SlideOptions, motion: Boolean) {
     val context = LocalContext.current
-    val gradient = options.gradientResource(art, motion)
-    if (gradient != 0) {
-        // Changing the slide or dragging the opacity slider must not restart the loop.
-        key(gradient) {
-            AndroidView(factory = { ImageView(it).apply { setImageResource(gradient) } },
-                modifier = Modifier.matchParentSize(),
-                update = { it.imageAlpha = options.opacity * 255 / 100 })
-        }
+    if (options.gradientResource(art, motion) != 0) {
+        ClassicFlowPreview(art, options.opacity, Modifier.matchParentSize())
     } else {
-        val bitmap = remember(scale, art, options.style, options.opacity, options.adaptive, options.cards, motion) {
-            slideBackground(context, art, options, motion, scale)
+        WidgetCanvas(Modifier.matchParentSize()) {
+            drawSlideBackground(it, context, art, options, motion)
         }
-        AndroidView(factory = { ImageView(it) }, modifier = Modifier.matchParentSize(),
-            update = { it.setImageBitmap(bitmap) })
     }
 }
 

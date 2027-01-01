@@ -1,6 +1,7 @@
 // Modified by Gianeuz for Brief Insight (2026). See NOTICE.
 package com.kakao.taxi.service
 
+import android.animation.ValueAnimator
 import android.app.KeyguardManager
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -17,7 +18,9 @@ import android.provider.Settings
 import android.util.Log
 import android.view.Gravity
 import android.view.WindowManager
+import android.view.animation.LinearInterpolator
 import android.widget.ImageView
+import com.kakao.taxi.ClassicFlow
 import androidx.core.content.ContextCompat
 import com.kakao.taxi.NowBriefActivity
 import com.kakao.taxi.BriefWidget
@@ -46,6 +49,7 @@ internal class BriefOverlay(private val context: Context) {
     private val power = context.getSystemService(PowerManager::class.java)
     private val handler = Handler(Looper.getMainLooper())
     private var pill: ImageView? = null
+    private var wave: ValueAnimator? = null
     private var detail = false
     private var art: BriefArt? = null
     private val refresh = Runnable { update() }
@@ -93,6 +97,8 @@ internal class BriefOverlay(private val context: Context) {
     private fun hide() {
         handler.removeCallbacks(refresh)
         handler.removeCallbacks(checkLock)
+        wave?.cancel()
+        wave = null
         pill?.let { if (it.isAttachedToWindow) windows.removeViewImmediate(it) }
         pill = null
         detail = false
@@ -117,14 +123,22 @@ internal class BriefOverlay(private val context: Context) {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
             }
         }
-        val animate = BriefWidget.animationsEnabled(context) && android.animation.ValueAnimator.areAnimatorsEnabled()
+        val animate = BriefWidget.animationsEnabled(context) && ValueAnimator.areAnimatorsEnabled()
         val options = SlideOptions.load(context)
         val gradient = options.gradientResource(theme, animate)
         val intro = animate && pill == null && LockSparkle.Overlay.claim(context)
         val layer = if (intro) theme.lockMotionLayer() else theme.settledLockLayer()
+        wave?.cancel()
+        wave = null
         if (gradient != 0) {
-            val background = requireNotNull(context.getDrawable(gradient)).apply {
+            val background = ClassicFlow(context.resources, theme).apply {
                 alpha = options.opacity * 255 / 100
+            }
+            wave = ValueAnimator.ofInt(0, 10000).apply {
+                duration = ClassicFlow.DURATION_MS.toLong()
+                interpolator = LinearInterpolator()
+                repeatCount = ValueAnimator.INFINITE
+                addUpdateListener { background.level = it.animatedValue as Int }
             }
             val label = if (detail) Slide("Now Brief", "Get today’s highlight") else Slide(theme.title)
             val resources = context.resources
@@ -157,7 +171,8 @@ internal class BriefOverlay(private val context: Context) {
             val params = WindowManager.LayoutParams(
                 width.roundToInt(), (width * 0.28f).roundToInt(),
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED or
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                     WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED,
                 PixelFormat.TRANSLUCENT
             ).apply {
@@ -177,6 +192,7 @@ internal class BriefOverlay(private val context: Context) {
                 return
             }
         }
+        wave?.start()
         detail = !detail
         handler.postDelayed(refresh, 30_000L)
     }

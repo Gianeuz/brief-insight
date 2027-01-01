@@ -935,11 +935,27 @@ fun WeatherAnimIcon(condition: String, modifier: Modifier = Modifier) {
     // Stable random star positions for clear_night — must be outside Canvas
     val nightStars = remember { (0..18).map { Triple((Math.random()).toFloat(), (Math.random()).toFloat(), Math.random().toFloat()) } }
 
-    Canvas(modifier) {
-        val w = size.width; val h = size.height
-        val cx = w / 2f;  val cy = h / 2f
-        val r  = minOf(w, h) * 0.28f   // base body radius
-
+    // One vector viewport keeps the 46/48 dp versions and their fine strokes
+    // proportional at any display density. The canvas draws at device resolution.
+    val w = 120f
+    val h = w
+    val cx = w / 2f
+    val cy = h / 2f
+    val r = w * .28f
+    val moon = if (effectiveType == "clear_night" || effectiveType == "cloudy_night") {
+        remember(effectiveType) {
+            val clear = effectiveType == "clear_night"
+            val center = if (clear) Offset(cx, cy) else Offset(cx - r * .25f, cy - r * .35f)
+            val radius = if (clear) r * .85f else r * .55f
+            val inset = center + Offset(if (clear) .34f else .32f, -.16f) * radius
+            Path.combine(
+                PathOperation.Difference,
+                Path().apply { addOval(Rect(center, radius)) },
+                Path().apply { addOval(Rect(inset, radius * .8f)) }
+            )
+        }
+    } else null
+    val drawIcon: DrawScope.() -> Unit = {
         when (effectiveType) {
 
             // ── CLEAR NIGHT: crescent moon + twinkling stars ───────────
@@ -956,13 +972,8 @@ fun WeatherAnimIcon(condition: String, modifier: Modifier = Modifier) {
                 val moonR = r * 0.85f
                 drawCircle(Brush.radialGradient(listOf(Color(0x50D0D8FF), Color.Transparent),
                     Offset(cx,cy), moonR*2.2f), moonR*2.2f, Offset(cx, cy))
-                val crescent = Path.combine(
-                    PathOperation.Difference,
-                    Path().apply { addOval(Rect(Offset(cx, cy), moonR)) },
-                    Path().apply { addOval(Rect(Offset(cx + moonR * 0.34f, cy - moonR * 0.16f), moonR * 0.80f)) }
-                )
                 drawPath(
-                    crescent,
+                    requireNotNull(moon),
                     Brush.linearGradient(
                         listOf(Color(0xFFEEF2FF), Color(0xFFCDD5F8)),
                         Offset(cx - moonR, cy - moonR),
@@ -977,12 +988,7 @@ fun WeatherAnimIcon(condition: String, modifier: Modifier = Modifier) {
             "cloudy_night" -> {
                 val moonCx = cx - r*0.25f; val moonCy = cy - r*0.35f; val mr = r*0.55f
                 drawCircle(Color(0xFFD0D8FF).copy(0.15f), mr*2f, Offset(moonCx, moonCy))
-                val crescent = Path.combine(
-                    PathOperation.Difference,
-                    Path().apply { addOval(Rect(Offset(moonCx, moonCy), mr)) },
-                    Path().apply { addOval(Rect(Offset(moonCx + mr * 0.32f, moonCy - mr * 0.16f), mr * 0.80f)) }
-                )
-                drawPath(crescent, Color(0xFFDCE2FA))
+                drawPath(requireNotNull(moon), Color(0xFFDCE2FA))
                 val cldCx = cx+r*0.18f; val cldCy = cy+r*0.22f; val cr = r*0.52f
                 val nc = Color(0xFF6B7A8D)
                 drawCircle(nc, cr,         Offset(cldCx, cldCy))
@@ -1214,6 +1220,14 @@ fun WeatherAnimIcon(condition: String, modifier: Modifier = Modifier) {
             }
         }
     }
+    Canvas(modifier) {
+        if (size.isEmpty()) return@Canvas
+        val factor = size.minDimension / w
+        withTransform({
+            translate((size.width - w * factor) / 2, (size.height - h * factor) / 2)
+            scale(factor, factor, Offset.Zero)
+        }, drawIcon)
+    }
 }
 
 // ═══════════════════════════════════════════════════════════════════════
@@ -1248,6 +1262,10 @@ private fun SunArcCard(weather: WeatherData) {
     val trackCol = if (isNight) Color(0x40FFFFFF) else Color(0x30FFA726)
     val fillCol  = if (isNight) Color(0x50B0C8FF) else Color(0xAAFFC107)
 
+    val halo = remember(glowCol) {
+        Brush.radialGradient(listOf(glowCol, Color.Transparent), Offset.Zero, 1f)
+    }
+
     BriefCard(
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -1261,39 +1279,48 @@ private fun SunArcCard(weather: WeatherData) {
                 // ── Arc canvas ───────────────────────────────────────────
                 Canvas(modifier = Modifier.fillMaxWidth().height(130.dp)) {
                     val w = size.width; val h = size.height
-                    val margin = 36f
-                    val arcCx = w / 2f; val arcBaseline = h - 12f
-                    val arcR = (w / 2f) - margin
-                    val topLeft = Offset(arcCx - arcR, arcBaseline - arcR)
-                    val arcSz  = Size(arcR * 2, arcR * 2)
+                    // The 130 dp illustration was drawn on a 390-unit grid.
+                    // Fit the halo at noon even on a wide screen or in landscape.
+                    if (size.isEmpty()) return@Canvas
+                    val unit = h / 390f
+                    val arcCx = w / 2f
+                    val arcBaseline = h - 12f * unit
+                    val arcR = (arcCx - 36f * unit).coerceAtLeast(0f)
+                    val radiusY = minOf(arcR, arcBaseline - 28f * 2.2f * unit)
+                    val topLeft = Offset(arcCx - arcR, arcBaseline - radiusY)
+                    val arcSz = Size(arcR * 2, radiusY * 2)
 
                     // Night stars
                     if (isNight) {
                         stars.forEach { (sx, sy, ph) ->
                             val a = ((sin(starTwink * PI * 2 + ph * PI * 2) + 1) / 2 * 0.75f + 0.25f).toFloat()
-                            drawCircle(Color.White.copy(alpha = a), if (ph > 0.7f) 2.5f else 1.5f,
+                            drawCircle(Color.White.copy(alpha = a), (if (ph > 0.7f) 2.5f else 1.5f) * unit,
                                 Offset(sx * w, sy * h * 0.85f))
                         }
                     }
 
-                    // Track arc (full semicircle)
+                    // Track arc
                     drawArc(trackCol, 180f, 180f, false, topLeft, arcSz,
-                        style = Stroke(3f, cap = StrokeCap.Round))
+                        style = Stroke(3f * unit, cap = StrokeCap.Round))
 
                     // Filled arc up to progress
                     if (animProg > 0f)
                         drawArc(fillCol, 180f, animProg * 180f, false, topLeft, arcSz,
-                            style = Stroke(5f, cap = StrokeCap.Round))
+                            style = Stroke(5f * unit, cap = StrokeCap.Round))
 
                     // Sun/moon body position on arc
                     val arcAngle = PI + animProg * PI
                     val bx = (arcCx + arcR * cos(arcAngle)).toFloat()
-                    val by = (arcBaseline + arcR * sin(arcAngle)).toFloat()
+                    val by = (arcBaseline + radiusY * sin(arcAngle)).toFloat()
 
                     // Outer glow halo
-                    val gr = 28f * glowPulse
-                    drawCircle(Brush.radialGradient(listOf(glowCol, Color.Transparent),
-                        Offset(bx,by), gr * 2.2f), gr * 2.2f, Offset(bx, by))
+                    val gr = 28f * unit * glowPulse
+                    withTransform({
+                        translate(bx, by)
+                        scale(gr * 2.2f, gr * 2.2f, Offset.Zero)
+                    }) {
+                        drawCircle(halo, 1f, Offset.Zero)
+                    }
 
                     // Body
                     drawCircle(bodyCol, gr * 0.72f, Offset(bx, by))
@@ -1314,18 +1341,18 @@ private fun SunArcCard(weather: WeatherData) {
                             val sx2 = bx + sd * cos(sa.toDouble()).toFloat()
                             val sy2 = by + sd * sin(sa.toDouble()).toFloat()
                             val salpha = (1f - sp).coerceIn(0f, 1f) * 0.7f
-                            drawCircle(Color(0xFFFFEE58).copy(alpha = salpha), 3.5f, Offset(sx2, sy2))
+                            drawCircle(Color(0xFFFFEE58).copy(alpha = salpha), 3.5f * unit, Offset(sx2, sy2))
                         }
                     }
 
                     // Horizon baseline
                     drawLine(trackCol, Offset(arcCx - arcR, arcBaseline), Offset(arcCx + arcR, arcBaseline),
-                        strokeWidth = 2f)
+                        strokeWidth = 2f * unit)
 
                     // Sunrise dot (left end)
-                    drawCircle(Color(0xFFFFA726), 6f, Offset(arcCx - arcR, arcBaseline))
+                    drawCircle(Color(0xFFFFA726), 6f * unit, Offset(arcCx - arcR, arcBaseline))
                     // Sunset dot (right end)
-                    drawCircle(Color(0xFFEF5350), 6f, Offset(arcCx + arcR, arcBaseline))
+                    drawCircle(Color(0xFFEF5350), 6f * unit, Offset(arcCx + arcR, arcBaseline))
                 }
 
                 // ── Sunrise / Sunset labels ───────────────────────────

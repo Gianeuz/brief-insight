@@ -36,7 +36,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.*
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -1266,34 +1265,51 @@ private fun NewsDigest(
 @Composable
 internal fun NewsPhoto(url: String?, modifier: Modifier) {
     if (url == null || !url.startsWith("https://")) return
-    val image by produceState<ImageBitmap?>(null, url) {
-        value = null
-        value = withContext(Dispatchers.IO) {
-            runCatching {
-                val connection = java.net.URL(url).openConnection() as javax.net.ssl.HttpsURLConnection
-                connection.connectTimeout = 4000
-                connection.readTimeout = 5000
-                try {
-                    val bytes = connection.inputStream.use { stream ->
-                        val output = java.io.ByteArrayOutputStream()
-                        val chunk = ByteArray(8192)
-                        while (true) {
-                            val n = stream.read(chunk)
-                            if (n < 0) break
-                            if (output.size() + n > 3_000_000) return@withContext null
-                            output.write(chunk, 0, n)
-                        }
-                        output.toByteArray()
-                    }
-                    val source = android.graphics.ImageDecoder.createSource(java.nio.ByteBuffer.wrap(bytes))
-                    android.graphics.ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
-                        decoder.setTargetSampleSize(maxOf(1, maxOf(info.size.width, info.size.height) / 900))
-                    }.asImageBitmap()
-                } finally { connection.disconnect() }
-            }.getOrNull()
+    // Retain the bounded source for the current article only. A layout change
+    // can require a larger decode, but should never re-fetch the same image.
+    val bytes by key(url) {
+        produceState<ByteArray?>(null) {
+            value = withContext(Dispatchers.IO) { runCatching { fetchNewsImage(url) }.getOrNull() }
         }
     }
-    image?.let { Image(it, null, modifier, contentScale = ContentScale.Crop) }
+    val data = bytes ?: return
+    BoxWithConstraints(modifier) {
+        val viewport = IntSize(constraints.maxWidth, constraints.maxHeight)
+        if (viewport.width == 0 || viewport.height == 0) return@BoxWithConstraints
+        val image by produceState<ImageBitmap?>(null, data, viewport) {
+            value = withContext(Dispatchers.IO) {
+                runCatching {
+                    val source = android.graphics.ImageDecoder.createSource(java.nio.ByteBuffer.wrap(data))
+                    PhotoUse.News.decode(source, viewport)
+                }.getOrNull()
+            }
+        }
+        image?.let {
+            Image(it, null, Modifier.fillMaxSize(), contentScale = PhotoUse.News.contentScale,
+                filterQuality = FilterQuality.High)
+        }
+    }
+}
+
+private fun fetchNewsImage(url: String): ByteArray? {
+    val connection = java.net.URL(url).openConnection() as javax.net.ssl.HttpsURLConnection
+    connection.connectTimeout = 4000
+    connection.readTimeout = 5000
+    try {
+        return connection.inputStream.use { stream ->
+            val output = java.io.ByteArrayOutputStream()
+            val chunk = ByteArray(8192)
+            while (true) {
+                val n = stream.read(chunk)
+                if (n < 0) break
+                if (output.size() + n > 3_000_000) return null
+                output.write(chunk, 0, n)
+            }
+            output.toByteArray()
+        }
+    } finally {
+        connection.disconnect()
+    }
 }
 
 @Composable

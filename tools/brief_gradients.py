@@ -1,24 +1,40 @@
 """Generate looping Classic lock-screen pill backgrounds with FFmpeg."""
 from math import cos, pi, sqrt
 from pathlib import Path
-from subprocess import PIPE, Popen
+from brief_webp import FPS, encode_webp
+import xml.etree.ElementTree as ET
 
 RES = Path(__file__).resolve().parents[1] / "app/src/main/res"
-WIDTH, HEIGHT = 576, 156
-FPS, SECONDS = 20, 6
+# Cover the tallest permitted Classic pill (90dp at xxxhdpi), preserving 384:104.
+WIDTH, HEIGHT = 1344, 364
+SECONDS = 6
 
-# First three stops match the resting Classic pill. The cooler second
-# palette travels from left to right, then eases back without a cut.
+# The same six colors drive the native preview, overlay and RemoteViews.
 PALETTES = {
-    "morning": ("5b8ff7", "68bae8", "88d6c6", "439cec", "54b1db", "62b8cf"),
-    "afternoon": ("6cb87d", "9ac27a", "c9be77", "37afa1", "73bb89", "a7c87a"),
-    "evening": ("7d82e6", "9c78c4", "9e638d", "686be2", "8876d5", "bc779e"),
-    "night": ("3754ba", "5950b8", "7a57b8", "265cbb", "4242a8", "5745aa"),
+    array.get("name").removeprefix("flow_"): [item.text.removeprefix("0x") for item in array]
+    for array in ET.parse(RES / "values/brief_flow.xml").getroot()
 }
 
 
 def mix(left, right, weight):
     return tuple(a + (b - a) * weight for a, b in zip(left, right))
+
+
+def capsule_edges():
+    # Integrate the circular ends over each pixel. A single sample at y + .5
+    # leaves visible steps near the horizontal tangents. The mask never moves.
+    radius = HEIGHT / 2
+    for y in range(HEIGHT):
+        left = [radius - sqrt(radius**2 - (y + (i + .5) / 32 - radius)**2)
+                for i in range(32)]
+        for x in range(int(max(left)) + 1):
+            coverage = sum(min(1, max(0, x + 1 - edge)) for edge in left) / len(left)
+            alpha = round(255 * coverage)
+            yield 4 * (y * WIDTH + x) + 3, alpha
+            yield 4 * ((y + 1) * WIDTH - x) - 1, alpha
+
+
+EDGE_ALPHA = tuple(capsule_edges())
 
 
 def frame(colors, phase):
@@ -33,13 +49,8 @@ def frame(colors, phase):
         row.extend(round(c) for c in mix(resting, shifted, wave))
         row.append(255)
     pixels = row * HEIGHT
-    radius = HEIGHT / 2
-    for y in range(HEIGHT):
-        inset = radius - sqrt(radius ** 2 - (y + .5 - radius) ** 2)
-        for x in range(int(inset) + 1):
-            alpha = round(255 * max(0, x + 1 - inset))
-            pixels[4 * (y * WIDTH + x) + 3] = alpha
-            pixels[4 * ((y + 1) * WIDTH - x) - 1] = alpha
+    for offset, alpha in EDGE_ALPHA:
+        pixels[offset] = alpha
     return pixels
 
 
@@ -47,13 +58,9 @@ def encode(period, stops):
     name = f"brief_flow_{period}"
     target = RES / "drawable-nodpi" / f"{name}.webp"
     colors = [bytes.fromhex(stop) for stop in stops]
-    with Popen(["ffmpeg", "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgba",
-                "-s", f"{WIDTH}x{HEIGHT}", "-r", str(FPS), "-i", "-", "-c:v", "libwebp_anim",
-                "-lossless", "1", "-loop", "0", str(target)], stdin=PIPE) as proc:
+    with encode_webp(target, WIDTH, HEIGHT, SECONDS, loops=0) as stream:
         for i in range(FPS * SECONDS):
-            proc.stdin.write(frame(colors, 2 * pi * i / (FPS * SECONDS)))
-    if proc.returncode:
-        raise RuntimeError(f"Failed to encode {period}")
+            stream.write(frame(colors, 2 * pi * i / (FPS * SECONDS)))
     (RES / "drawable" / f"brief_gradient_{period}.xml").write_text(
         '<animated-image xmlns:android="http://schemas.android.com/apk/res/android"\n'
         f'    android:src="@drawable/{name}"\n'

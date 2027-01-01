@@ -2,7 +2,6 @@
 package com.kakao.taxi
 
 import android.content.Context
-import android.widget.ImageView
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -17,7 +16,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.kakao.taxi.service.BriefArt
 import com.kakao.taxi.ui.theme.currentPeriod
@@ -177,9 +175,8 @@ private fun HomeArt(
     clockOverride: String? = null
 ) {
     val context = LocalContext.current
-    val image = remember(art, mode, data, options.adaptive, clockOverride) {
-        context.widgetArtwork(art, options, data, WidgetSize(232, 105), mode, clockOverride).first
+    val viewport = remember { WidgetSize(232, 105) }
+    WidgetCanvas(modifier.aspectRatio(232f / 105f), viewport) {
+        context.drawWidgetArtwork(it, art, options, data, viewport, mode, clockOverride)
     }
-    AndroidView(factory = { ImageView(it) }, modifier = modifier.aspectRatio(232f / 105f),
-        update = { it.setImageBitmap(image) })
 }

@@ -11,6 +11,16 @@ import com.kakao.taxi.data.repository.widgetForecastAllowed
 
 internal data class WidgetSky(val code: Int? = null, val report: String = "", val sun: String = "")
 
+// On a software bitmap, clipPath can leave stair-stepped edges. Clear the outside
+// once after compositing so all layers share a single antialiased silhouette.
+internal fun Canvas.clearOutsideWidget(w: Float, h: Float, radius: Float, inset: Float = 0f) {
+    val outside = Path().apply {
+        addRoundRect(inset, inset, w - inset, h - inset, radius, radius, Path.Direction.CW)
+        fillType = Path.FillType.INVERSE_WINDING
+    }
+    drawPath(outside, Paint(Paint.ANTI_ALIAS_FLAG).apply { blendMode = BlendMode.CLEAR })
+}
+
 internal fun Context.widgetSky(options: SlideOptions): WidgetSky {
     val prefs = getSharedPreferences("brief", 0)
     if (SlideKind.Weather !in options.cards || !widgetForecastAllowed() ||
@@ -57,13 +67,18 @@ internal fun Context.widgetArtwork(
     mode: String,
     clockOverride: String? = null
 ): Pair<Bitmap, String> {
-    val w = size.width.toFloat()
-    val h = size.height.toFloat()
     val metrics = resources.displayMetrics
     val scale = size.renderScale(metrics.density, metrics.widgetPixels())
-    val bitmap = Bitmap.createBitmap((w * scale).toInt(), (h * scale).toInt(), Bitmap.Config.ARGB_8888)
-    val c = Canvas(bitmap)
-    c.scale(scale, scale)
+    val (bitmap, canvas) = size.rasterCanvas(scale)
+    return bitmap to drawWidgetArtwork(canvas, art, options, data, size, mode, clockOverride)
+}
+
+internal fun Context.drawWidgetArtwork(
+    c: Canvas, art: BriefArt, options: SlideOptions, data: WidgetSky, size: WidgetSize,
+    mode: String, clockOverride: String? = null
+): String {
+    val w = size.width.toFloat()
+    val h = size.height.toFloat()
     val original = mode == HomeChoice.ORIGINAL
     val classic = mode == HomeChoice.CLASSIC
     val date = java.time.LocalDate.now()
@@ -94,7 +109,7 @@ internal fun Context.widgetArtwork(
         else -> listOf("Now Brief", weather.substringBefore(" · ").ifBlank { art.title })
     }.filter { it.isNotBlank() }.distinct()
     val radius = minOf(30f, h * .31f, w * .22f)
-    val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+    val paint = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
         color = Color.WHITE
         setShadowLayer(2f, 0f, 1f, 0xaa0b1c32.toInt())
     }
@@ -112,13 +127,16 @@ internal fun Context.widgetArtwork(
             c.drawText(text, (if (stacked) w else w + width) / 2 - paint.measureText(text) / 2,
                 (if (stacked) h + height else h) / 2 + paint.textSize / 3, paint)
         }
-        val left = if (w - width > 65) 0 else ((w - width) / 2).toInt()
-        val top = if (stacked) 0 else ((h - height) / 2).toInt()
+        val left = if (w - width > 65) 0f else (w - width) / 2
+        val top = if (stacked) 0f else (h - height) / 2
         getDrawable(art.homeArtwork())?.apply {
-            setBounds(left, top, left + width.toInt(), top + height.toInt())
+            // Keep the vector's original viewport and preserve sub-dp placement.
+            c.translate(left, top)
+            c.scale(width / 232f, height / 105f)
+            setBounds(0, 0, 232, 105)
             draw(c)
         }
-        return bitmap to art.title
+        return art.title
     }
     if (original) {
         // Exact Samsung One UI 7 Home screen Now Brief pill (00:31):
@@ -130,7 +148,7 @@ internal fun Context.widgetArtwork(
             BriefArt.EVENING -> intArrayOf(0xFFC8BFFF.toInt(), 0xFFE5C5F6.toInt(), 0xFFFBD6D0.toInt())
             BriefArt.NIGHT -> intArrayOf(0xFFA7BEFF.toInt(), 0xFFC1BFFF.toInt(), 0xFFDFD0FF.toInt())
         }
-        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG).apply {
             shader = LinearGradient(0f, 0f, w, h * 0.25f, gradientColors, floatArrayOf(0f, 0.52f, 1f), Shader.TileMode.CLAMP)
         }
         c.drawRoundRect(RectF(0f, 0f, w, h), pillRadius, pillRadius, bgPaint)
@@ -144,13 +162,13 @@ internal fun Context.widgetArtwork(
         val clockText = clockOverride
             ?: java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault()).format(java.util.Date())
         val greetingLabel = art.greetingLabel()
-        val timePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        val timePaint = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
             color = 0xFF28313D.toInt()
             textAlign = Paint.Align.CENTER
             typeface = Typeface.create(Typeface.DEFAULT, 500, false)
             textSize = minOf(h * 0.165f, w * 0.085f, 16f)
         }
-        val greetPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        val greetPaint = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
             color = 0xFF0E1218.toInt()
             textAlign = Paint.Align.CENTER
             typeface = Typeface.create(Typeface.DEFAULT, 700, false)
@@ -165,9 +183,11 @@ internal fun Context.widgetArtwork(
         val greetY = h * 0.64f - (greetPaint.ascent() + greetPaint.descent()) / 2f
         c.drawText(clockText, w / 2f, timeY, timePaint)
         c.drawText(safeGreeting, w / 2f, greetY, greetPaint)
-        return bitmap to "$clockText, $greetingLabel"
+        return "$clockText, $greetingLabel"
     }
-    c.clipPath(Path().apply { addRoundRect(0f, 0f, w, h, radius, radius, Path.Direction.CW) })
+    if (c.isHardwareAccelerated) {
+        c.clipPath(Path().apply { addRoundRect(0f, 0f, w, h, radius, radius, Path.Direction.CW) })
+    }
     widgetScene(art, options, data).draw(c, w, h, 0f)
     val rows = lines.take(when {
         h < 50 -> 1
@@ -188,5 +208,6 @@ internal fun Context.widgetArtwork(
         val y = h / 2 + (index - (rows.size - 1) * .5f) * gap - (paint.ascent() + paint.descent()) / 2
         c.drawText(text, inset, y, paint)
     }
-    return bitmap to rows.joinToString(", ")
+    if (!c.isHardwareAccelerated) c.clearOutsideWidget(w, h, radius)
+    return rows.joinToString(", ")
 }

@@ -4,6 +4,7 @@ package com.kakao.taxi
 import android.animation.ValueAnimator
 import android.content.*
 import android.os.PowerManager
+import androidx.activity.ComponentActivity
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
@@ -18,8 +19,13 @@ internal fun Context.motionAllowed() =
     !getSharedPreferences("brief", 0).getBoolean("reduceMotion", false) &&
         !getSystemService(PowerManager::class.java).isPowerSaveMode && ValueAnimator.areAnimatorsEnabled()
 
+// Keep the exact mode value (e.g. 119.88 Hz) for Android 12/13. Leave standard
+// displays to the system and never select a different resolution or a fixed mode ID.
+internal fun briefRefreshRate(rates: List<Float>): Float? =
+    rates.filter { it > 60.5f && it <= 120.5f }.maxOrNull()
+
 @Composable
-internal fun BriefAppearance(content: @Composable () -> Unit) {
+internal fun ComponentActivity.BriefAppearance(content: @Composable () -> Unit) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val prefs = context.getSharedPreferences("brief", 0)
@@ -27,8 +33,24 @@ internal fun BriefAppearance(content: @Composable () -> Unit) {
     var adaptive by remember { mutableStateOf(prefs.getBoolean("adaptive", false)) }
     LaunchedEffect(lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            val original = window.attributes.preferredRefreshRate
+            val preferred = display?.let { screen ->
+                val current = screen.mode
+                val modes = screen.supportedModes.filter {
+                    it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight
+                }
+                briefRefreshRate(modes.map { it.refreshRate })
+            }
+            fun requestRate(rate: Float) {
+                val params = window.attributes
+                if (params.preferredRefreshRate != rate) {
+                    params.preferredRefreshRate = rate
+                    window.attributes = params
+                }
+            }
             fun sync() {
                 motion = context.motionAllowed()
+                requestRate(if (motion && preferred != null) preferred else original)
                 adaptive = prefs.getBoolean("adaptive", false)
             }
             val receiver = object : BroadcastReceiver() {
@@ -43,6 +65,7 @@ internal fun BriefAppearance(content: @Composable () -> Unit) {
             try { awaitCancellation() } finally {
                 context.unregisterReceiver(receiver)
                 prefs.unregisterOnSharedPreferenceChangeListener(listener)
+                requestRate(original)
                 motion = false
             }
         }
