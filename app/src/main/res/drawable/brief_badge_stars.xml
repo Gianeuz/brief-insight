@@ -1,0 +1,26 @@
+<!-- Modified by Gianeuz for Brief Insight (2026). See NOTICE. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="64dp" android:height="64dp"
+    android:viewportWidth="64" android:viewportHeight="64">
+  <group android:translateX="-20" android:translateY="-20">
+    <path android:pathData="M56 26 C61.5 43.94 64.8 46.8 78 52 C64.8 57.2 61.5 60.06 56 78 C50.5 60.06 47.2 57.2 34 52 C47.2 46.8 50.5 43.94 56 26Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:startX="34" android:startY="52" android:endX="78" android:endY="52">
+                <item android:offset="0" android:color="#139DFF"/>
+                <item android:offset="1" android:color="#1353EA"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M34 45 C37.0 55.35 38.8 57.0 46 60 C38.8 63.0 37.0 64.65 34 75 C31.0 64.65 29.2 63.0 22 60 C29.2 57.0 31.0 55.35 34 45Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:startX="22" android:startY="60" android:endX="46" android:endY="60">
+                <item android:offset="0" android:color="#02D7FF"/>
+                <item android:offset="1" android:color="#197AFF"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:fillColor="#10B9EC" android:pathData="M38 21 C39.5 26.52 40.4 27.4 44 29 C40.4 30.6 39.5 31.48 38 37 C36.5 31.48 35.6 30.6 32 29 C35.6 27.4 36.5 26.52 38 21Z"/>
+    <path android:fillColor="#1166F7" android:pathData="M71 65 C72.5 70.52 73.4 71.4 77 73 C73.4 74.6 72.5 75.48 71 81 C69.5 75.48 68.6 74.6 65 73 C68.6 71.4 69.5 70.52 71 65Z"/>
+  </group>
+</vector>

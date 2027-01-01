@@ -140,5 +140,5 @@ if __name__ == "__main__":
     for period, draw in (("morning", sunrise), ("afternoon", clouds), ("evening", sunset)):
         encode(period, period + "_greeting", draw)
     encode("stars", "night_highlight", stars)
-    for period, draw in (("morning", sunrise), ("afternoon", clouds), ("evening", sunset), ("night", sunset)):
+    for period, draw in (("morning", sunrise), ("afternoon", clouds), ("evening", sunset), ("night", stars)):
         encode("lock_" + period, period + "_greeting", lock_intro(draw), seconds=6, loops=1)

@@ -202,6 +202,7 @@ fun NowBriefScreen(repo: NowBriefRepository, preferences: DataStoreRepository, i
     val isNeo        by preferences.isNeoThemeEnabled.collectAsState(initial = false)
     var articleUrl   by remember { mutableStateOf<String?>(null) }
     var articleTitle by remember { mutableStateOf("") }
+    var vitalsAt by remember { mutableLongStateOf(0L) }
     var personalRefresh by remember { mutableIntStateOf(0) }
     fun refreshBrief() {
         if (state.isLoading) return
@@ -369,6 +370,7 @@ fun NowBriefScreen(repo: NowBriefRepository, preferences: DataStoreRepository, i
                                     val updated = when (detail) {
                                         1 -> state.weatherAt
                                         2 -> state.newsAt
+                                        3 -> vitalsAt
                                         else -> 0L
                                     }
                                     if (!summary || detail != 0) Box(Modifier.padding(horizontal = 18.dp)) {
@@ -422,7 +424,7 @@ fun NowBriefScreen(repo: NowBriefRepository, preferences: DataStoreRepository, i
                                         articleTitle = state.news.firstOrNull { it.url == url }?.title ?: "Article"
                                         articleUrl = url
                                     })
-                                    3 -> VitalsTab(active = currentPage == 3)
+                                    3 -> VitalsTab(active = currentPage == 3, refresh = personalRefresh) { vitalsAt = it }
                                 }
                             }
                         }
@@ -2343,7 +2345,7 @@ fun rememberStepCount(day: java.time.LocalDate = java.time.LocalDate.now()): Int
 // ── Main VitalsTab ─────────────────────────────────────────────────────
 
 @Composable
-fun VitalsTab(active: Boolean) {
+fun VitalsTab(active: Boolean, refresh: Int, onUpdated: (Long) -> Unit) {
     val context = LocalContext.current
     var hasActivity by remember { mutableStateOf(context.allowed(Manifest.permission.ACTIVITY_RECOGNITION)) }
     var hasUsage by remember { mutableStateOf(hasUsageAccess(context)) }
@@ -2390,10 +2392,10 @@ fun VitalsTab(active: Boolean) {
     val day = clock.toLocalDate()
     val sensorSteps = if (hasActivity && active) rememberStepCount(day) else -1
 
-    val dailyActivity = rememberDailyActivity(day, sensorSteps).daily
+    val dailyActivity = rememberDailyActivity(day, sensorSteps, refresh, onUpdated).daily
     val stepCount = dailyActivity.steps ?: -1
 
-    val screenUsage by produceState<Pair<Long, List<AppUsage>>?>(null, hasUsage, active) {
+    val screenUsage by produceState<Pair<Long, List<AppUsage>>?>(null, hasUsage, active, refresh, day) {
         if (!hasUsage) value = null
         else if (active) value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             getScreenTimeToday(context)
@@ -2420,7 +2422,7 @@ fun VitalsTab(active: Boolean) {
         hcSnap = fresh
         fresh.sleep?.primary?.let { s -> if (s.actualMinutes > 0) estimatedSleepH = s.actualMinutes / 60f }
     }
-    LaunchedEffect(Unit) { checkAndLoadHc() }
+    LaunchedEffect(refresh, day) { checkAndLoadHc() }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {

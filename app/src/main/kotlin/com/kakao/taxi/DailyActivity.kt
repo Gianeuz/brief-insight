@@ -32,14 +32,21 @@ internal data class DailyActivity(
 internal data class ActivityReading(val daily: DailyActivity, val loaded: Boolean)
 
 @Composable
-internal fun rememberDailyActivity(day: LocalDate, sensor: Int?): ActivityReading {
+internal fun rememberDailyActivity(
+    day: LocalDate,
+    sensor: Int?,
+    refresh: Int = 0,
+    onRead: (Long) -> Unit = {}
+): ActivityReading {
+    val reportRead by rememberUpdatedState(onRead)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val repository = remember { GlobalContext.get().get<HealthConnectRepository>() }
     val recorded by key(day) {
-        produceState<DailyActivity?>(null, lifecycle) {
+        produceState<DailyActivity?>(null, lifecycle, refresh) {
             lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 while (true) {
                     value = repository.dailyActivity(day)
+                    reportRead(System.currentTimeMillis())
                     delay(60_000)
                 }
             }

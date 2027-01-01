@@ -151,24 +151,26 @@ def write(name, paths, icon=False, motion=None, width=384, height=104):
 
 
 for period, (title, primary, secondary, colors) in THEMES.items():
-    if period != "night":  # Evening and night use the same sunset icon.
+    if period != "night":  # Night has a separate home badge.
         write(f"brief_badge_{period}", badge(colors), icon=True)
     for detail in (False, True):
         gradient = secondary if detail else primary
         paths = [("M52 0H332A52 52 0 0 1 332 104H52A52 52 0 0 1 52 0Z", (0, 52, 384, 52, gradient))]
-        stars = detail and period in ("morning", "night")
+        stars = period == "night" or (detail and period == "morning")
         if stars:
             paths.extend([(spark(56, 52, 22, 26), (34, 52, 78, 52, ("139DFF", "1353EA"))),
                           (spark(34, 60, 12, 15), (22, 60, 46, 60, ("02D7FF", "197AFF"))),
                           (spark(38, 29, 6, 8), "10B9EC"), (spark(71, 73, 6, 8), "1166F7")])
         else:
             paths.extend(badge(colors))
+        if period == "night" and not detail:
+            write("brief_badge_stars", paths[1:], icon=True)
         if detail:
             paths.extend([(lettering("Now Brief", 29, "Bold", 36, 114), "text"),
                           (lettering("Get today’s highlight", 23, "Semibold", 68, 114), "text")])
         else:
             paths.append((lettering(title, 32, "Bold", 52), "text"))
-        motion = "stars" if stars else ("evening" if period == "night" else period)
+        motion = "stars" if stars else period
         write(f"brief_{period}_" + ("highlight" if detail else "greeting"), paths, motion=motion)
 
 # Contact sheet for comparing baselines and margins without changing the phone's clock.
